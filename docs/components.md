@@ -137,6 +137,38 @@ Bind `value` to a string or integer and `checked` to a boolean. Keep reactive ar
 
 See [the calculator](../examples/playground/app/components/Plan.zidren) and [Rust handlers](full-stack.md) for examples.
 
+## Live text search
+
+Bind a search field to local state and hide rows that do not match. This example starts with the URL value from `?q=rust`. Typing filters the loaded list without a request or a page reload.
+
+```zidren
+<script>
+  let languages = ["Rust", "TypeScript", "Python"]
+  let mut search = query.q
+  let term = derived(search.trim().to_lowercase())
+</script>
+
+<label>Search languages <input type="search" bind:value={search} /></label>
+<button disabled={search.is_empty()} onclick={() => search = ""}>Clear</button>
+<ul>
+  {#each languages as language}
+    <li hidden={!language.to_lowercase().contains(term)}>{language}</li>
+  {/each}
+</ul>
+```
+
+Text methods work in server, hybrid and client templates. Live updates require hybrid or client rendering. Matching is literal and case-sensitive. Lowercase both sides to ignore case. An empty search matches every row.
+
+| Expression | Result |
+| --- | --- |
+| `text.trim()` | Text without leading or trailing Unicode whitespace |
+| `text.to_lowercase()`, `text.to_uppercase()` | Text converted to lowercase or uppercase |
+| `text.is_empty()` | True for an empty string. Use `text.trim().is_empty()` to include whitespace-only input |
+| `text.contains(term)` | True if the text contains the substring |
+| `text.starts_with(term)`, `text.ends_with(term)` | True for a matching prefix or suffix |
+
+These methods accept strings. The compiler checks method names and argument counts. A hidden row remains in the browser, so filter private records on the server before rendering the list.
+
 ## Keyed lists
 
 When a server action can insert, remove or reorder records, give each row a stable key. The Studio example uses the database ID so each task keeps its own draft title when completing a task moves it down the list.

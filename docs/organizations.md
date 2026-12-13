@@ -215,6 +215,8 @@ ctx.auth_mut().rename_team(&organization_id, &team_id, &name)?;
 
 ## Roles and actions
 
+In Accounts, use **Members** to search by email. Owners and admins can search pending invitations in the same field. The filter survives in-place actions such as resending an invitation and resets when you switch organizations.
+
 All members can read the directory, including member emails and team rosters. Only owners and admins see pending invitations. A route using `auth.organization` loads the entire active directory, even if it displays just the name. Use `auth.organizations` for a lightweight switcher. Rust handlers can read the full directory with `ctx.auth().organization_directory()?`.
 
 Each action below also requires `organization_id`. Call the matching method on `ctx.auth_mut()` with the organization ID first. Use `zidren_actions::organizations::Role` for roles in Rust.
@@ -290,7 +292,7 @@ Every action requires `organization_id`. Rust methods on `ctx.auth_mut()` take t
 
 ## Audit log
 
-Open **Organizations**, select an organization you own or administer and choose [Audit log](../examples/auth/app/routes/organizations/audit/page.zidren). Create a team or invite someone to see the new event. The Accounts demo filters the latest 100 events by category without reloading the page.
+Open **Organizations**, select an organization you own or administer and choose [Audit log](../examples/auth/app/routes/organizations/audit/page.zidren). Create a team or invite someone to see the new event. Search by actor email or event target, such as a team name. The search combines with the category buttons and covers the latest 100 events.
 
 Use `auth.organization_audit_log` on a dedicated page. Zidren loads the log only for routes that reference this field, including through a component or layout. The server checks the current session, selected organization and role together. Members, signed-out visitors and sessions without a selection receive an empty list. A role change takes effect on the next request.
 
