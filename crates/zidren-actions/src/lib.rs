@@ -11,6 +11,8 @@ mod mail;
 mod oauth;
 pub use oauth::AuthProvider;
 pub mod organizations;
+mod ownership;
+pub use ownership::OwnershipTransfer;
 pub mod orm;
 mod passkeys;
 pub use passkeys::PasskeyInfo;

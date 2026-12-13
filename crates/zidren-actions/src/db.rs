@@ -35,6 +35,15 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
         CREATE UNIQUE INDEX IF NOT EXISTS zidren_single_owner
             ON zidren_memberships(organization_id) WHERE role='owner';
         CREATE INDEX IF NOT EXISTS zidren_user_organizations ON zidren_memberships(user_id);
+        CREATE TABLE IF NOT EXISTS zidren_ownership_transfers(
+            organization_id TEXT PRIMARY KEY NOT NULL,
+            id TEXT NOT NULL UNIQUE,
+            owner INTEGER NOT NULL, recipient INTEGER NOT NULL CHECK(recipient<>owner),
+            session TEXT NOT NULL REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
+            code_hash TEXT, expires INTEGER NOT NULL,
+            FOREIGN KEY(organization_id,owner) REFERENCES zidren_memberships ON DELETE CASCADE,
+            FOREIGN KEY(organization_id,recipient) REFERENCES zidren_memberships ON DELETE CASCADE
+        );
         CREATE TABLE IF NOT EXISTS zidren_audit_log(
             id INTEGER NOT NULL,
             organization_id TEXT NOT NULL REFERENCES zidren_organizations(id) ON DELETE CASCADE,

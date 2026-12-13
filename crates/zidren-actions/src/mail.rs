@@ -16,14 +16,14 @@ pub(super) struct Mail {
     pub to: Address,
     pub subject: &'static str,
     pub code: String,
-    pub invitation: Option<String>,
+    pub intro: Option<String>,
 }
 
 impl Mail {
     fn body(&self) -> String {
         format!(
             "{}\n\nCode: {}\n\nThis code expires in 15 minutes. If you did not request it, ignore this email.",
-            self.invitation.as_deref().unwrap_or(self.subject),
+            self.intro.as_deref().unwrap_or(self.subject),
             self.code
         )
     }

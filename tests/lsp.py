@@ -25,6 +25,7 @@ def main(root):
     source = '<script>\r\n  let name = params.slug\r\n</script>\r\n🎯ă<Card title={name}/>'
     source += '\r\n<form action={auth.reset_password}></form>\r\n{auth.mail_enabled}'
     source += '\r\n{auth.organization.name}'
+    source += '\r\n{auth.organization.transfer.status}'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -45,6 +46,7 @@ def main(root):
         request(9, "completion", line=4, char=len("<form action={auth.")),
         request(10, "completion", line=5, char=len("{auth.")),
         request(12, "completion", line=6, char=len("{auth.organization.")),
+        request(13, "completion", line=7, char=len("{auth.organization.transfer.")),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source),
@@ -82,7 +84,11 @@ def main(root):
             "create_team", "add_team_member", "remove_team_member", "delete_team"} <= actions
     assert {"organizations", "has_organization", "organization", "organization_audit_log"} <= fields
     directory = {entry["label"] for entry in replies[12]["result"]}
-    assert {"id", "name", "role", "active", "members", "invitations", "teams"} <= directory
+    assert {"id", "name", "role", "active", "members", "invitations", "teams", "transfer"} <= directory
+    assert {"request_ownership_transfer", "confirm_ownership_transfer", "accept_ownership_transfer",
+            "cancel_ownership_transfer", "decline_ownership_transfer"} <= actions
+    transfer = {entry["label"] for entry in replies[13]["result"]}
+    assert {"status", "id", "owner_email", "recipient_email", "expires_at"} <= transfer
     assert {"register_passkey", "sign_in_passkey", "remove_passkey"} <= actions
     assert {"passkeys_available", "passkeys"} <= fields
     assert {"begin_two_factor", "confirm_two_factor", "regenerate_recovery_codes", "disable_two_factor"} <= actions

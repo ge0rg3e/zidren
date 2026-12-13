@@ -70,7 +70,7 @@ impl Context {
                     to,
                     subject,
                     code,
-                    invitation: None,
+                    intro: None,
                 })
                 .is_err()
             {

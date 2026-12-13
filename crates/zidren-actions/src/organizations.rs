@@ -56,6 +56,7 @@ pub struct Directory {
     pub members: Vec<Member>,
     pub invitations: Vec<Invitation>,
     pub teams: Vec<Team>,
+    pub transfer: OwnershipTransfer,
 }
 
 fn label(name: &str) -> Result<&str> {
@@ -112,7 +113,7 @@ fn organizations(db: &Connection, session: &str, user: i64) -> Result<Vec<Organi
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn directory(db: &Connection, current: Organization) -> Result<Directory> {
+fn directory(db: &Connection, current: Organization, viewer: i64) -> Result<Directory> {
     let id = &current.id;
     let mut members = db.prepare(
         "SELECT u.id,u.email,m.role FROM zidren_memberships m JOIN zidren_users u ON u.id=m.user_id
@@ -168,6 +169,7 @@ fn directory(db: &Connection, current: Organization) -> Result<Directory> {
         }
     }
     Ok(Directory {
+        transfer: ownership::visible(db, id, viewer)?,
         organization: current,
         members,
         invitations,
@@ -215,7 +217,7 @@ impl Auth<'_> {
         let tx = self.0.db.unchecked_transaction()?;
         let result = self
             .active_organization()?
-            .map(|o| directory(&tx, o))
+            .map(|o| directory(&tx, o, self.0.require_user()?.id))
             .transpose()?;
         tx.commit()?;
         Ok(result)
@@ -246,7 +248,11 @@ pub(super) fn render(
         public["organization_audit_log"] = json!(audit::list(&tx, current.as_ref())?);
     }
     if details {
-        public["organization"] = json!(current.map(|org| directory(&tx, org)).transpose()?);
+        public["organization"] = json!(
+            current
+                .map(|org| directory(&tx, org, ctx.require_user()?.id))
+                .transpose()?
+        );
     }
     tx.commit()?;
     Ok(())
@@ -357,7 +363,7 @@ impl AuthMut<'_> {
                 to,
                 subject: "Organization invitation",
                 code,
-                invitation: Some(format!(
+                intro: Some(format!(
                     "{} invited you to join \"{}\" as a member. Sign in with the invited address to accept.",
                     user.email, org.name
                 )),
@@ -437,6 +443,10 @@ impl AuthMut<'_> {
                 params![value, id, member],
             )?)?;
             if next == Role::Member {
+                tx.execute(
+                    "DELETE FROM zidren_ownership_transfers WHERE organization_id=?1 AND recipient=?2",
+                    params![id, member],
+                )?;
                 tx.execute(
                     "DELETE FROM zidren_invitations WHERE organization_id=?1 AND sender=?2",
                     params![id, member],
@@ -586,6 +596,8 @@ fn one(rows: usize) -> Result<()> {
 #[serde(default)]
 struct Input {
     organization_id: String,
+    transfer_id: String,
+    factor_code: String,
     name: String,
     email: String,
     code: String,
@@ -602,6 +614,31 @@ pub(super) fn submit(ctx: &mut Context, action: &str, form: &Form) -> Result<()>
     let member = || input.member_id.ok_or_else(|| invalid("Choose a member."));
     let mut auth = ctx.auth_mut();
     let message = match action {
+        "auth.request_ownership_transfer" => {
+            auth.request_ownership_transfer(id, member()?)?;
+            "Check your email to confirm the new owner."
+        }
+        "auth.confirm_ownership_transfer" => {
+            auth.confirm_ownership_transfer(
+                id,
+                &input.transfer_id,
+                &input.code,
+                &input.factor_code,
+            )?;
+            "Transfer offered. The administrator can now accept."
+        }
+        "auth.accept_ownership_transfer" => {
+            auth.accept_ownership_transfer(id, &input.transfer_id, &input.factor_code)?;
+            "Ownership transferred. You are now the owner."
+        }
+        "auth.cancel_ownership_transfer" => {
+            auth.cancel_ownership_transfer(id, &input.transfer_id)?;
+            "Ownership transfer cancelled."
+        }
+        "auth.decline_ownership_transfer" => {
+            auth.decline_ownership_transfer(id, &input.transfer_id)?;
+            "Ownership transfer declined."
+        }
         "auth.create_organization" => {
             auth.create_organization(&input.name)?;
             "Organization created."

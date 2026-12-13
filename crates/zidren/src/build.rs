@@ -178,6 +178,10 @@ version="2"
     if native {
         bundle!("zidren-actions");
         write(
+            &dir.join("zidren-actions/src/ownership.rs"),
+            include_str!("../../zidren-actions/src/ownership.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/audit.rs"),
             include_str!("../../zidren-actions/src/audit.rs"),
         )?;

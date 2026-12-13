@@ -110,6 +110,16 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         for field in ["id", "email"] {
             add(field, 10, "Signed-in user");
         }
+    } else if prefix.ends_with("auth.organization.transfer.") {
+        for field in [
+            "status",
+            "id",
+            "owner_email",
+            "recipient_email",
+            "expires_at",
+        ] {
+            add(field, 10, "Organization ownership transfer");
+        }
     } else if prefix.ends_with("auth.organization.") {
         for field in [
             "id",
@@ -119,6 +129,7 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             "members",
             "invitations",
             "teams",
+            "transfer",
         ] {
             add(
                 field,
