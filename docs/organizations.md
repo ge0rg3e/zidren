@@ -112,6 +112,37 @@ let team_id = ctx.auth_mut().create_team(&organization_id, &name)?;
 ctx.auth_mut().add_team_member(&organization_id, &team_id, member_id)?;
 ```
 
+## Rename an organization or team
+
+Owners can edit the organization name under **Settings**. Owners and admins can open **Teams**, expand **Rename team** and save a new name. IDs, roles, team rosters and active selections stay the same.
+
+Zidren trims the name and accepts 1 to 80 characters without control characters. Team names must remain unique within the organization. Saving the current name leaves the audit log unchanged. A change records the old and new names in the same transaction.
+
+Invitation and ownership emails identify the organization by name. Before renaming an organization, finish or cancel any ownership transfer and resolve pending invitations. You can revoke invitations under **Members** or wait for them to expire.
+
+**Client**
+
+```svelte
+{#if auth.has_organization && auth.organization.role == "owner"}
+  <form action={auth.rename_organization}>
+    <input type="hidden" name="organization_id" value={auth.organization.id} />
+    <label>Display name <input name="name" value={auth.organization.name} maxlength="80" required /></label>
+    <button>Save name</button>
+  </form>
+{/if}
+```
+
+For `auth.rename_team`, also submit `team_id` and set the input value to the team's current name.
+
+**Server**
+
+```rust
+// In the organization settings action
+ctx.auth_mut().rename_organization(&organization_id, &name)?;
+// In the team settings action
+ctx.auth_mut().rename_team(&organization_id, &team_id, &name)?;
+```
+
 ## Roles and actions
 
 All members can read the directory, including member emails and team rosters. Only owners and admins see pending invitations. A route using `auth.organization` loads the entire active directory, even if it displays just the name. Use `auth.organizations` for a lightweight switcher. Rust handlers can read the full directory with `ctx.auth().organization_directory()?`.
@@ -120,6 +151,8 @@ Each action below also requires `organization_id`. Call the matching method on `
 
 | Form action | Additional fields | Who can use it |
 | --- | --- | --- |
+| `auth.rename_organization` | `name` | Owner |
+| `auth.rename_team` | `team_id`, `name` | Owner or admin |
 | `auth.revoke_invitation` | `invitation_id` | Owner or admin |
 | `auth.change_member_role` | `member_id`, `role` | Owner can assign `admin` or `member` |
 | `auth.remove_member` | `member_id` | Owner can remove admins or members. Admins can remove members |
@@ -217,9 +250,9 @@ Each `AuditEvent` has an organization-local `id`, a UTC timestamp (`created_at`)
 
 | Category | Actions |
 | --- | --- |
-| `organization` | `organization.created`, `ownership.requested`, `ownership.offered`, `ownership.cancelled`, `ownership.declined`, `ownership.transferred` |
+| `organization` | `organization.created`, `organization.renamed`, `ownership.requested`, `ownership.offered`, `ownership.cancelled`, `ownership.declined`, `ownership.transferred` |
 | `people` | `member.invited`, `invitation.revoked`, `member.joined`, `member.role_changed`, `member.removed`, `member.left` |
-| `teams` | `team.created`, `team.member_added`, `team.member_removed`, `team.deleted` |
+| `teams` | `team.created`, `team.renamed`, `team.member_added`, `team.member_removed`, `team.deleted` |
 
 An invitation entry means the local inbox or mail queue accepted the message. SMTP delivery can still fail. The log covers built-in organization changes only. Switching organizations, signing in and custom application writes do not create events.
 
