@@ -1,0 +1,16 @@
+#!/bin/sh
+# Git for Windows includes sh and awk. Keep this hook independent of Cargo.
+set -eu
+message=$(git stripspace --strip-comments < "$1")
+printf '%s\n' "$message" | awk '
+    NR == 1 && tolower($0) !~ /^(feat|fix|docs|style|refactor|test|chore)(\([^()[:space:]][^()]*\))?!?: [^[:space:]]/ {
+        print "Expected type(scope): summary. Scope and ! are optional."
+        print "Types: feat, fix, docs, style, refactor, test, chore."
+        print "Example: feat(router): support nested layouts"
+        exit 1
+    }
+    NR == 2 && length {
+        print "Separate the summary from the body or footers with a blank line."
+        exit 1
+    }
+' >&2
