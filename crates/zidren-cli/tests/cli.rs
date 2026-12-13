@@ -160,6 +160,10 @@ fn generators_create_editable_files_without_overwriting() {
         assert!(run(root, &args).status.success(), "{args:?}");
     }
     assert!(root.join("database/migrations/002_comments.sql").is_file());
+    write(root, "database/orm/postgres/003_types.sql", "-- postgres");
+    let orm_migration = run(root, &["make", "migration", "books", "--orm"]);
+    assert!(orm_migration.status.success());
+    assert!(root.join("database/orm/004_books.sql").is_file());
     assert!(run(root, &["check"]).status.success());
     assert!(!run(root, &["make", "page", "../escape"]).status.success());
     assert!(!run(root, &["make", "page", "posts/[id]"]).status.success());

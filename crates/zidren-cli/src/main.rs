@@ -45,7 +45,7 @@ enum Action {
         #[command(subcommand)]
         command: make::Ui,
     },
-    /// Manage the SQLite database for server routes.
+    /// Manage local storage and the application ORM.
     Db {
         #[command(subcommand)]
         command: Database,
@@ -61,8 +61,10 @@ enum Action {
 
 #[derive(Subcommand)]
 enum Database {
-    /// Apply pending migrations to ZIDREN_DB or .zidren/app.sqlite3.
+    /// Apply pending local and ORM migrations.
     Migrate,
+    /// Test the configured ORM connection without running migrations.
+    Check,
 }
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Template {
@@ -209,17 +211,19 @@ async fn main() -> Result<()> {
         Action::New { path, template } => new(&path, template)?,
         Action::Make { command } => make::make(&root, command)?,
         Action::Ui { command } => make::ui(&root, command)?,
-        Action::Db {
-            command: Database::Migrate,
-        } => {
+        Action::Db { command } => {
             ensure!(
                 zidren::has_backend(&root)?,
                 "Add server.rs or api.rs under app/routes first"
             );
             let path = zidren::backend(&root, Mode::Dev)?;
+            let arg = match command {
+                Database::Migrate => "migrate",
+                Database::Check => "db-check",
+            };
             ensure!(
-                Command::new(path).arg("migrate").status()?.success(),
-                "Migration failed"
+                Command::new(path).arg(arg).status()?.success(),
+                "Database command failed"
             );
         }
         Action::Check => {

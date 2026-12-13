@@ -19,7 +19,12 @@ pub enum Make {
     /// Add a PascalCase component.
     Component { name: String },
     /// Create a numbered SQL migration.
-    Migration { name: String },
+    Migration {
+        name: String,
+        /// Target the application's ORM instead of local SQLite storage.
+        #[arg(long)]
+        orm: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -177,12 +182,22 @@ pub fn action(_ctx: &mut Context, _name: &str, _form: &Form) -> Result<()> {
                 "<section>\n  <slot />\n</section>\n",
             )
         }
-        Make::Migration { name } => {
+        Make::Migration { name, orm } => {
             ensure!(identifier(&name), "Use a name such as create_posts");
-            let dir = root.join("database/migrations");
+            let dir = root.join(if orm {
+                "database/orm"
+            } else {
+                "database/migrations"
+            });
             let mut number = 0_u32;
-            if dir.exists() {
-                for entry in fs::read_dir(&dir)? {
+            let mut folders = vec![dir.clone()];
+            if orm {
+                folders.extend(
+                    ["postgres", "mysql", "mariadb", "sqlite"].map(|driver| dir.join(driver)),
+                );
+            }
+            for folder in folders.into_iter().filter(|dir| dir.is_dir()) {
+                for entry in fs::read_dir(folder)? {
                     let filename = entry?.file_name();
                     if let Some((prefix, _)) = filename.to_string_lossy().split_once('_')
                         && let Ok(n) = prefix.parse::<u32>()
