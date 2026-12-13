@@ -47,10 +47,20 @@ fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
     let site = zidren::load(root).unwrap();
     assert!(!site.auth_routes.contains_key("/"));
     assert!(site.auth_routes["/account"].is_empty());
+    assert!(site.session_routes.is_empty());
     assert_eq!(
         site.auth_routes["/account/new"],
         ["auth.sign_up_email".into()].into()
     );
+    write(
+        root,
+        "app/components/Devices.zidren",
+        "{#each auth.sessions as s (s.id)}{s.device}{/each}",
+    );
+    write(root, "app/routes/devices/page.zidren", "<Devices />");
+    let updated = zidren::load(root).unwrap();
+    assert_eq!(updated.session_routes, ["/devices".into()].into());
+    assert!(updated.auth_routes["/devices"].is_empty());
     write(
         root,
         "app/routes/page.zidren",

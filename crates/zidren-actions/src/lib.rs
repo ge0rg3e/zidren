@@ -10,6 +10,7 @@ mod oauth;
 pub use oauth::AuthProvider;
 pub mod orm;
 mod recovery;
+mod sessions;
 pub use auth::{Context, User};
 use axum::{
     Router,
@@ -24,6 +25,7 @@ pub use orm::{Model, Orm, Page};
 pub use rusqlite;
 use rusqlite::OptionalExtension;
 pub use serde_json::{Value as Data, json};
+pub use sessions::ActiveSession;
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -256,13 +258,16 @@ impl App {
             }
             if auth.is_some() {
                 let session = ctx.auth().get_session()?;
-                let public = json!({
+                let mut public = json!({
                     "signed_in": session.is_some(),
                     "session": session,
                     "providers": ctx.auth().providers(),
                     "mail_enabled": ctx.mail_enabled(),
                     "mail_preview": ctx.mail_preview()
                 });
+                if site.session_routes.contains(route) {
+                    public["sessions"] = json!(ctx.auth().list_sessions()?);
+                }
                 data.insert(
                     "$auth".into(),
                     Value::try_from(public).map_err(Error::Internal)?,
@@ -324,7 +329,7 @@ impl App {
             return Err(Error::Forbidden);
         }
         let query = Query::parse(uri.query().unwrap_or_default());
-        Context::start(
+        let mut ctx = Context::start(
             db::open(&self.db)?,
             self.orm.clone(),
             params,
@@ -332,7 +337,9 @@ impl App {
             token,
             self.mailer.clone(),
             self.oauth.public.clone(),
-        )
+        )?;
+        ctx.device = sessions::device_label(headers);
+        Ok(ctx)
     }
 }
 
@@ -354,7 +361,11 @@ fn finish(mut response: Response, ctx: &Context, secure: bool) -> Response {
         .insert(header::X_FRAME_OPTIONS, "DENY".parse().unwrap());
     if ctx.changed {
         let secure = if secure { "; Secure" } else { "" };
-        let age = if ctx.user.is_some() { 604800 } else { 3600 };
+        let age = if ctx.user.is_some() {
+            sessions::LIFETIME
+        } else {
+            3600
+        };
         let cookie = format!(
             "{name}={}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax{secure}",
             ctx.token

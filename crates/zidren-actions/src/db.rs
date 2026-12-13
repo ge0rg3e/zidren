@@ -23,6 +23,15 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
             expires INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS zidren_expiry ON zidren_sessions(expires);
+        CREATE INDEX IF NOT EXISTS zidren_account_sessions ON zidren_sessions(user_id,expires);
+        CREATE TABLE IF NOT EXISTS zidren_session_devices(
+            session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
+            public_id TEXT NOT NULL UNIQUE, device TEXT NOT NULL
+        );
+        INSERT INTO zidren_session_devices(session,public_id,device)
+        SELECT token_hash, lower(hex(randomblob(16))), 'Unknown device'
+        FROM zidren_sessions s WHERE user_id IS NOT NULL AND expires>unixepoch()
+        AND NOT EXISTS(SELECT 1 FROM zidren_session_devices d WHERE d.session=s.token_hash);
         CREATE TABLE IF NOT EXISTS zidren_oauth_states(
             session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
             provider TEXT NOT NULL, state_hash TEXT NOT NULL, verifier TEXT NOT NULL,

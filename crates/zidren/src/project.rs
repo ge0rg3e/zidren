@@ -165,8 +165,12 @@ pub fn load(root: &Path) -> Result<Site> {
     }
     let mut css = BTreeMap::new();
     let mut auth = BTreeMap::new();
+    let mut session_lists = BTreeSet::new();
     for (name, (file, source)) in sources {
         let unit = compile_template(&file, &source, &signatures)?;
+        if unit.reads_sessions {
+            session_lists.insert(name.clone());
+        }
         if let Some(actions) = unit.auth {
             auth.insert(name.clone(), actions);
         }
@@ -216,6 +220,9 @@ pub fn load(root: &Path) -> Result<Site> {
         }
         if path.starts_with('/') {
             for name in &used {
+                if session_lists.contains(*name) {
+                    site.session_routes.insert(path.clone());
+                }
                 if let Some(actions) = auth.get(*name) {
                     site.auth_routes
                         .entry(path.clone())

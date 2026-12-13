@@ -12,6 +12,8 @@ pub const AUTH_ACTIONS: &[&str] = &[
     "sign_in_email",
     "sign_up_email",
     "sign_out",
+    "revoke_session",
+    "revoke_other_sessions",
     "request_verification",
     "verify_email",
     "request_password_reset",
@@ -20,6 +22,7 @@ pub const AUTH_ACTIONS: &[&str] = &[
 pub const AUTH_FIELDS: &[&str] = &[
     "signed_in",
     "session",
+    "sessions",
     "providers",
     "mail_enabled",
     "mail_preview",
@@ -43,6 +46,7 @@ impl std::error::Error for Diagnostic {}
 pub struct Unit {
     /// None for static templates, an empty set for read-only authentication.
     pub auth: Option<BTreeSet<String>>,
+    pub reads_sessions: bool,
     pub render: Option<zidren_runtime::RenderMode>,
     pub ops: Vec<Op>,
     pub css: String,
@@ -75,7 +79,8 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
         return Err(p.error("Unexpected closing tag or misplaced block"));
     }
     Ok(Unit {
-        auth: (p.reads_auth.get() || !p.auth_actions.is_empty()).then_some(p.auth_actions),
+        auth: (p.reads_auth.any.get() || !p.auth_actions.is_empty()).then_some(p.auth_actions),
+        reads_sessions: p.reads_auth.sessions.get(),
         render: p.render,
         ops,
         css,
@@ -83,8 +88,14 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
     })
 }
 
+#[derive(Default)]
+struct AuthReads {
+    any: Cell<bool>,
+    sessions: Cell<bool>,
+}
+
 struct Parser<'s> {
-    reads_auth: Cell<bool>,
+    reads_auth: AuthReads,
     auth_actions: BTreeSet<String>,
     render: Option<zidren_runtime::RenderMode>,
     file: &'s str,
@@ -102,7 +113,7 @@ struct Parser<'s> {
 impl<'s> Parser<'s> {
     fn new(file: &'s str, src: &'s str, sig: &'s Signatures, scope: String) -> Self {
         Self {
-            reads_auth: Cell::new(false),
+            reads_auth: AuthReads::default(),
             auth_actions: BTreeSet::new(),
             render: None,
             file,

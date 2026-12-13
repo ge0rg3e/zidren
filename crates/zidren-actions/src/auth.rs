@@ -15,6 +15,7 @@ pub struct Context {
     pub query: Query,
     pub user: Option<User>,
     pub(super) token: String,
+    pub(super) device: String,
     pub(super) changed: bool,
     pub(super) mailer: mail::Mailer,
     providers: Arc<[AuthProvider]>,
@@ -44,6 +45,7 @@ impl Context {
             query,
             user: None,
             token: String::new(),
+            device: "Unknown device".into(),
             changed: false,
             mailer,
             providers,
@@ -105,11 +107,22 @@ impl Context {
             "DELETE FROM zidren_sessions WHERE token_hash=?1 OR expires<=unixepoch()",
             [digest(&self.token)],
         )?;
-        let ttl = if user.is_some() { 604800 } else { 3600 };
+        let ttl = if user.is_some() {
+            sessions::LIFETIME
+        } else {
+            3600
+        };
         tx.execute(
             "INSERT INTO zidren_sessions VALUES(?1,?2,unixepoch()+?3)",
             params![digest(&token), user.as_ref().map(|u| u.id), ttl],
         )?;
+        if user.is_some() {
+            tx.execute(
+                "INSERT INTO zidren_session_devices(session,public_id,device)
+                 VALUES(?1,lower(hex(randomblob(16))),?2)",
+                params![digest(&token), self.device],
+            )?;
+        }
         tx.commit()?;
         self.user = user;
         self.token = token;

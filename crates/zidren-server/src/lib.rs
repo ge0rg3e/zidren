@@ -16,6 +16,7 @@ pub struct Site {
     pub navigation: bool,
     pub render_modes: BTreeMap<String, RenderMode>,
     pub auth_routes: BTreeMap<String, std::collections::BTreeSet<String>>,
+    pub session_routes: std::collections::BTreeSet<String>,
     pub dev_revision: Option<u128>,
     pub templates: Templates,
     pub routes: Vec<String>,
@@ -285,7 +286,7 @@ impl Site {
                 for (key, value) in [
                     (
                         "$auth",
-                        serde_json::json!({"signed_in":false,"session":null,"providers":[],
+                        serde_json::json!({"signed_in":false,"session":null,"sessions":[],"providers":[],
                             "mail_enabled":false,"mail_preview":false}),
                     ),
                     (

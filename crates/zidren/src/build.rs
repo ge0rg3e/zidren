@@ -209,6 +209,10 @@ version="2"
             &dir.join("zidren-actions/src/recovery.rs"),
             include_str!("../../zidren-actions/src/recovery.rs"),
         )?;
+        write(
+            &dir.join("zidren-actions/src/sessions.rs"),
+            include_str!("../../zidren-actions/src/sessions.rs"),
+        )?;
         let shared = root.join("app/lib.rs");
         if shared.is_file() {
             writeln!(
@@ -372,6 +376,9 @@ if dev || migrate{
             writeln!(src, "site.templates.insert({key:?}.into(),{});", emit(ops))?;
         }
         for route in &site.routes {
+            if site.session_routes.contains(route) {
+                writeln!(src, "site.session_routes.insert({route:?}.into());")?;
+            }
             if let Some(actions) = site.auth_routes.get(route) {
                 let names = actions
                     .iter()

@@ -22,6 +22,10 @@ impl Context {
 }
 
 impl<'a> Auth<'a> {
+    pub fn list_sessions(&self) -> Result<Vec<ActiveSession>> {
+        sessions::list(self.0)
+    }
+
     pub fn get_session(&self) -> Result<Option<Session>> {
         let Some(user) = &self.0.user else {
             return Ok(None);
@@ -39,6 +43,16 @@ impl<'a> Auth<'a> {
 }
 
 impl AuthMut<'_> {
+    /// Revoke one other active session belonging to this account.
+    pub fn revoke_session(&mut self, id: &str) -> Result<()> {
+        sessions::revoke(self.0, Some(id)).map(|_| ())
+    }
+
+    /// Keep the caller signed in and return the number of sessions revoked.
+    pub fn revoke_other_sessions(&mut self) -> Result<usize> {
+        sessions::revoke(self.0, None)
+    }
+
     pub fn sign_in_email(&mut self, email: &str, password: &str) -> Result<()> {
         self.require_anonymous()?;
         self.0.login(email, password)
@@ -153,6 +167,11 @@ struct Verification {
 }
 
 #[derive(serde::Deserialize)]
+struct SessionTarget {
+    id: String,
+}
+
+#[derive(serde::Deserialize)]
 struct PasswordReset {
     code: String,
     password: String,
@@ -170,6 +189,17 @@ pub(super) fn submit(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
             }
         }
         "auth.sign_out" => ctx.auth_mut().sign_out(),
+        "auth.revoke_session" => {
+            let target: SessionTarget = form.parse()?;
+            ctx.auth_mut().revoke_session(&target.id)?;
+            ctx.success("Session revoked.");
+            Ok(())
+        }
+        "auth.revoke_other_sessions" => {
+            ctx.auth_mut().revoke_other_sessions()?;
+            ctx.success("Signed out of all other sessions.");
+            Ok(())
+        }
         "auth.request_verification" => {
             ctx.auth_mut().request_verification()?;
             ctx.success("Check your inbox for a verification code.");

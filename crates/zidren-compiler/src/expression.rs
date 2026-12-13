@@ -1,5 +1,5 @@
 use anyhow::{Result, bail};
-use std::{cell::Cell, collections::BTreeSet};
+use std::collections::BTreeSet;
 use syn::{BinOp, Expr as E, Lit, UnOp};
 use zidren_runtime::{Expr, Value};
 
@@ -9,7 +9,7 @@ pub fn ident(s: &str) -> bool {
 pub fn parse(
     input: &str,
     known: &BTreeSet<String>,
-    auth: &Cell<bool>,
+    auth: &super::AuthReads,
     form_action: bool,
 ) -> Result<Expr> {
     let expr = syn::parse_str(input)?;
@@ -30,7 +30,7 @@ pub fn parse(
     }
     lower(expr, known, auth)
 }
-fn lower(e: E, known: &BTreeSet<String>, auth: &Cell<bool>) -> Result<Expr> {
+fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> Result<Expr> {
     let sub = |e: Box<E>| lower(*e, known, auth).map(Box::new);
     Ok(match e {
         E::Lit(l) => Expr::Lit(match l.lit {
@@ -65,7 +65,10 @@ fn lower(e: E, known: &BTreeSet<String>, auth: &Cell<bool>) -> Result<Expr> {
                         super::AUTH_FIELDS.join(", ")
                     )
                 }
-                auth.set(true);
+                auth.any.set(true);
+                if key == "sessions" {
+                    auth.sessions.set(true);
+                }
                 return Ok(Expr::Field(
                     Box::new(Expr::Var("$auth".into())),
                     key.to_string(),
