@@ -58,6 +58,37 @@ match name {
 
 Registration signs the new account in immediately. Signing in and registering require an anonymous session. See [email verification and password recovery](full-stack.md#email-and-recovery) for verification codes and mail setup.
 
+## Passkeys
+
+Run `zidren dev` in [examples/auth](../examples/auth) and open `http://localhost:3007`. Use the port printed by your server. Keep the hostname as `localhost` throughout. Register a password account, open **Manage passkeys**, name your key and follow the device prompt. Sign out and choose **Continue with a passkey**. Enter a second factor first if the account has 2FA enabled.
+
+On hybrid and client pages, the Zidren runtime handles the browser prompt and both POST requests. Keep password sign-in available for browsers without the WebAuthn JSON methods. Guest and social-only accounts cannot enroll.
+
+```zidren
+{#if !auth.signed_in && auth.passkeys_available}
+  <form action={auth.sign_in_passkey}>
+    {#if auth.two_factor_available}
+      <label>2FA code if enabled <input name="code" autocomplete="one-time-code" /></label>
+    {/if}
+    <button>Continue with a passkey</button>
+  </form>
+{/if}
+```
+
+See the [management page](../examples/auth/app/routes/passkeys/page.zidren) for enrollment and removal. `auth.passkeys` and `ctx.auth().list_passkeys()?` expose only the current user's public record IDs, names and creation dates. Each account can have ten passkeys.
+
+| Form action | Input fields | Rust methods on `ctx.auth_mut()` |
+| --- | --- | --- |
+| `auth.register_passkey` | `name`, `current_password`, `code` | `begin_passkey_registration(password, name, code)?`, then `finish_passkey_registration(credential)?` |
+| `auth.sign_in_passkey` | `code` | `begin_passkey_sign_in()?`, then `finish_passkey_sign_in(credential, code)?` |
+| `auth.remove_passkey` | `id`, `current_password`, `code` | `remove_passkey(id, password, code)?` |
+
+Use an empty string for `code` when 2FA is off. Enrollment checks the password and second factor before the device prompt. A recovery code is consumed even if the prompt is cancelled. Custom Rust handlers should return the public options from the first request and pass the JSON credential string from the browser to the second. Both requests require the same session, origin and CSRF protection. Each challenge expires in two minutes and replaces any previous challenge in that session.
+
+Adding or removing a key rotates the current session, ends other sessions and invalidates outstanding email codes. A forgotten-password reset revokes all passkeys and preserves 2FA. Changing a known password keeps passkeys. Removing a key on the server leaves the saved entry in the user's password manager.
+
+In production, run the new binary's `migrate` command, set `ZIDREN_HTTPS=1` and configure `ZIDREN_PASSKEY_ORIGIN=https://accounts.example.com` with your exact external origin. Preserve the Host header behind your trusted HTTPS proxy. The hostname becomes the relying party ID. Changing it breaks existing credentials. Production leaves passkey sign-in and enrollment disabled without this setting.
+
 ## Two-factor authentication
 
 Run `zidren dev` in [examples/auth](../examples/auth). Create a password account and open **Two-factor authentication**. Enter the current password, scan the QR code in an authenticator app and confirm a six-digit code. Save the eight recovery codes immediately. Wait for a new code before signing in again.
@@ -243,6 +274,8 @@ python tests/password.py
 python tests/password.py --release
 python tests/two_factor.py
 python tests/two_factor.py --release
+python tests/passkeys.py
+python tests/passkeys.py --release
 cargo test --release --locked -p zidren-actions oauth
 ```
 
