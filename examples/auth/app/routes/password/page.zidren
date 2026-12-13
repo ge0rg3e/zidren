@@ -1,0 +1,24 @@
+<h1>Change password</h1>
+{#if auth.signed_in}
+  {#if auth.session.has_password}
+    <p>Changing your password signs you out of all other sessions.</p>
+    <form action={auth.change_password}>
+      <label>Current password
+        <input type="password" name="current_password" autocomplete="current-password" required />
+      </label>
+      <label>New password
+        <input type="password" name="new_password" minlength="12" autocomplete="new-password" required />
+      </label>
+      <small>Use at least 12 characters.</small>
+      <label>Confirm new password
+        <input type="password" name="confirmation" minlength="12" autocomplete="new-password" required />
+      </label>
+      <button>Change password</button>
+    </form>
+  {:else}
+    <p>This account does not use a password.</p>
+  {/if}
+  <a href="/">Back to account</a>
+{:else}
+  <a href="/">Sign in to change your password</a>
+{/if}

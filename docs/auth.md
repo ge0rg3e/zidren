@@ -43,7 +43,7 @@ pub fn load(ctx: &Context) -> Result<Data> {
 }
 ```
 
-A session contains `user.id`, `user.email`, `email_verified` and `guest`. Anonymous requests return `None`. Use `ctx.require_user()?` to protect private routes. Scope database queries by that user's ID and check verification or guest status where your application requires it.
+A session contains `user.id`, `user.email`, `email_verified`, `guest` and `has_password`. Anonymous requests return `None`. Use `ctx.require_user()?` to protect private routes. Scope database queries by that user's ID and check verification or guest status where your application requires it.
 
 In a form action with `&mut Context`, call one of the following methods. Studio uses these in [its sign-in handler](../examples/studio/app/routes/server.rs).
 
@@ -106,6 +106,22 @@ The current session comes first. Each entry has a public `id`, a `current` flag,
 Both actions keep the current session. Use `auth.sign_out` to end it. An expired, unknown, current or unrelated target returns the same validation error. A revoked session loses access on its next request. Already rendered pages may still show their previous content.
 
 Run the new executable's `migrate` command before serving an existing production database. Sessions created before migration appear as **Unknown device**. Development applies the migration automatically.
+
+## Change a password
+
+The [accounts demo](../examples/auth/app/routes/password/page.zidren) shows a change form only when the user is signed in and `auth.session.has_password` is true. Guest and social-only accounts cannot set a password this way.
+
+```svelte
+<form action={auth.change_password}>
+  <label>Current password <input type="password" name="current_password" autocomplete="current-password" required /></label>
+  <label>New password <input type="password" name="new_password" autocomplete="new-password" required /></label>
+  <button>Change password</button>
+</form>
+```
+
+Add a `confirmation` field to check a second entry on the server. In a custom Rust action call `ctx.auth_mut().change_password(&current_password, &new_password)?`. The current password must match and the new password must be different, at least 12 characters and at most 512 bytes.
+
+On success the current browser receives a new session and CSRF token. Zidren revokes the previous sessions and clears outstanding reset and verification codes in the same transaction. Use `form.success` and `form.error` for feedback.
 
 ## Verify email and reset passwords
 
@@ -202,6 +218,8 @@ python tests/auth.py
 # After starting the accounts demo with zidren dev at least once
 python tests/auth_recovery.py
 python tests/sessions.py
+python tests/password.py
+python tests/password.py --release
 cargo test --release --locked -p zidren-actions oauth
 ```
 
