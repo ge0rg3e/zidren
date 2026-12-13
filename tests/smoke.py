@@ -57,6 +57,7 @@ def snapshot(port):
 
 
 def main():
+    version = subprocess.check_output(["zidren", "--version"], text=True).strip().split()[-1]
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         app = base / "demo"
@@ -71,6 +72,7 @@ def main():
         source = page.read_bytes()
         with serve(["zidren", "dev", "--port", "0"], app) as port:
             expected = snapshot(port)
+            assert f"ZIDREN / V{version}".encode() in expected[0]
             assert b".counter[" not in expected[0]
             assert b".counter[" in read(port, "/pricing")
             page.write_text("<p>{oops}</p>", encoding="utf-8")
@@ -92,6 +94,8 @@ def main():
             "<main>Oops</main><style>.failure { color:red }</style>"
         )
         subprocess.run(["zidren", "build"], cwd=app, check=True)
+        manifest = (app / ".zidren/build/Cargo.toml").read_text(encoding="utf-8")
+        assert f'[workspace.package]\nversion = "{version}"' in manifest
         isolated = base / "standalone"
         isolated.mkdir()
         name = "zidren-app.exe" if os.name == "nt" else "zidren-app"
