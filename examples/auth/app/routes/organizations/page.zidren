@@ -17,6 +17,9 @@
       {#if auth.has_organization}
         <section>
           <h2>{auth.organization.name}</h2>
+          {#if auth.organization.role != "member"}
+            <a href="/organizations/audit">View audit log</a>
+          {/if}
           <OrganizationMembers />
           <OrganizationTeams />
           {#if auth.organization.role != "owner"}

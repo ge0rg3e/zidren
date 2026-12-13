@@ -38,3 +38,10 @@ summary { cursor: pointer; font-weight: 600 }
 .organizations :is(.team, .invite) { margin-bottom: 1rem; padding: 1rem; background: #f6f5fb; border-radius: .8rem }
 .organizations h4 { margin: 0 0 .75rem }
 .organizations .danger { color: #a42524; background: #fff1f2 }
+.audit { overflow-wrap: anywhere }
+.audit nav { display: flex; gap: .4rem; flex-wrap: wrap }
+.audit button { padding: .5rem .75rem; font-size: .9rem }
+.audit button[aria-pressed=false] { color: #5431a6; background: #f2effb }
+.events article { border-top: 1px solid #d5d4de; padding: .7rem 0 }
+.events small { margin: .25rem 0 }
+.events:has(article:not([hidden])) > p { display: none }

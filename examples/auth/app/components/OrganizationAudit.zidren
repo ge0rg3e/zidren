@@ -1,0 +1,32 @@
+<script>
+  let mut category = "all"
+</script>
+
+<nav aria-label="Filter audit log">
+  <button aria-pressed={category == "all"} onclick={() => category = "all"}>All</button>
+  <button aria-pressed={category == "people"} onclick={() => category = "people"}>Members &amp; invites</button>
+  <button aria-pressed={category == "teams"} onclick={() => category = "teams"}>Teams</button>
+</nav>
+<div class="events">
+  {#each auth.organization_audit_log as event (event.id)}
+    <article hidden={category != "all" && category != event.category}>
+      <small>#{event.id} · {event.created_at}</small>
+      <strong>
+        {#if event.action == "organization.created"}Organization created{/if}
+        {#if event.action == "member.invited"}Member invited{/if}
+        {#if event.action == "invitation.revoked"}Invitation revoked{/if}
+        {#if event.action == "member.joined"}Member joined{/if}
+        {#if event.action == "member.role_changed"}Role changed{/if}
+        {#if event.action == "member.removed"}Member removed{/if}
+        {#if event.action == "member.left"}Member left{/if}
+        {#if event.action == "team.created"}Team created{/if}
+        {#if event.action == "team.deleted"}Team deleted{/if}
+        {#if event.action == "team.member_added"}Added to team{/if}
+        {#if event.action == "team.member_removed"}Removed from team{/if}
+      </strong>
+      <div>{event.target}</div>
+      <small>By {event.actor}</small>
+    </article>
+  {/each}
+  <p>No changes to show.</p>
+</div>

@@ -11,6 +11,7 @@ from recovery import codes
 from studio import Browser
 
 PATH = "/organizations"
+AUDIT = PATH + "/audit"
 
 
 def check(app, port, browser):
@@ -27,6 +28,13 @@ def check(app, port, browser):
     def scalar(sql, *args):
         with closing(sqlite3.connect(app / "test.sqlite3")) as db:
             return db.execute(sql, args).fetchone()[0]
+
+    def history(organization):
+        with closing(sqlite3.connect(app / "test.sqlite3")) as db:
+            return db.execute(
+                "SELECT action,actor_email,target FROM zidren_audit_log WHERE organization_id=? ORDER BY id",
+                [organization],
+            ).fetchall()
 
     def email_code(send):
         old = set(codes(app))
@@ -67,6 +75,16 @@ def check(app, port, browser):
     action(owner, "delete_team", 403, organization_id=south, team_id=team)
     action(owner, "add_team_member", 403, organization_id=south, team_id=team, member_id=uid)
     action(peer, "add_team_member", 403, organization_id=north, team_id=team, member_id=member)
+    action(peer, "remove_team_member", 403, organization_id=north, team_id=team, member_id=999999)
+    assert history(north) == [
+        ("organization.created", email, "North"),
+        ("team.created", email, "Engineering"),
+    ]
+    assert history(south) == [("organization.created", email, "South")]
+    assert "Engineering" not in owner.request(path=AUDIT + "?organization_id=" + north)
+    assert "Engineering" in peer.request(path=AUDIT)
+    for outsider in visitor, stranger:
+        assert email not in outsider.request(path=AUDIT)
     assert "Engineering" not in owner.request(path=PATH)
     assert "Engineering" in peer.request(path=PATH)
     assert "Engineering" not in peer.request()
@@ -85,6 +103,7 @@ def check(app, port, browser):
         action(stranger, "accept_invitation", 422, code=token)
         invite_id = scalar("SELECT id FROM zidren_invitations")
         action(owner, "revoke_invitation", organization_id=north, invitation_id=invite_id)
+        assert history(north)[-1] == ("invitation.revoked", email, recipient)
         action(admin, "accept_invitation", 422, code=token)
         expired = invite()
         with closing(sqlite3.connect(app / "test.sqlite3")) as db:
@@ -102,27 +121,52 @@ def check(app, port, browser):
         hidden = "pending@example.invalid"
         invite(address=hidden)
         assert hidden not in admin.request(path=PATH)
+        assert hidden not in admin.request(path=AUDIT + "?role=owner")
+        assert hidden in owner.request(path=AUDIT)
         action(owner, "change_member_role", organization_id=north, member_id=member, role="admin")
+        events = history(north)
+        assert events[-1] == ("member.role_changed", email, recipient + " (member to admin)")
+        action(owner, "change_member_role", organization_id=north, member_id=member, role="admin")
+        assert history(north) == events
+        assert hidden in admin.request(path=AUDIT)
         assert hidden in admin.request(path=PATH)
         action(admin, "remove_member", 403, organization_id=north, member_id=uid)
         action(admin, "add_team_member", organization_id=north, team_id=team, member_id=member)
         action(admin, "add_team_member", 422, organization_id=north, team_id=team, member_id=member)
         action(admin, "remove_team_member", organization_id=north, team_id=team, member_id=member)
+        assert history(north)[-2:] == [
+            ("team.member_added", recipient, recipient + " (Engineering)"),
+            ("team.member_removed", recipient, recipient + " (Engineering)"),
+        ]
         action(admin, "add_team_member", organization_id=north, team_id=team, member_id=member)
         verify(admin)
         cancelled = invite(admin, "other@example.invalid")
         action(owner, "change_member_role", organization_id=north, member_id=member, role="member")
+        assert hidden not in admin.request(path=AUDIT)
         action(stranger, "accept_invitation", 422, code=cancelled)
         action(admin, "delete_team", 403, organization_id=north, team_id=team)
         action(owner, "remove_member", organization_id=north, member_id=member)
+        assert history(north)[-1] == ("member.removed", email, recipient)
+        assert email not in admin.request(path=AUDIT)
         assert "North" not in admin.request(path=PATH)
         assert scalar("SELECT count(*) FROM zidren_team_members") == 0
         assert scalar("SELECT count(*) FROM zidren_active_organizations WHERE user_id=?", member) == 0
         token = invite()
         action(admin, "accept_invitation", code=token)
         action(admin, "leave_organization", organization_id=north)
+        assert history(north)[-2:] == [
+            ("member.joined", recipient, recipient),
+            ("member.left", recipient, recipient),
+        ]
+        log = owner.request(path=AUDIT)
+        assert "Member left" in log
+        for secret in (password, owner.csrf, token, cancelled, hashlib.sha256(token.encode()).hexdigest()):
+            assert secret not in log and secret not in str(history(north))
         assert "North" not in admin.request(path=PATH)
     action(peer, "delete_team", organization_id=north, team_id=team)
+    assert history(north)[-1] == ("team.deleted", email, "Engineering")
+    assert "Engineering" not in peer.request(path=PATH)
+    assert "Engineering" in peer.request(path=AUDIT)
     assert scalar("SELECT count(*) FROM zidren_teams") == 0
 
     page = browser.new_page(viewport={"width": 375, "height": 780})
@@ -143,10 +187,26 @@ def check(app, port, browser):
     page.get_by_text("Add to team", exact=True).click()
     expect(page.locator(".team .member")).to_contain_text(email)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("link", name="View audit log").click()
+    events = page.locator(".events article:visible")
+    expect(events.first).to_contain_text("Added to team")
+    expect(events.first).to_contain_text(email + " (Product)")
+    page.get_by_role("button", name="Teams", exact=True).click()
+    expect(events.last).to_contain_text("Team created")
+    expect(events.last).to_contain_text("Engineering")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("button", name="All", exact=True).click()
+    expect(events.last).to_contain_text("Organization created")
+    page.get_by_role("link", name="Back to organizations").click()
     page.get_by_label("Team name").fill("Unsaved private team")
     page.locator(".switch").filter(has_text="South").get_by_role("button").click()
     expect(page.locator(".team")).to_have_count(0)
     expect(page.get_by_label("Team name")).to_have_value("")
+    page.get_by_role("link", name="View audit log").click()
+    expect(events).to_have_count(1)
+    expect(events.first).to_contain_text("South")
+    page.get_by_role("button", name="Teams", exact=True).click()
+    expect(page.get_by_text("No changes to show.")).to_be_visible()
     assert page.evaluate("document === window.original")
     assert not errors, errors
     page.close()
@@ -155,4 +215,4 @@ def check(app, port, browser):
 if __name__ == "__main__":
     release = "--release" in sys.argv
     run_accounts_test(check, release=release)
-    print("Organizations, roles, membership isolation, teams and in-place navigation passed.")
+    print("Organizations, roles, audit isolation, team history and in-place navigation passed.")
