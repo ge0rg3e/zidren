@@ -26,6 +26,13 @@ fn expr(e: &Expr) -> String {
         ),
     }
 }
+fn bindings(attrs: &[(String, Expr)]) -> String {
+    attrs
+        .iter()
+        .map(|(key, value)| format!("({},{})", string(key), expr(value)))
+        .collect::<Vec<_>>()
+        .join(",")
+}
 pub fn emit(ops: &[Op]) -> String {
     let mut result = String::from("vec![\n");
     for op in ops {
@@ -34,15 +41,16 @@ pub fn emit(ops: &[Op]) -> String {
             Op::Html(t) => format!("Op::Html({})", string(t)),
             Op::Print(e) => format!("Op::Print({})", expr(e)),
             Op::Attr(k, e) => format!("Op::Attr({},{})", string(k), expr(e)),
+            Op::State(k, e) => format!("Op::State({},{})", string(k), expr(e)),
+            Op::Event(k, handler) => {
+                format!("Op::Event({},vec![{}])", string(k), bindings(handler))
+            }
+            Op::Bind(k, v) => format!("Op::Bind({},{})", string(k), string(v)),
             Op::Let(k, e) => format!("Op::Let({},{})", string(k), expr(e)),
             Op::If(e, t, f) => format!("Op::If({},{},{})", expr(e), emit(t), emit(f)),
             Op::Each(e, k, body) => format!("Op::Each({},{},{})", expr(e), string(k), emit(body)),
             Op::Component(k, attrs, children) => {
-                let args = attrs
-                    .iter()
-                    .map(|(key, value)| format!("({},{})", string(key), expr(value)))
-                    .collect::<Vec<_>>()
-                    .join(",");
+                let args = bindings(attrs);
                 format!(
                     "Op::Component({},vec![{args}],{})",
                     string(k),

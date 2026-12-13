@@ -1,3 +1,5 @@
+mod client;
+use client::{Client, Scope};
 use std::collections::BTreeMap;
 
 pub type Params = BTreeMap<String, String>;
@@ -28,6 +30,9 @@ pub enum Op {
     Print(Expr),
     Attr(String, Expr),
     Let(String, Expr),
+    State(String, Expr),
+    Event(String, Bindings),
+    Bind(String, String),
     Slot,
     If(Expr, Vec<Op>, Vec<Op>),
     Each(Expr, String, Vec<Op>),
@@ -175,9 +180,27 @@ pub struct Renderer<'a> {
 }
 impl Renderer<'_> {
     pub fn render(&self, name: &str, slot: &str) -> Result<String> {
-        self.template(name, Env::new(), slot, 0)
+        self.document(name, slot, &[])
     }
-    fn template(&self, name: &str, mut env: Env, slot: &str, depth: usize) -> Result<String> {
+
+    pub fn document(&self, name: &str, slot: &str, layouts: &[String]) -> Result<String> {
+        let mut client = Client::default();
+        let mut html = self.template(name, Scope::default(), slot, 0, &mut client)?;
+        for layout in layouts {
+            html = self.template(layout, Scope::default(), &html, 0, &mut client)?;
+        }
+        client.finish(&mut html);
+        Ok(html)
+    }
+
+    fn template(
+        &self,
+        name: &str,
+        mut scope: Scope,
+        slot: &str,
+        depth: usize,
+        client: &mut Client,
+    ) -> Result<String> {
         if depth > 64 {
             return Err("Component nesting limit reached".into());
         }
@@ -186,53 +209,122 @@ impl Renderer<'_> {
             .templates
             .get(name)
             .ok_or_else(|| format!("Missing template {name}"))?;
-        self.run(ops, &mut env, slot, depth, &mut html)
+        let mut frame = Frame {
+            renderer: self,
+            slot,
+            depth,
+            client,
+        };
+        frame
+            .run(ops, &mut scope, &mut html)
             .map_err(|e| format!("{name}: {e}"))?;
         Ok(html)
     }
-    fn run(
-        &self,
-        ops: &[Op],
-        env: &mut Env,
-        slot: &str,
-        depth: usize,
-        out: &mut String,
-    ) -> Result<()> {
+}
+
+struct Frame<'a, 'b> {
+    renderer: &'a Renderer<'b>,
+    slot: &'a str,
+    depth: usize,
+    client: &'a mut Client,
+}
+impl Frame<'_, '_> {
+    fn run(&mut self, ops: &[Op], scope: &mut Scope, out: &mut String) -> Result<()> {
+        let params = self.renderer.params;
         for op in ops {
             match op {
                 Op::Html(s) => out.push_str(s),
-                Op::Slot => out.push_str(slot),
-                Op::Print(e) => out.push_str(&escape(&e.eval(env, self.params)?.text()?)),
-                Op::Attr(name, e) => out.push_str(&attribute(name, e.eval(env, self.params)?)?),
-                Op::Let(k, e) => {
-                    env.insert(k.clone(), e.eval(env, self.params)?);
+                Op::Slot => out.push_str(self.slot),
+                Op::Print(e) => {
+                    let value = escape(&e.eval(&scope.values, params)?.text()?);
+                    if e.reactive(scope) {
+                        out.push_str("<z-text");
+                        self.client.watch(out, "#text", e, scope, params)?;
+                        out.push('>');
+                        out.push_str(&value);
+                        out.push_str("</z-text>");
+                    } else {
+                        out.push_str(&value)
+                    }
+                }
+                Op::Attr(name, e) => {
+                    out.push_str(&attribute(name, e.eval(&scope.values, params)?)?);
+                    if e.reactive(scope) {
+                        self.client.watch(out, name, e, scope, params)?
+                    }
+                }
+                Op::Let(k, e) | Op::State(k, e) => {
+                    let value = e.eval(&scope.values, params)?;
+                    if matches!(op, Op::State(..)) {
+                        scope.refs.insert(k.clone(), self.client.state(&value)?);
+                    } else if e.reactive(scope) {
+                        let js = self.client.derive(e, scope, params)?;
+                        scope.refs.insert(k.clone(), js);
+                    }
+                    scope.values.insert(k.clone(), value);
+                }
+                Op::Event(name, body) => self.client.event(out, name, body, scope, params)?,
+                Op::Bind(attr, k) => {
+                    out.push_str(&attribute(attr, scope.values[k].clone())?);
+                    self.client.bind(out, attr, k, scope)?;
                 }
                 Op::If(test, yes, no) => {
-                    let branch = if test.eval(env, self.params)?.boolean()? {
-                        yes
+                    let show = test.eval(&scope.values, params)?.boolean()?;
+                    if test.reactive(scope) {
+                        for (hidden, cond, body) in [
+                            (!show, Expr::Not(Box::new(test.clone())), yes),
+                            (show, test.clone(), no),
+                        ] {
+                            if body.is_empty() {
+                                continue;
+                            }
+                            out.push_str("<z-when");
+                            if hidden {
+                                out.push_str(" hidden")
+                            }
+                            self.client.watch(out, "hidden", &cond, scope, params)?;
+                            out.push('>');
+                            self.run(body, &mut scope.clone(), out)?;
+                            out.push_str("</z-when>");
+                        }
                     } else {
-                        no
-                    };
-                    self.run(branch, &mut env.clone(), slot, depth, out)?;
+                        self.run(if show { yes } else { no }, &mut scope.clone(), out)?
+                    }
                 }
                 Op::Each(items, key, body) => {
-                    let Value::List(items) = items.eval(env, self.params)? else {
+                    if items.reactive(scope) {
+                        return Err("Use an immutable list with {#each}".into());
+                    }
+                    let Value::List(items) = items.eval(&scope.values, params)? else {
                         return Err("Expected list in {#each}".into());
                     };
                     for item in items {
-                        let mut local = env.clone();
-                        local.insert(key.clone(), item);
-                        self.run(body, &mut local, slot, depth, out)?;
+                        let mut local = scope.clone();
+                        local.values.insert(key.clone(), item);
+                        self.run(body, &mut local, out)?;
                     }
                 }
                 Op::Component(name, props, children) => {
                     let mut inner = String::new();
-                    self.run(children, &mut env.clone(), slot, depth, &mut inner)?;
-                    let props = props
-                        .iter()
-                        .map(|(k, e)| Ok((k.clone(), e.eval(env, self.params)?)))
-                        .collect::<Result<_>>()?;
-                    out.push_str(&self.template(name, props, &inner, depth + 1)?);
+                    self.run(children, &mut scope.clone(), &mut inner)?;
+                    let mut props_scope = Scope::default();
+                    for (key, e) in props {
+                        props_scope
+                            .values
+                            .insert(key.clone(), e.eval(&scope.values, params)?);
+                        if e.reactive(scope) {
+                            props_scope
+                                .refs
+                                .insert(key.clone(), self.client.derive(e, scope, params)?);
+                        }
+                    }
+                    out.push_str(&self.renderer.template(
+                        name,
+                        props_scope,
+                        &inner,
+                        self.depth + 1,
+                        self.client,
+                    )?);
                 }
             }
         }

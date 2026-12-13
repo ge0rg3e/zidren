@@ -51,6 +51,8 @@ struct Parser<'s> {
     sig: &'s Signatures,
     scope: String,
     known: BTreeSet<String>,
+    mutable: BTreeSet<String>,
+    handlers: BTreeMap<String, Bindings>,
     props: BTreeSet<String>,
     refs: BTreeSet<String>,
 }
@@ -63,6 +65,8 @@ impl<'s> Parser<'s> {
             sig,
             scope,
             known: BTreeSet::new(),
+            mutable: BTreeSet::new(),
+            handlers: BTreeMap::new(),
             props: BTreeSet::new(),
             refs: BTreeSet::new(),
         }
@@ -108,6 +112,26 @@ impl<'s> Parser<'s> {
             if self.rest().is_empty() {
                 return Err(self.error("Missing </script>"));
             }
+            if self.take("fn ") {
+                let name = self.until("(")?.trim();
+                if !expression::ident(name)
+                    || self.handlers.contains_key(name)
+                    || self.known.contains(name)
+                {
+                    return Err(self.error(format!("Invalid or duplicate function '{name}'")));
+                }
+                if !self.take(")") {
+                    return Err(self.error("Event functions take no arguments"));
+                }
+                self.skip();
+                if !self.take("{") {
+                    return Err(self.error("Expected function body"));
+                }
+                let statements = self.braced()?;
+                let body = self.assignments(statements)?;
+                self.handlers.insert(name.into(), body);
+                continue;
+            }
             let line = self
                 .rest()
                 .split('\n')
@@ -125,9 +149,21 @@ impl<'s> Parser<'s> {
                 stmt.strip_prefix("let ").and_then(|v| v.split_once('='))
             {
                 let key = key.trim();
-                let expr = self.expr(val)?;
+                let mutable = key.starts_with("mut ");
+                let key = key.strip_prefix("mut ").unwrap_or(key).trim();
+                let value = val.trim();
+                let value = value
+                    .strip_prefix("derived(")
+                    .and_then(|v| v.strip_suffix(')'))
+                    .unwrap_or(value);
+                let expr = self.expr(value)?;
                 self.bind(key)?;
-                ops.push(Op::Let(key.into(), expr));
+                if mutable {
+                    self.mutable.insert(key.into());
+                    ops.push(Op::State(key.into(), expr));
+                } else {
+                    ops.push(Op::Let(key.into(), expr));
+                }
             } else if !stmt.starts_with("//") {
                 return Err(self.error("Expected 'prop name' or 'let name = expression'"));
             }
@@ -135,8 +171,42 @@ impl<'s> Parser<'s> {
         }
         Ok(ops)
     }
+    fn assignments(&self, source: &str) -> Result<Bindings> {
+        let mut body = vec![];
+        for line in source
+            .split([';', '\n'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let Some((lhs, rhs)) = line.split_once('=') else {
+                return Err(self.error("Expected state assignment"));
+            };
+            let lhs = lhs.trim();
+            let key = lhs.trim_end_matches(['+', '-', '*', '/', '%']).trim();
+            if !self.mutable.contains(key) {
+                return Err(self.error(format!("'{key}' requires let mut")));
+            }
+            let op = lhs[key.len()..].trim();
+            let mut value = self.expr(rhs)?;
+            if !op.is_empty() {
+                if op.len() != 1 {
+                    return Err(self.error("Unsupported assignment"));
+                }
+                value = Expr::Bin(op.into(), Box::new(Expr::Var(key.into())), Box::new(value));
+            }
+            body.push((key.into(), value));
+        }
+        if body.is_empty() {
+            return Err(self.error("Empty event handler"));
+        }
+        Ok(body)
+    }
     fn bind(&mut self, key: &str) -> Result<()> {
-        if !expression::ident(key) || key == "params" || !self.known.insert(key.into()) {
+        if !expression::ident(key)
+            || self.handlers.contains_key(key)
+            || key == "params"
+            || !self.known.insert(key.into())
+        {
             return Err(self.error(format!("Invalid or duplicate binding '{key}'")));
         }
         Ok(())
@@ -277,6 +347,7 @@ impl<'s> Parser<'s> {
             return Err(self.error(format!("Unknown component <{tag}>")));
         }
         let mut attrs = Bindings::new();
+        let mut events = vec![];
         let mut seen = BTreeSet::new();
         let closed = loop {
             self.skip();
@@ -291,6 +362,46 @@ impl<'s> Parser<'s> {
                 return Err(self.error(format!("Duplicate attribute '{key}'")));
             }
             self.skip();
+            if !component && (key.starts_with("on") || key.starts_with("bind:")) {
+                if !self.take("=") {
+                    return Err(self.error("Expected an event or binding"));
+                }
+                self.skip();
+                if !self.take("{") {
+                    return Err(self.error("Use {handler} or {() => state = value}"));
+                }
+                let action = self.braced()?.trim();
+                if let Some(attr) = key.strip_prefix("bind:") {
+                    if !self.mutable.contains(action)
+                        || !matches!(
+                            (tag, attr),
+                            ("input", "value" | "checked") | ("select" | "textarea", "value")
+                        )
+                    {
+                        return Err(
+                            self.error("Bind a form control to a compatible mutable variable")
+                        );
+                    }
+                    events.push(Op::Bind(attr.into(), action.into()));
+                } else {
+                    let event = &key[2..];
+                    if !matches!(
+                        event,
+                        "click" | "input" | "change" | "focus" | "blur" | "dblclick"
+                    ) {
+                        return Err(self.error(format!("Unsupported event '{event}'")));
+                    }
+                    let body = if let Some(source) = action.strip_prefix("() =>") {
+                        self.assignments(source)?
+                    } else {
+                        self.handlers.get(action).cloned().ok_or_else(|| {
+                            self.error(format!("Unknown event function '{action}'"))
+                        })?
+                    };
+                    events.push(Op::Event(event.into(), body));
+                }
+                continue;
+            }
             let value = if self.take("=") {
                 self.skip();
                 self.value()?
@@ -352,6 +463,14 @@ impl<'s> Parser<'s> {
                 }
                 out.push(Op::Attr(key, value));
             }
+            for event in &events {
+                if let Op::Bind(attr, _) = event
+                    && seen.contains(attr)
+                {
+                    return Err(self.error(format!("Duplicate binding for {attr}")));
+                }
+            }
+            out.extend(events);
             out.push(Op::Html(">".into()));
             out.extend(body);
             if !void {

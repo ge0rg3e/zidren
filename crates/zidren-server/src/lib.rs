@@ -28,13 +28,14 @@ impl Site {
             templates: &self.templates,
             params,
         };
-        let mut content = renderer.render(route, "")?;
-        if let Some(layouts) = self.layouts.get(route) {
-            for layout in layouts {
-                content = renderer.render(layout, &content)?
-            }
-        }
-        Ok(content)
+        renderer.document(
+            route,
+            "",
+            self.layouts
+                .get(route)
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+        )
     }
     pub fn page(&self, uri: &Uri, dev: bool) -> Response {
         let Some(path) = decode(uri.path()) else {

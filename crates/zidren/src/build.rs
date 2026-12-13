@@ -18,6 +18,7 @@ zidren-runtime = { path = "zidren-runtime" }
 axum = { version = "0.8", default-features = false, features = ["http1","tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread","macros","net"] }
 percent-encoding = "2.3"
+serde_json = "1"
 
 [package]
 name = "zidren-app"
@@ -68,6 +69,10 @@ pub fn build(root: &Path, site: &Site, port: u16) -> Result<PathBuf> {
     bundle!("zidren-server");
     bundle!("zidren-router");
     bundle!("zidren-runtime");
+    write(
+        &dir.join("zidren-runtime/src/client.rs"),
+        include_str!("../../zidren-runtime/src/client.rs"),
+    )?;
     let mut src = String::from(
         r#"use std::sync::{Arc,RwLock};
 use zidren_server::{serve,Site};
