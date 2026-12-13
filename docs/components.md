@@ -96,7 +96,7 @@ Use it from any page or component. Component names come from PascalCase filename
 <Notice title="Project created">Open your first page.</Notice>
 ```
 
-## Language in 0.2
+## Template language
 
 - An optional leading `<script>` accepts one `let name = expression` or `prop name` per line. A trailing semicolon is optional. Line comments start with `//`.
 - Expressions support double-quoted strings, signed integers, booleans, arrays, local names, `params.name`, parentheses, arithmetic, comparisons, boolean operators and string concatenation. A condition requires a boolean. Iterate arrays with `{#each items as item}`.

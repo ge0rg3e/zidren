@@ -3,7 +3,7 @@
   <img src="brand/zidren.svg" alt="Zidren" width="270">
 </picture>
 
-# Zidren 0.2.0
+# Zidren 0.3.0
 
 Zidren is an experimental full-stack Rust framework with single-file components. Choose server, client or hybrid rendering for each page. Write the UI in `.zidren`, keep Rust handlers in a neighboring `server.rs`, and ship the server and assets as one executable. Interactive components generate browser JavaScript. Hybrid and client pages use client-side navigation by default. Server-only pages skip the Zidren runtime.
 
@@ -22,6 +22,14 @@ zidren dev
 Open [localhost:3000](http://127.0.0.1:3000/). Edit `app/routes/page.zidren` and save. The dev server updates open pages and displays diagnostics in the browser. Restart it after editing Rust or migrations. To use another port, run `zidren dev --port 3100`.
 
 For syntax highlighting, completion and compiler diagnostics as you type, [set up Zed, VS Code or another LSP client](docs/editors.md).
+
+### Upgrading from 0.2
+
+Reinstall the CLI from this checkout and verify that `zidren --version` prints `zidren 0.3.0`. Restart the dev server and rebuild standalone apps. For apps using authentication, run the new binary's `migrate` command before serving requests.
+
+- Hybrid and client pages use [client navigation](docs/components.md#client-side-navigation) by default. Set `navigation = false` in `zidren.toml` to keep native links and GET forms.
+- Remove the standalone `zidren-auth-client` dependency. Use [built-in authentication](docs/auth.md) through `auth.session`, `auth.providers`, form actions and `ctx.auth()` in Rust.
+- For Rust integrations that construct runtime operations directly, replace tuple `Op::Each` and `Op::KeyedEach` with `Op::Each { list, name, index: None, key, body, empty: vec![] }`. Use `None` for positional lists or `Some((site, expr))` for keyed lists. Existing template loops keep their syntax.
 
 ### A first component
 
