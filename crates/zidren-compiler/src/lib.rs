@@ -358,6 +358,11 @@ impl<'s> Parser<'s> {
                 break false;
             }
             let key = self.name()?;
+            if !component && key.to_ascii_lowercase().starts_with("data-zidren-") {
+                return Err(
+                    self.error("The data-zidren- prefix is reserved for generated attributes")
+                );
+            }
             if !seen.insert(key.to_string()) {
                 return Err(self.error(format!("Duplicate attribute '{key}'")));
             }
@@ -453,11 +458,25 @@ impl<'s> Parser<'s> {
             body
         };
         let mut action_name = None;
-        if tag=="form" && let Some(idx)=attrs.iter().position(|(key,value)|key=="action"&&matches!(value,Expr::Field(root,_) if matches!(root.as_ref(),Expr::Var(id) if id=="actions"))){
-            if seen.contains("method"){return Err(self.error("Zidren action forms already use POST"))}
-            let (_,Expr::Field(_,name))=attrs.remove(idx) else{unreachable!()};
-            attrs.push(("method".into(),Expr::Lit(Value::Text("post".into()))));
-            action_name=Some(name);
+        let is_action = |(key, value): &(String, Expr)| {
+            key == "action"
+                && matches!(value,Expr::Field(root,_) if matches!(root.as_ref(),Expr::Var(id) if id=="actions"))
+        };
+        if tag == "form"
+            && let Some(idx) = attrs.iter().position(is_action)
+        {
+            if seen.contains("method") {
+                return Err(self.error("Zidren action forms already use POST"));
+            }
+            let (_, Expr::Field(_, name)) = attrs.remove(idx) else {
+                unreachable!()
+            };
+            attrs.push(("method".into(), Expr::Lit(Value::Text("post".into()))));
+            attrs.push((
+                "data-zidren-action".into(),
+                Expr::Lit(Value::Text(name.clone())),
+            ));
+            action_name = Some(name);
         }
         if component {
             out.push(Op::Component(tag.into(), attrs, body));

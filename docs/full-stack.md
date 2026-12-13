@@ -58,6 +58,10 @@ In the neighboring `page.zidren` file, display the loader output and submit the 
 
 The compiler supplies POST, an action name and a session-bound CSRF token. URL-encoded POST bodies are limited to 64 KiB. Each field name can occur once. Return `Ok(())` to redirect back to the page, `invalid(...)` for a 422 validation response or `Error::Forbidden` for a 403. A read-only route can omit `action`.
 
+Action forms submit in place when JavaScript is available. The framework sends a single POST and patches the current page with the updated loader output, including validation errors. The compiled browser runtime preserves local state and resets it when the session rotates. The submitted form resets on success if its fields have not changed during the request. You can style the pending state with `form[aria-busy=true]`. Without JavaScript, the browser uses the normal redirect flow.
+
+Use a stable HTML `id` on each row that can move, such as `<article id="task-{task.id}">`. This lets the browser match existing nodes when the list changes. Mutable component bindings are matched by template, binding name and occurrence, so keep per-record state in the loader for reorderable lists.
+
 The loader returns JSON. Template fields resolve at render time. Supported values include strings, booleans, signed integers, objects and lists. Null becomes empty text. Use `ctx.params` for route parameters and `ctx.db` for parameterized SQLite queries. The built-in form parser deserializes the body into a Rust struct.
 
 ## Sessions

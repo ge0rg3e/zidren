@@ -1,34 +1,53 @@
 use super::*;
+use serde_json::{Value as Json, json};
 use std::fmt::Write;
 
 #[derive(Default, Clone)]
 pub(super) struct Scope {
     pub values: Env,
-    pub refs: BTreeMap<String, String>,
+    pub refs: BTreeMap<String, usize>,
+}
+
+/// Actions exchange markup and data instructions, never executable response code.
+#[derive(Default)]
+pub struct Fragment {
+    pub html: String,
+    pub program: Vec<Json>,
+    pub(super) actions: bool,
+}
+
+impl Fragment {
+    pub(super) fn document(mut self) -> String {
+        if self.actions || !self.program.is_empty() {
+            self.html.push_str("<script type=\"module\">\n");
+            self.html.push_str(include_str!("bindings.js"));
+            if self.actions {
+                self.html.push_str(include_str!("actions.js"));
+            }
+            let program = serde_json::to_string(&self.program)
+                .unwrap()
+                .replace('<', "\\u003c");
+            writeln!(self.html, "\nmount({program});\n</script>").unwrap();
+        }
+        self.html
+    }
 }
 
 #[derive(Default)]
 pub(super) struct Client {
-    program: String,
-    next: usize,
+    pub fragment: Fragment,
+    occurrences: BTreeMap<(String, String), usize>,
 }
 
-// Generated expressions only contain compiler-selected operators, numeric
-// references, and JSON literals. No template source is evaluated in the browser.
-fn literal(v: &Value) -> Result<String> {
+fn literal(v: &Value) -> Result<Json> {
     match v {
         Value::Object(_) => Err("Pass a scalar field to the interactive component".into()),
-        Value::Text(s) => Ok(serde_json::to_string(s).unwrap().replace('<', "\\u003c")),
-        Value::Bool(b) => Ok(b.to_string()),
-        Value::Num(n) if n.unsigned_abs() <= 9_007_199_254_740_991 => Ok(n.to_string()),
+        Value::Text(s) => Ok(json!(s)),
+        Value::Bool(b) => Ok(json!(b)),
+        Value::Num(n) if n.unsigned_abs() <= 9_007_199_254_740_991 => Ok(json!(n)),
         Value::Num(_) => Err("Reactive integer exceeds JavaScript's safe range".into()),
-        Value::List(items) => Ok(format!(
-            "[{}]",
-            items
-                .iter()
-                .map(literal)
-                .collect::<Result<Vec<_>>>()?
-                .join(",")
+        Value::List(items) => Ok(Json::Array(
+            items.iter().map(literal).collect::<Result<_>>()?,
         )),
     }
 }
@@ -44,63 +63,40 @@ impl Expr {
         }
     }
 
-    fn javascript(&self, scope: &Scope, params: &Params) -> Result<String> {
-        let js = |e: &Expr| e.javascript(scope, params);
-        match self {
-            Self::Var(k) if scope.refs.contains_key(k) => Ok(scope.refs[k].clone()),
-            Self::Bin(op, a, b) => {
-                let op = match op.as_str() {
-                    "==" => "===",
-                    "!=" => "!==",
-                    other => other,
-                };
-                let code = format!("({}{op}{})", js(a)?, js(b)?);
-                if op == "/" {
-                    Ok(format!("Math.trunc({code})"))
-                } else {
-                    Ok(code)
-                }
+    fn instruction(&self, scope: &Scope, params: &Params) -> Result<Json> {
+        let lower = |e: &Expr| e.instruction(scope, params);
+        Ok(match self {
+            Self::Var(k) if scope.refs.contains_key(k) => json!(["ref", scope.refs[k]]),
+            Self::Bin(op, a, b) => json!([op, lower(a)?, lower(b)?]),
+            Self::Not(a) => json!(["!", lower(a)?]),
+            Self::Array(items) => {
+                json!(["list", items.iter().map(lower).collect::<Result<Vec<_>>>()?])
             }
-            Self::Not(a) => Ok(format!("(!{})", js(a)?)),
-            Self::Array(items) => Ok(format!(
-                "[{}]",
-                items.iter().map(js).collect::<Result<Vec<_>>>()?.join(",")
-            )),
-            _ => literal(&self.eval(&scope.values, params)?),
-        }
+            _ => json!(["lit", literal(&self.eval(&scope.values, params)?)?]),
+        })
     }
 }
 
 impl Client {
-    fn id(&mut self) -> usize {
-        let id = self.next;
-        self.next += 1;
+    fn push(&mut self, op: Json) -> usize {
+        let id = self.fragment.program.len();
+        self.fragment.program.push(op);
         id
     }
-    pub fn state(&mut self, value: &Value) -> Result<String> {
-        let id = self.id();
-        writeln!(self.program, "let s{id}={};", literal(value)?).unwrap();
-        Ok(format!("s{id}"))
+    pub fn state(&mut self, template: &str, name: &str, value: &Value) -> Result<usize> {
+        let count = self
+            .occurrences
+            .entry((template.into(), name.into()))
+            .or_default();
+        *count += 1;
+        let key = format!("{template}:{name}:{count}");
+        Ok(self.push(json!(["state", key, literal(value)?])))
     }
-    pub fn derive(&mut self, expr: &Expr, scope: &Scope, params: &Params) -> Result<String> {
-        let id = self.id();
-        writeln!(
-            self.program,
-            "const d{id}=()=>{};",
-            expr.javascript(scope, params)?
-        )
-        .unwrap();
-        Ok(format!("d{id}()"))
+    pub fn derive(&mut self, expr: &Expr, scope: &Scope, params: &Params) -> Result<usize> {
+        Ok(self.push(json!(["derive", expr.instruction(scope, params)?])))
     }
-    fn target(&mut self, html: &mut String) -> usize {
-        let id = self.id();
-        write!(html, " data-zidren-{id}").unwrap();
-        writeln!(
-            self.program,
-            "const e{id}=document.querySelector('[data-zidren-{id}]');"
-        )
-        .unwrap();
-        id
+    fn target(&mut self, html: &mut String, op: Json) {
+        write!(html, " data-zidren-{}", self.push(op)).unwrap();
     }
     pub fn watch(
         &mut self,
@@ -110,9 +106,10 @@ impl Client {
         scope: &Scope,
         params: &Params,
     ) -> Result<()> {
-        let id = self.target(out);
-        let expr = expr.javascript(scope, params)?;
-        writeln!(self.program, "watch(()=>update(e{id},{attr:?},{expr}));").unwrap();
+        self.target(
+            out,
+            json!(["watch", attr, expr.instruction(scope, params)?]),
+        );
         Ok(())
     }
     pub fn event(
@@ -123,60 +120,21 @@ impl Client {
         scope: &Scope,
         params: &Params,
     ) -> Result<()> {
-        let id = self.target(out);
-        writeln!(self.program, "e{id}.addEventListener({event:?},()=>{{").unwrap();
+        let mut assignments = vec![];
         for (k, v) in body {
-            writeln!(
-                self.program,
-                "{}={};",
-                scope.refs[k],
-                v.javascript(scope, params)?
-            )
-            .unwrap();
+            assignments.push(json!([scope.refs[k], v.instruction(scope, params)?]));
         }
-        self.program.push_str("refresh();});\n");
+        self.target(out, json!(["event", event, assignments]));
         Ok(())
     }
     pub fn bind(&mut self, out: &mut String, attr: &str, key: &str, scope: &Scope) -> Result<()> {
-        let id = self.target(out);
-        let state = &scope.refs[key];
-        let value = match (&scope.values[key], attr) {
-            (Value::Bool(_), "checked") => format!("e{id}.checked"),
-            (Value::Num(_), "value") => format!("Math.trunc(Number(e{id}.value)||0)"),
-            (Value::Text(_), "value") => format!("e{id}.value"),
-            _ => return Err(format!("Invalid binding bind:{attr} on {key}")),
-        };
-        writeln!(self.program,"watch(()=>update(e{id},{attr:?},{state}));e{id}.addEventListener('input',()=>{{{state}={value};refresh();}});").unwrap();
-        Ok(())
-    }
-    pub fn finish(self, html: &mut String) {
-        if self.program.is_empty() {
-            return;
+        if !matches!(
+            (&scope.values[key], attr),
+            (Value::Bool(_), "checked") | (Value::Num(_) | Value::Text(_), "value")
+        ) {
+            return Err(format!("Invalid binding bind:{attr} on {key}"));
         }
-        html.push_str(r##"<script type="module">
-const effects=[];
-const watch=fn=>effects.push(fn);
-function refresh(){for(const fn of effects)fn()}
-function update(node,key,value){
-  if(key==="#text"){node.textContent=String(value);return}
-  if(key==="value" && "value" in node){
-    if(node.value!==String(value))node.value=String(value);
-    return;
-  }
-  if(key==="checked" && "checked" in node)node.checked=value;
-  if(typeof value==="boolean" && /^(disabled|checked|selected|readonly|required|hidden|multiple|autofocus|open|controls|inert|novalidate|autoplay|loop|muted|reversed)$/i.test(key)){
-    node.toggleAttribute(key,value);return;
-  }
-  if(/^(href|src|action|formaction|xlink:href|data|poster)$/i.test(key)){
-    try{if(!["http:","https:","mailto:","tel:"].includes(new URL(value,document.baseURI).protocol))throw 0}
-    catch{node.removeAttribute(key);return}
-  }
-  if(node.getAttribute(key)!==String(value))node.setAttribute(key,String(value));
-}
-"##);
-        // Keep literal strings from closing the inline module, even when
-        // a parameter contains HTML. Comparisons use unescaped JS operators.
-        html.push_str(&self.program);
-        html.push_str("refresh();\n</script>");
+        self.target(out, json!(["bind", attr, scope.refs[key]]));
+        Ok(())
     }
 }

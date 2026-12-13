@@ -46,6 +46,27 @@ impl Site {
             data,
         )
     }
+    pub fn fragment(
+        &self,
+        route: &str,
+        params: &Params,
+        data: ParamsData,
+    ) -> Result<zidren_runtime::Fragment, String> {
+        let renderer = Renderer {
+            templates: &self.templates,
+            params,
+        };
+        renderer.fragment_with(
+            route,
+            "",
+            self.layouts
+                .get(route)
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+            data,
+        )
+    }
+
     pub fn page(&self, uri: &Uri, dev: bool) -> Response {
         self.page_with(uri, dev, Ok(ParamsData::new()))
     }

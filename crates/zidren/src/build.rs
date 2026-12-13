@@ -149,6 +149,14 @@ version="2"
         &dir.join("zidren-runtime/src/client.rs"),
         include_str!("../../zidren-runtime/src/client.rs"),
     )?;
+    write(
+        &dir.join("zidren-runtime/src/bindings.js"),
+        include_str!("../../zidren-runtime/src/bindings.js"),
+    )?;
+    write(
+        &dir.join("zidren-runtime/src/actions.js"),
+        include_str!("../../zidren-runtime/src/actions.js"),
+    )?;
     let mut src = String::new();
     if native {
         bundle!("zidren-actions");

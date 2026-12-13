@@ -80,7 +80,7 @@ impl App {
             return Ok(StatusCode::BAD_REQUEST.into_response());
         };
         let handler = resolve(&site.routes, &path)
-            .and_then(|(route, params)| self.routes.get(route).map(|h| (params, h)));
+            .and_then(|(route, params)| self.routes.get(route).map(|h| (route, params, h)));
         if handler.is_none() || site.assets.contains_key(&path) {
             return Ok(if post {
                 StatusCode::METHOD_NOT_ALLOWED.into_response()
@@ -88,7 +88,7 @@ impl App {
                 site.page(uri, dev)
             });
         }
-        let (params, (load, action)) = handler.unwrap();
+        let (route, params, (load, action)) = handler.unwrap();
         let name = if self.secure {
             "__Host-zidren"
         } else {
@@ -147,7 +147,8 @@ impl App {
                 Err(e) => return Err(e),
             }
         }
-        let mut response = if post && message.is_empty() {
+        let enhanced = post && headers.get("x-zidren-action").is_some_and(|v| v == "1");
+        let mut response = if post && !enhanced && message.is_empty() {
             let dest = format!("/{}", uri.path().trim_start_matches('/'));
             (StatusCode::SEE_OTHER, [(header::LOCATION, dest)]).into_response()
         } else {
@@ -161,8 +162,21 @@ impl App {
                 Value::try_from(json!({"error":message,"csrf":ctx.csrf()}))
                     .map_err(Error::Internal)?,
             );
-            let mut r = site.page_with(uri, dev, Ok(data));
-            if post && r.status().is_success() {
+            let mut r = if enhanced {
+                let fragment = site
+                    .fragment(route, &ctx.params, data)
+                    .map_err(Error::Internal)?;
+                let payload =
+                    json!({"html":fragment.html,"program":fragment.program,"reset":ctx.changed});
+                (
+                    [(header::CONTENT_TYPE, "application/json")],
+                    payload.to_string(),
+                )
+                    .into_response()
+            } else {
+                site.page_with(uri, dev, Ok(data))
+            };
+            if post && !message.is_empty() && r.status().is_success() {
                 *r.status_mut() = StatusCode::UNPROCESSABLE_ENTITY
             }
             r

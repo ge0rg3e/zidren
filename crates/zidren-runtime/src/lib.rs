@@ -1,4 +1,5 @@
 mod client;
+pub use client::Fragment;
 use client::{Client, Scope};
 use std::collections::BTreeMap;
 
@@ -229,6 +230,16 @@ impl Renderer<'_> {
         layouts: &[String],
         data: ParamsData,
     ) -> Result<String> {
+        Ok(self.fragment_with(name, slot, layouts, data)?.document())
+    }
+
+    pub fn fragment_with(
+        &self,
+        name: &str,
+        slot: &str,
+        layouts: &[String],
+        data: ParamsData,
+    ) -> Result<Fragment> {
         let mut client = Client::default();
         let mut html = self.template(
             name,
@@ -243,8 +254,8 @@ impl Renderer<'_> {
         for layout in layouts {
             html = self.template(layout, Scope::default(), &html, 0, &mut client)?;
         }
-        client.finish(&mut html);
-        Ok(html)
+        client.fragment.html = html;
+        Ok(client.fragment)
     }
 
     fn template(
@@ -265,6 +276,7 @@ impl Renderer<'_> {
             .ok_or_else(|| format!("Missing template {name}"))?;
         let mut frame = Frame {
             renderer: self,
+            name,
             slot,
             depth,
             client,
@@ -278,6 +290,7 @@ impl Renderer<'_> {
 
 struct Frame<'a, 'b> {
     renderer: &'a Renderer<'b>,
+    name: &'a str,
     slot: &'a str,
     depth: usize,
     client: &'a mut Client,
@@ -302,6 +315,7 @@ impl Frame<'_, '_> {
                     }
                 }
                 Op::Attr(name, e) => {
+                    self.client.fragment.actions |= name == "data-zidren-action";
                     out.push_str(&attribute(name, e.eval(&scope.values, params)?)?);
                     if e.reactive(scope) {
                         self.client.watch(out, name, e, scope, params)?
@@ -310,7 +324,9 @@ impl Frame<'_, '_> {
                 Op::Let(k, e) | Op::State(k, e) => {
                     let value = e.eval(&scope.values, params)?;
                     if matches!(op, Op::State(..)) {
-                        scope.refs.insert(k.clone(), self.client.state(&value)?);
+                        scope
+                            .refs
+                            .insert(k.clone(), self.client.state(self.name, k, &value)?);
                     } else if e.reactive(scope) {
                         let js = self.client.derive(e, scope, params)?;
                         scope.refs.insert(k.clone(), js);

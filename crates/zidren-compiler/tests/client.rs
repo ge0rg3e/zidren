@@ -1,5 +1,44 @@
 use zidren_compiler::{Signatures, compile};
-use zidren_runtime::{Params, Renderer, Templates};
+use zidren_runtime::{Params, ParamsData, Renderer, Templates, Value};
+
+#[test]
+fn action_forms_work_without_local_state_or_client_scripting() {
+    let ops = compile(
+        "page",
+        r#"<form action={actions.save}><button>Save</button></form>"#,
+        &Signatures::new(),
+    )
+    .unwrap()
+    .ops;
+    let templates = Templates::from([("page".into(), ops)]);
+    let renderer = Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    };
+    let form = Value::Object(ParamsData::from([(
+        "csrf".into(),
+        Value::Text("token".into()),
+    )]));
+    let data = ParamsData::from([("form".into(), form)]);
+    let fragment = renderer
+        .fragment_with("page", "", &[], data.clone())
+        .unwrap();
+    assert!(fragment.program.is_empty());
+    assert!(!fragment.html.contains("<script"));
+    assert!(fragment.html.contains(r#"method="post""#));
+    assert!(fragment.html.contains(r#"data-zidren-action="save""#));
+    assert!(fragment.html.contains(r#"name="_csrf" value="token""#));
+    let page = renderer.document_with("page", "", &[], data).unwrap();
+    assert!(page.contains("X-Zidren-Action"));
+    assert!(
+        compile(
+            "page",
+            r#"<form data-zidren-action="fake"></form>"#,
+            &Signatures::new()
+        )
+        .is_err()
+    );
+}
 
 #[test]
 fn interactive_templates_keep_request_data_out_of_code() {

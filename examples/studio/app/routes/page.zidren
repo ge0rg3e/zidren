@@ -34,7 +34,7 @@
     </nav>
     <noscript>All tasks are visible. Enable JavaScript for filters.</noscript>
     {#each data.tasks as task}
-      <article hidden={(filter == "open" && task.done) || (filter == "done" && !task.done)}>
+      <article id="task-{task.id}" hidden={(filter == "open" && task.done) || (filter == "done" && !task.done)}>
         <form action={actions.toggle}>
           <input type="hidden" name="id" value={task.id} />
           <button class="task" aria-pressed={task.done}>
@@ -104,6 +104,7 @@
   button, input, select { font:inherit; border:1px solid #dad8d4; color:inherit; padding:11px 14px; border-radius:10px; min-width:0; background:white }
   button, summary, select { cursor:pointer }
   button { font-weight:600; transition:background .15s }
+  form[aria-busy=true] button { opacity:.58; cursor:progress }
   button:hover, summary:hover { background:#f1efeb }
   .primary { background:#212023; border-color:#212023; color:white }
   .primary:hover { background:#413d40 }
