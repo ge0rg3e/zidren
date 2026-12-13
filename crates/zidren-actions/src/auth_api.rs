@@ -6,6 +6,7 @@ pub struct Session {
     pub user: User,
     pub email_verified: bool,
     pub guest: bool,
+    pub has_password: bool,
 }
 
 pub struct Auth<'a>(&'a Context);
@@ -30,11 +31,25 @@ impl<'a> Auth<'a> {
         let Some(user) = &self.0.user else {
             return Ok(None);
         };
-        Ok(Some(Session {
-            user: user.clone(),
-            email_verified: self.0.email_verified()?,
-            guest: self.0.is_guest()?,
-        }))
+        self.0
+            .db
+            .query_row(
+                "SELECT password_hash<>'',
+                EXISTS(SELECT 1 FROM zidren_verified WHERE user_id=?1 AND email=?2),
+                EXISTS(SELECT 1 FROM zidren_guests WHERE id=?1)
+             FROM zidren_users WHERE id=?1 AND email=?2",
+                rusqlite::params![user.id, user.email],
+                |row| {
+                    Ok(Session {
+                        user: user.clone(),
+                        has_password: row.get(0)?,
+                        email_verified: row.get(1)?,
+                        guest: row.get(2)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(Error::from)
     }
 
     pub fn providers(&self) -> &'a [AuthProvider] {
@@ -82,6 +97,10 @@ impl AuthMut<'_> {
 
     pub fn reset_password(&mut self, code: &str, password: &str) -> Result<()> {
         self.0.reset_password(code, password)
+    }
+
+    pub fn change_password(&mut self, current_password: &str, new_password: &str) -> Result<()> {
+        self.0.change_password(current_password, new_password)
     }
 
     fn require_anonymous(&self) -> Result<()> {
@@ -178,6 +197,13 @@ struct PasswordReset {
     confirmation: Option<String>,
 }
 
+#[derive(serde::Deserialize)]
+struct PasswordChange {
+    current_password: String,
+    new_password: String,
+    confirmation: Option<String>,
+}
+
 pub(super) fn submit(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
     match name {
         "auth.sign_in_email" | "auth.sign_up_email" => {
@@ -215,6 +241,20 @@ pub(super) fn submit(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
             ctx.auth_mut()
                 .request_password_reset(&form.parse::<Address>()?.email)?;
             ctx.success("If the account exists, a reset code is on its way.");
+            Ok(())
+        }
+        "auth.change_password" => {
+            ctx.require_user()?;
+            let input: PasswordChange = form.parse()?;
+            if input
+                .confirmation
+                .is_some_and(|value| value != input.new_password)
+            {
+                return Err(invalid("Passwords do not match."));
+            }
+            ctx.auth_mut()
+                .change_password(&input.current_password, &input.new_password)?;
+            ctx.success("Password changed. Your other sessions have been signed out.");
             Ok(())
         }
         "auth.reset_password" => {

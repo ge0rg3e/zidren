@@ -111,7 +111,7 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             add(field, 10, "Signed-in user");
         }
     } else if prefix.ends_with("auth.session.") {
-        for field in ["user", "guest", "email_verified"] {
+        for field in ["user", "guest", "email_verified", "has_password"] {
             add(field, 10, "Current session (guard with auth.signed_in)");
         }
     } else if prefix.ends_with("auth.") {

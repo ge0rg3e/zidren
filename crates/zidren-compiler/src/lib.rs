@@ -18,6 +18,7 @@ pub const AUTH_ACTIONS: &[&str] = &[
     "verify_email",
     "request_password_reset",
     "reset_password",
+    "change_password",
 ];
 pub const AUTH_FIELDS: &[&str] = &[
     "signed_in",

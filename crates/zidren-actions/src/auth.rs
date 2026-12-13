@@ -219,17 +219,68 @@ impl Context {
                 .hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng));
             return Err(invalid("Invalid email or password."));
         };
-        let parsed = PasswordHash::new(&hash)
-            .map_err(|_| Error::Internal("Invalid stored password hash".into()))?;
-        Argon2::default()
-            .verify_password(password.as_bytes(), &parsed)
-            .map_err(|_| invalid("Invalid email or password."))?;
+        verify_password(password, &hash, "Invalid email or password.")?;
         self.db.execute(
             "DELETE FROM zidren_attempts WHERE account=?1",
             [digest(&email)],
         )?;
         self.rotate_checked(Some(User { id, email }), Some(&hash))
     }
+
+    /// Replace the password and all sessions atomically, issuing a fresh session to this caller.
+    pub fn change_password(&mut self, current_password: &str, new_password: &str) -> Result<()> {
+        let user = self.require_user()?.clone();
+        let hash: String = self
+            .db
+            .query_row(
+                "SELECT password_hash FROM zidren_users WHERE id=?1 AND password_hash<>''",
+                [user.id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or(Error::Forbidden)?;
+        validate_password(new_password)?;
+        let bucket = format!("change-password:{}", user.id);
+        self.limit(&bucket)?;
+        verify_password(current_password, &hash, "Incorrect current password.")?;
+        if current_password == new_password {
+            return Err(invalid("Choose a different password."));
+        }
+        let replacement = hash_password(new_password)?;
+        let caller = digest(&self.token);
+        self.rotate_with(|tx| {
+            // Hashing runs outside the write lock. Reject a concurrent credential
+            // change, expiry or revocation before changing any account state.
+            if tx.execute(
+                "UPDATE zidren_users SET password_hash=?1
+                 WHERE id=?2 AND password_hash=?3 AND email=?4
+                 AND EXISTS(SELECT 1 FROM zidren_sessions
+                            WHERE token_hash=?5 AND user_id=?2 AND expires>unixepoch())",
+                params![replacement, user.id, hash, user.email, caller],
+            )? != 1
+            {
+                return Err(Error::Forbidden);
+            }
+            tx.execute("DELETE FROM zidren_sessions WHERE user_id=?1", [user.id])?;
+            tx.execute("DELETE FROM zidren_codes WHERE user_id=?1", [user.id])?;
+            tx.execute(
+                "DELETE FROM zidren_attempts WHERE account=?1",
+                [digest(&bucket)],
+            )?;
+            Ok(Some(user))
+        })
+    }
+}
+
+fn verify_password(password: &str, hash: &str, message: &str) -> Result<()> {
+    if password.len() > 512 {
+        return Err(invalid(message));
+    }
+    let parsed = PasswordHash::new(hash)
+        .map_err(|_| Error::Internal("Invalid stored password hash".into()))?;
+    Argon2::default()
+        .verify_password(password.as_bytes(), &parsed)
+        .map_err(|_| invalid(message))
 }
 
 pub(super) fn validate_password(password: &str) -> Result<()> {
@@ -261,4 +312,49 @@ pub(super) fn normalize(email: &str) -> Result<String> {
         return Err(invalid("Enter a valid email address."));
     }
     Ok(email)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn revoked_session_cannot_change_a_password_or_restore_access() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        db::migrate(file.path(), &[]).unwrap();
+        let context = || {
+            Context::start(
+                db::open(file.path()).unwrap(),
+                Orm::test_pool(),
+                Params::new(),
+                Query::default(),
+                None,
+                mail::Mailer::Off,
+                Arc::from([]),
+            )
+            .unwrap()
+        };
+        let mut caller = context();
+        let mut other = context();
+        let email = "test@example.org";
+        let password = "original passphrase";
+        caller.register(email, password).unwrap();
+        other.login(email, password).unwrap();
+        assert_eq!(other.auth_mut().revoke_other_sessions().unwrap(), 1);
+        assert!(matches!(
+            caller
+                .auth_mut()
+                .change_password(password, "different passphrase"),
+            Err(Error::Forbidden)
+        ));
+        assert_eq!(other.auth().list_sessions().unwrap().len(), 1);
+        context().login(email, password).unwrap();
+        let mut guest = context();
+        guest.guest().unwrap();
+        assert!(!guest.auth().get_session().unwrap().unwrap().has_password);
+        assert!(matches!(
+            guest.change_password(password, "different passphrase"),
+            Err(Error::Forbidden)
+        ));
+    }
 }

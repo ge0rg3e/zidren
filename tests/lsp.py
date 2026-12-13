@@ -43,7 +43,9 @@ def main(root):
         request(6, "completion", line=1, char=20),
         request(9, "completion", line=4, char=len("<form action={auth.")),
         request(10, "completion", line=5, char=len("{auth.")),
-        change(2, "🎯ă{oops}"), change(3, source),
+        change(2, "{auth.session.has_password}"),
+        request(11, "completion", line=0, char=len("{auth.session.")),
+        change(3, "🎯ă{oops}"), change(4, source),
         {"method": "textDocument/didOpen", "params": {"textDocument": {
             "uri": card.as_uri(), "version": 1, "text": "<script>prop other</script>"}}},
         {"method": "textDocument/didClose", "params": {"textDocument": {"uri": card.as_uri()}}},
@@ -72,14 +74,15 @@ def main(root):
     actions = {entry["label"] for entry in replies[9]["result"]}
     fields = {entry["label"] for entry in replies[10]["result"]}
     assert {"request_verification", "verify_email", "request_password_reset", "reset_password"} <= actions
-    assert {"revoke_session", "revoke_other_sessions"} <= actions
+    assert {"revoke_session", "revoke_other_sessions", "change_password"} <= actions
+    assert "has_password" in {entry["label"] for entry in replies[11]["result"]}
     assert {"mail_enabled", "mail_preview", "sessions"} <= fields and not fields & actions
     assert replies[7]["error"]["code"] == -32601 and replies[8]["result"] is None
-    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 1, 0, 1, 0, 0], diagnostics
-    error = diagnostics[1]["diagnostics"][0]
+    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 0, 1, 0, 0], diagnostics
+    error = diagnostics[2]["diagnostics"][0]
     assert error["range"]["start"] == {"line": 0, "character": 4}, error
-    assert "oops" in error["message"] and diagnostics[1]["version"] == 2
-    assert "other" in diagnostics[3]["diagnostics"][0]["message"]
+    assert "oops" in error["message"] and diagnostics[2]["version"] == 3
+    assert "other" in diagnostics[4]["diagnostics"][0]["message"]
     assert page.read_text() == "<p>Saved text</p>"
     print("Zidren LSP diagnostics, UTF-16 ranges, unsaved props, definitions and completion passed.")
 

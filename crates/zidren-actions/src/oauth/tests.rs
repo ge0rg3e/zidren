@@ -148,6 +148,11 @@ async fn sign_in_exchanges_a_single_use_code_and_rotates_the_session() {
         provider.complete(&mut ctx).unwrap();
         assert_ne!(ctx.token, old);
         assert!(ctx.email_verified().unwrap());
+        assert!(!ctx.auth().get_session().unwrap().unwrap().has_password);
+        assert!(matches!(
+            ctx.auth_mut().change_password("unused", "a new password"),
+            Err(Error::Forbidden)
+        ));
         let id = ctx.require_user().unwrap().id;
         assert_eq!(ctx.require_user().unwrap().email, "jane@example.org");
         assert!(matches!(provider.complete(&mut ctx), Err(Error::Forbidden)));
