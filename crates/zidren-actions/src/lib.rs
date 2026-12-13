@@ -16,7 +16,7 @@ use axum::{
     routing::any,
 };
 pub use db::migrate;
-pub use orm::{Model, Orm};
+pub use orm::{Model, Orm, Page};
 pub use rusqlite;
 use rusqlite::OptionalExtension;
 pub use serde_json::{Value as Data, json};

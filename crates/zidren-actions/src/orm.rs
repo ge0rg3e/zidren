@@ -211,6 +211,7 @@ impl Orm {
             orm: self,
             filters: vec![],
             fields: vec![],
+            ordering: vec![],
             model: PhantomData,
         }
     }
@@ -257,13 +258,31 @@ pub struct Query<'a, T> {
     orm: &'a Orm,
     filters: Vec<(&'static str, Value)>,
     fields: Vec<(&'static str, Value)>,
+    ordering: Vec<(&'static str, Direction)>,
     model: PhantomData<T>,
+}
+
+enum Direction {
+    Asc,
+    Desc,
+}
+
+/// One page of matching rows. An empty result has zero pages.
+#[derive(Debug, serde::Serialize)]
+pub struct Page<T> {
+    pub items: Vec<T>,
+    pub page: u32,
+    pub per_page: u32,
+    pub total: u64,
+    pub last_page: u64,
 }
 
 #[derive(Clone, Copy)]
 enum Op {
     Select,
     First,
+    Count,
+    Page { limit: i64, offset: i64 },
     Insert,
     Update,
     Delete,
@@ -277,6 +296,18 @@ impl<T: Model> Query<'_, T> {
 
     pub fn set(mut self, field: &'static str, value: impl Into<Value>) -> Self {
         self.fields.push((field, value.into()));
+        self
+    }
+
+    /// Append an ascending sort key. Use a unique final key for stable pagination.
+    pub fn order_by(mut self, field: &'static str) -> Self {
+        self.ordering.push((field, Direction::Asc));
+        self
+    }
+
+    /// Append a descending sort key.
+    pub fn order_by_desc(mut self, field: &'static str) -> Self {
+        self.ordering.push((field, Direction::Desc));
         self
     }
 
@@ -311,10 +342,16 @@ impl<T: Model> Query<'_, T> {
         if matches!(op, Op::Update | Op::Delete) && self.filters.is_empty() {
             return Err(fail("Update and delete require a filter."));
         }
+        if matches!(op, Op::Insert | Op::Update | Op::Delete) && !self.ordering.is_empty() {
+            return Err(fail("Ordering is only supported for reads."));
+        }
         let mut query = QueryBuilder::default();
         match op {
-            Op::Select | Op::First => {
+            Op::Select | Op::First | Op::Page { .. } => {
                 query.push("SELECT * FROM ").push(table);
+            }
+            Op::Count => {
+                query.push("SELECT COUNT(*) FROM ").push(table);
             }
             Op::Delete => {
                 query.push("DELETE FROM ").push(table);
@@ -357,8 +394,29 @@ impl<T: Model> Query<'_, T> {
                 .push(" = ");
             bind(&mut query, value);
         }
-        if matches!(op, Op::First) {
-            query.push(" LIMIT 1");
+        if !matches!(op, Op::Count) {
+            for (i, (field, direction)) in self.ordering.iter().enumerate() {
+                query
+                    .push(if i == 0 { " ORDER BY " } else { ", " })
+                    .push(ident(field)?)
+                    .push(match direction {
+                        Direction::Asc => " ASC",
+                        Direction::Desc => " DESC",
+                    });
+            }
+        }
+        match op {
+            Op::First => {
+                query.push(" LIMIT 1");
+            }
+            Op::Page { limit, offset } => {
+                query
+                    .push(" LIMIT ")
+                    .push_bind(limit)
+                    .push(" OFFSET ")
+                    .push_bind(offset);
+            }
+            _ => {}
         }
         Ok(query)
     }
@@ -369,6 +427,53 @@ impl<T: Model> Query<'_, T> {
     pub fn first(self) -> Result<Option<T>> {
         Ok(self.read(Op::First)?.pop())
     }
+
+    /// Count all matching rows without fetching models or sorting them.
+    pub fn count(&self) -> Result<u64> {
+        let runtime = tokio::runtime::Handle::current();
+        let total = match &self.orm.0 {
+            Pool::Sqlite(p) => runtime.block_on(
+                self.build::<Sqlite>(Op::Count)?
+                    .build_query_scalar::<i64>()
+                    .fetch_one(p),
+            ),
+            Pool::Postgres(p) => runtime.block_on(
+                self.build::<Postgres>(Op::Count)?
+                    .build_query_scalar::<i64>()
+                    .fetch_one(p),
+            ),
+            Pool::Mysql(p) | Pool::MariaDb(p) => runtime.block_on(
+                self.build::<MySql>(Op::Count)?
+                    .build_query_scalar::<i64>()
+                    .fetch_one(p),
+            ),
+        }
+        .map_err(|e| Error::Internal(format!("ORM count failed: {e}")))?;
+        u64::try_from(total).map_err(|_| fail("Invalid ORM row count."))
+    }
+
+    /// Fetch a one-based page in the specified order. Count and rows use separate queries.
+    pub fn paginate(self, page: u32, per_page: u32) -> Result<Page<T>> {
+        if self.ordering.is_empty() {
+            return Err(fail("Pagination requires order_by() or order_by_desc()."));
+        }
+        if page == 0 || per_page == 0 {
+            return Err(super::invalid("Page and page size must be positive."));
+        }
+        let limit = i64::from(per_page);
+        let offset = i64::from(page - 1)
+            .checked_mul(limit)
+            .ok_or_else(|| super::invalid("Page offset is too large."))?;
+        let total = self.count()?;
+        Ok(Page {
+            items: self.read(Op::Page { limit, offset })?,
+            page,
+            per_page,
+            total,
+            last_page: total.div_ceil(u64::from(per_page)),
+        })
+    }
+
     pub fn insert(self) -> Result<u64> {
         self.write(Op::Insert)
     }
@@ -511,9 +616,62 @@ mod tests {
             assert_eq!(items().filter("done", true).all().unwrap().len(), 1);
             assert_eq!(items().filter("id", 1).delete().unwrap(), 1);
             assert!(items().first().unwrap().is_none());
+            check_pagination(&orm);
         })
         .await
         .unwrap();
+    }
+
+    fn check_pagination(orm: &Orm) {
+        let items = || orm.model::<Item>();
+        let ordered = || {
+            items()
+                .filter("done", false)
+                .order_by("title")
+                .order_by_desc("id")
+        };
+        let empty = ordered().paginate(1, 2).unwrap();
+        assert_eq!((empty.total, empty.last_page, empty.items.len()), (0, 0, 0));
+        for (id, title, done) in [
+            (1, "B", false),
+            (2, "A", false),
+            (3, "A", false),
+            (4, "A", true),
+        ] {
+            items()
+                .set("id", id)
+                .set("title", title)
+                .set("done", done)
+                .insert()
+                .unwrap();
+        }
+        assert_eq!(items().count().unwrap(), 4);
+        assert_eq!(ordered().count().unwrap(), 3);
+        assert_eq!(ordered().first().unwrap().unwrap().id, 3);
+        let ids = |rows: Vec<Item>| rows.into_iter().map(|row| row.id).collect::<Vec<_>>();
+        assert_eq!(ids(ordered().all().unwrap()), [3, 2, 1]);
+        let first = ordered().paginate(1, 2).unwrap();
+        assert_eq!(
+            (first.page, first.per_page, first.total, first.last_page),
+            (1, 2, 3, 2)
+        );
+        assert_eq!(ids(first.items), [3, 2]);
+        assert_eq!(ids(ordered().paginate(2, 2).unwrap().items), [1]);
+        let past = ordered().paginate(3, 2).unwrap();
+        assert!(past.items.is_empty());
+        assert_eq!(past.total, 3);
+        assert!(items().paginate(1, 2).is_err());
+        for (page, size) in [(0, 2), (1, 0), (u32::MAX, u32::MAX)] {
+            assert!(matches!(
+                ordered().paginate(page, size),
+                Err(Error::Invalid(_))
+            ));
+        }
+        assert!(items().order_by("id DESC").all().is_err());
+        assert!(ordered().delete().is_err());
+        assert!(ordered().set("done", true).update().is_err());
+        assert_eq!(items().filter("done", false).delete().unwrap(), 3);
+        assert_eq!(items().filter("done", true).delete().unwrap(), 1);
     }
 
     #[tokio::test]
