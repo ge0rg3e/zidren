@@ -43,6 +43,10 @@ function watchDev(version, navigation) {
         signal, cache: "no-store", mode: "same-origin", redirect: "error",
         headers: { "X-Zidren-Update": "1" }
       });
+      if (response.headers.get("X-Zidren-Render") === "server") {
+        location.reload();
+        return;
+      }
       if (response.status === 404) throw Error("The current route no longer exists.");
       if (response.headers.get("X-Zidren-Navigation") !== "1") {
         const text = await response.text();
@@ -56,12 +60,11 @@ function watchDev(version, navigation) {
         location.reload();
         return;
       }
-      const next = document.createElement("template");
-      next.innerHTML = page.html;
+      const next = view(page);
       const active = document.activeElement;
       const x = scrollX, y = scrollY;
       const token = root => root.querySelector('input[name="_csrf"]')?.value;
-      const reset = token(document) && token(next.content) && token(document) !== token(next.content);
+      const reset = token(document) && token(next) && token(document) !== token(next);
       report(null);
       let style = document.head.querySelector("style");
       if (!style && page.css) {
@@ -70,8 +73,8 @@ function watchDev(version, navigation) {
       }
       if (style && style.textContent !== page.css) style.textContent = page.css;
       updateHead(page);
-      if (reset) document.body.replaceChildren(next.content);
-      else patch(document.body, next.content);
+      if (reset) document.body.replaceChildren(next);
+      else patch(document.body, next);
       mount(page.program, Boolean(reset));
       loadScripts(page.scripts);
       if (active?.isConnected && active !== document.activeElement) active.focus({preventScroll:true});

@@ -120,8 +120,17 @@ pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Resu
     } else if native {
         bundles.push(("actions_runtime", actions, ""));
     }
+    let exports = if site
+        .render_modes
+        .values()
+        .any(|mode| *mode == zidren_runtime::RenderMode::Client)
+    {
+        "mount,start"
+    } else {
+        "mount"
+    };
     for (field, extra, router) in bundles {
-        let source = format!("{bindings}\n{extra}\n{router}\nexport {{mount}};");
+        let source = format!("{bindings}\n{extra}\n{router}\nexport {{{exports}}};");
         let output = javascript(&source, true).context("Cannot optimize Zidren runtime")?;
         let path = asset_path(field, &output, "js");
         let sent = asset(dir, site, src, &path, &output, "text/javascript")?;

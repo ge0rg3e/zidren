@@ -68,10 +68,13 @@ def check_counter(browser, app):
         page.close()
 
 
-def check_studio(browser, app):
+def check_studio(browser, app, mode):
     name = "zidren-app.exe" if os.name == "nt" else "zidren-app"
     binary = app / name
-    shutil.copy2(Path("examples/studio/.zidren/dev/target/debug") / name, binary)
+    build = Path(os.environ.get("ZIDREN_STUDIO_BUILD", "examples/studio/.zidren/dev/target/debug"))
+    shutil.copy2(build / name, binary)
+    with (app / "zidren.toml").open("a") as config:
+        config.write(f'\nrender = "{mode}"\n')
     route = app / "app/routes/page.zidren"
     source = route.read_text(encoding="utf-8")
     # Keep local session and task data separate even if the caller set ZIDREN_DB.
@@ -104,8 +107,9 @@ def main():
         browser = pw.chromium.launch()
         subprocess.run(["zidren", "new", "counter"], cwd=tmp, check=True)
         check_counter(browser, Path(tmp) / "counter")
-        subprocess.run(["zidren", "new", "studio", "--template", "studio"], cwd=tmp, check=True)
-        check_studio(browser, Path(tmp) / "studio")
+        for mode in ("hybrid", "client"):
+            subprocess.run(["zidren", "new", mode, "--template", "studio"], cwd=tmp, check=True)
+            check_studio(browser, Path(tmp) / mode, mode)
         browser.close()
     print("Live updates, compilation recovery, focus, state and server actions passed.")
 

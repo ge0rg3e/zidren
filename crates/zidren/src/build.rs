@@ -291,6 +291,12 @@ let mut routes=zidren_actions::Routes::new();
             writeln!(src, "site.templates.insert({key:?}.into(),{});", emit(ops))?;
         }
         for route in &site.routes {
+            if let Some(mode) = site.render_modes.get(route) {
+                writeln!(
+                    src,
+                    "site.render_modes.insert({route:?}.into(),zidren_runtime::RenderMode::{mode:?});"
+                )?;
+            }
             writeln!(src, "site.routes.push({route:?}.into());")?
         }
         for (name, layouts) in &site.layouts {

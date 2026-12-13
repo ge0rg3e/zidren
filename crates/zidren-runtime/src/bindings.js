@@ -64,6 +64,55 @@ function update(node, key, value) {
   if (node.getAttribute(key) !== String(value)) node.setAttribute(key, String(value));
 }
 
+function evaluator(program, get) {
+  function read([op, a, b]) {
+    switch (op) {
+      case "lit": return a;
+      case "list": return a.map(read);
+      case "ref": {
+        const [kind, value] = program[a];
+        return kind === "state" ? get(a) : read(value);
+      }
+      case "!": return !read(a);
+      case "&&": return read(a) && read(b);
+      case "||": return read(a) || read(b);
+      case "==": return read(a) === read(b);
+      case "!=": return read(a) !== read(b);
+      case "<": return read(a) < read(b);
+      case ">": return read(a) > read(b);
+      case "<=": return read(a) <= read(b);
+      case ">=": return read(a) >= read(b);
+      case "+": return read(a) + read(b);
+      case "-": return read(a) - read(b);
+      case "*": return read(a) * read(b);
+      case "/": return Math.trunc(read(a) / read(b));
+      case "%": return read(a) % read(b);
+    }
+  }
+  return read;
+}
+
+// Only the compiler supplies markup. Escape every interpolation before parsing,
+// including values placed inside quoted attributes such as the CSRF field.
+function view({html, program}) {
+  const template = document.createElement("template");
+  const last = program.at(-1);
+  if (last?.[0] === "view") {
+    const read = evaluator(program, id => program[id][2]);
+    template.innerHTML = last[1].map(part => typeof part === "string" ? part :
+      String(read(part)).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;")
+    ).join("");
+  } else template.innerHTML = html;
+  return template.content;
+}
+
+function start(program, scripts) {
+  document.body.replaceChildren(view({program}));
+  mount(program);
+  loadScripts(scripts);
+}
+
 function mount(program, reset = false) {
   listeners?.abort();
   listeners = new AbortController();
@@ -101,30 +150,7 @@ function mount(program, reset = false) {
     dirty.forEach(effect => effect());
     dirty.clear();
   }
-  function read([op, a, b]) {
-    switch (op) {
-      case "lit": return a;
-      case "list": return a.map(read);
-      case "ref": {
-        const [kind, value] = program[a];
-        return kind === "state" ? get(a) : read(value);
-      }
-      case "!": return !read(a);
-      case "&&": return read(a) && read(b);
-      case "||": return read(a) || read(b);
-      case "==": return read(a) === read(b);
-      case "!=": return read(a) !== read(b);
-      case "<": return read(a) < read(b);
-      case ">": return read(a) > read(b);
-      case "<=": return read(a) <= read(b);
-      case ">=": return read(a) >= read(b);
-      case "+": return read(a) + read(b);
-      case "-": return read(a) - read(b);
-      case "*": return read(a) * read(b);
-      case "/": return Math.trunc(read(a) / read(b));
-      case "%": return read(a) % read(b);
-    }
-  }
+  const read = evaluator(program, get);
   for (const [kind, key, value] of program) {
     if (kind !== "state") continue;
     const old = previous.get(key);

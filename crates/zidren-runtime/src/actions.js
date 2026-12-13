@@ -62,19 +62,18 @@ document.addEventListener("submit", event => {
     });
     if (response.status !== 200 && response.status !== 422) throw response.status;
     const page = await response.json();
-    const { html, program, reset } = page;
+    const { program, reset } = page;
     updateHead(page);
-    const template = document.createElement("template");
-    template.innerHTML = html;
+    const next = view(page);
     const active = document.activeElement;
     if (reset) {
-      document.body.replaceChildren(template.content);
+      document.body.replaceChildren(next);
       window.scrollTo(0, 0);
     } else {
       if (response.ok && new URLSearchParams(new FormData(form)).toString() === snapshot) {
         HTMLFormElement.prototype.reset.call(form);
       }
-      patch(document.body, template.content);
+      patch(document.body, next);
     }
     mount(program, reset);
     if (active?.isConnected && active !== document.activeElement) active.focus({preventScroll:true});

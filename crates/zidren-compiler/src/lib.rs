@@ -7,6 +7,7 @@ use zidren_runtime::{Bindings, Expr, Op, Value};
 
 pub type Signatures = BTreeMap<String, BTreeSet<String>>;
 pub struct Unit {
+    pub render: Option<zidren_runtime::RenderMode>,
     pub ops: Vec<Op>,
     pub css: String,
     pub refs: BTreeSet<String>,
@@ -38,6 +39,7 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
         return Err(p.error("Unexpected closing tag or misplaced block"));
     }
     Ok(Unit {
+        render: p.render,
         ops,
         css,
         refs: p.refs,
@@ -45,6 +47,7 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
 }
 
 struct Parser<'s> {
+    render: Option<zidren_runtime::RenderMode>,
     file: &'s str,
     src: &'s str,
     pos: usize,
@@ -59,6 +62,7 @@ struct Parser<'s> {
 impl<'s> Parser<'s> {
     fn new(file: &'s str, src: &'s str, sig: &'s Signatures, scope: String) -> Self {
         Self {
+            render: None,
             file,
             src,
             pos: 0,
@@ -389,6 +393,32 @@ impl<'s> Parser<'s> {
     }
     fn element(&mut self, out: &mut Vec<Op>, depth: usize) -> Result<()> {
         let tag = self.name()?;
+        if tag == "zidren:options" {
+            if depth != 0
+                || !std::path::Path::new(self.file).ends_with("page.zidren")
+                || self.render.is_some()
+            {
+                return Err(self.error("Use a single top-level <zidren:options /> in page.zidren"));
+            }
+            self.skip();
+            if !self.take("render") {
+                return Err(self.error("Expected render"));
+            }
+            self.skip();
+            if !self.take("=") {
+                return Err(self.error("Expected render mode"));
+            }
+            self.skip();
+            let Expr::Lit(Value::Text(mode)) = self.value()? else {
+                return Err(self.error("Use a static render mode"));
+            };
+            self.render = Some(mode.parse().map_err(|e| self.error(e))?);
+            self.skip();
+            if !self.take("/>") {
+                return Err(self.error("Expected /> after render mode"));
+            }
+            return Ok(());
+        }
         if tag == "zidren:head" {
             let file = std::path::Path::new(self.file);
             if depth != 0

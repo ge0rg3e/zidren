@@ -11,6 +11,7 @@ pub(super) struct Scope {
 /// Actions exchange markup and data instructions, never executable response code.
 #[derive(Default)]
 pub struct Fragment {
+    pub mode: RenderMode,
     pub title: Option<String>,
     pub description: Option<String>,
     pub markdown: Option<String>,
@@ -84,6 +85,12 @@ impl Fragment {
         navigation: bool,
         revision: Option<u128>,
     ) -> String {
+        let client = self.mode == RenderMode::Client;
+        let scripts = if client {
+            std::mem::take(&mut self.scripts)
+        } else {
+            Vec::new()
+        };
         for (src, kind, defer) in &self.scripts {
             write!(self.html, r#"<script src="{}""#, escape(src)).unwrap();
             if let Some(kind) = kind {
@@ -94,10 +101,24 @@ impl Fragment {
             }
             self.html.push_str("></script>");
         }
+        if self.mode == RenderMode::Server {
+            return self.html;
+        }
         if revision.is_some() || navigation || self.actions || !self.program.is_empty() {
-            let program = serde_json::to_string(&self.program)
+            let entry = if client { "start" } else { "mount" };
+            let mut args = serde_json::to_string(&self.program)
                 .unwrap()
                 .replace('<', "\\u003c");
+            if client {
+                write!(
+                    args,
+                    ",{}",
+                    serde_json::to_string(&scripts)
+                        .unwrap()
+                        .replace('<', "\\u003c")
+                )
+                .unwrap();
+            }
             let asset = if self.actions && !navigation {
                 actions_runtime
             } else {
@@ -107,7 +128,7 @@ impl Fragment {
                 let url = serde_json::to_string(path).unwrap().replace('<', "\\u003c");
                 write!(
                     self.html,
-                    r#"<script type="module">import{{mount as m}}from{url};m({program})</script>"#
+                    r#"<script type="module">import{{{entry} as m}}from{url};m({args})</script>"#
                 )
                 .unwrap();
             } else {
@@ -119,7 +140,7 @@ impl Fragment {
                 if navigation {
                     self.html.push_str(include_str!("navigation.js"));
                 }
-                writeln!(self.html, "\nmount({program});").unwrap();
+                writeln!(self.html, "\n{entry}({args});").unwrap();
                 if let Some(version) = revision {
                     self.html.push_str(include_str!("dev.js"));
                     writeln!(self.html, "\nwatchDev(\"{version}\",{navigation});").unwrap();
@@ -162,7 +183,7 @@ impl Expr {
         }
     }
 
-    fn instruction(&self, scope: &Scope, params: &Params) -> Result<Json> {
+    pub(super) fn instruction(&self, scope: &Scope, params: &Params) -> Result<Json> {
         let lower = |e: &Expr| e.instruction(scope, params);
         Ok(match self {
             Self::Var(k) if scope.refs.contains_key(k) => json!(["ref", scope.refs[k]]),

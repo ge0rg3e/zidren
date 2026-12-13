@@ -1,0 +1,112 @@
+"""Verify document metadata, layout scripts and rendering modes in both servers."""
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+from smoke import read, serve
+
+
+def fixture(root):
+    def save(name, value):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value, encoding="utf-8")
+
+    save("zidren.toml", 'name = "A & B"\nnavigation = true\nrender = "client"\n')
+    save("public/site.js", "window.calls = (window.calls || 0) + 1;")
+    save("public/extra.js", "window.extra = (window.extra || 0) + 1;")
+    save("public/docs/installation.md", "# Installation")
+    save("app/routes/layout.zidren", """
+        <nav><a href="/">Home</a><a href="/docs/installation">Docs</a>
+        <a href="/server">Server</a></nav><slot />
+        <sCript src="/site.js" type="text/javascript" defer></SCRIPT>""")
+    save("app/routes/docs/layout.zidren", """
+        <slot /><script src="/site.js" type="text/javascript" defer></script>
+        <script src="/extra.js" type="module"></script>""")
+    save("app/components/Counter.zidren", """
+        <script>let mut n = 2</script>
+        <button onclick={() => n += 1}><slot /> {n * 3}</button>""")
+    save("app/routes/page.zidren", """
+        <zidren:options render="hybrid" />
+        <main><h1>Home</h1><Counter>Total</Counter></main>""")
+    save("app/routes/docs/[topic]/page.zidren", """
+        <zidren:head title="Installation · Zidren" description='A & "B"'
+          markdown="/docs/{params.topic}.md" />
+        <main><h1>{params.topic}</h1><Counter>Total</Counter></main>""")
+    save("app/routes/server/page.zidren", """
+        <zidren:options render="server" />
+        <main><h1>Server</h1><Counter>Total</Counter></main>""")
+
+
+def check(browser, port):
+    url = f"http://127.0.0.1:{port}"
+    docs = "/docs/installation"
+    home = read(port, "/")
+    assert home.count(b'<script src="/site.js" type="text/javascript" defer></script>') == 1
+    assert b"<title>A &amp; B</title>" in home and b"<main" in home
+    server = read(port, "/server")
+    assert b"data-zidren-b" not in server and b"import{" not in server
+    assert b"<main" in server and b">Total 6</button>" in server
+    html = read(port, docs)
+    assert b"<main" not in html and b'<meta name="description" content="A &amp; &quot;B&quot;">' in html
+    basic = browser.new_page(java_script_enabled=False)
+    basic.goto(url + docs)
+    assert basic.title() == "Installation · Zidren"
+    expect(basic.locator('head link[rel="alternate"][type="text/markdown"]')).to_have_attribute(
+        "href", docs + ".md")
+    expect(basic.locator("main")).to_have_count(0)
+    basic.goto(url)
+    expect(basic.locator("button")).to_have_text("Total 6")
+    basic.close()
+
+    page = browser.new_page()
+    page.set_default_timeout(5000)
+    errors, requests = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: requests.append(r.url))
+    page.goto(url)
+    page.evaluate("window.original = document")
+    page.locator("button").click()
+    expect(page.locator("button")).to_have_text("Total 9")
+    page.get_by_text("Docs").click()
+    expect(page.locator("h1")).to_have_text("installation")
+    page.wait_for_function("window.extra === 1")
+    assert page.title() == "Installation · Zidren"
+    page.locator("button").click()
+    expect(page.locator("button")).to_have_text("Total 9")
+    page.go_back()
+    expect(page.locator("h1")).to_have_text("Home")
+    assert page.title() == "A & B"
+    expect(page.locator('head link[rel="alternate"],head meta[name="description"]')).to_have_count(0)
+    page.go_forward()
+    expect(page.locator("h1")).to_have_text("installation")
+    assert page.evaluate("window.original === document && window.calls === 1 && window.extra === 1")
+    for path in ["/site.js", "/extra.js"]:
+        assert requests.count(url + path) == 1
+    page.goto(url + "/docs/%3Cb%3E")
+    expect(page.locator("h1")).to_have_text("<b>")
+    expect(page.locator("h1 b")).to_have_count(0)
+    page.wait_for_function("window.calls === 1 && window.extra === 1")
+    page.get_by_text("Server").click()
+    expect(page.locator("h1")).to_have_text("Server")
+    page.locator("button").click()
+    expect(page.locator("button")).to_have_text("Total 6")
+    assert not errors, errors
+    page.close()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+        root = Path(tmp)
+        fixture(root)
+        browser = pw.chromium.launch()
+        with serve(["zidren", "dev", "--port", "0"], root) as port:
+            check(browser, port)
+        subprocess.run(["zidren", "build"], cwd=root, check=True)
+        exe = root / "dist" / ("zidren-app.exe" if os.name == "nt" else "zidren-app")
+        with serve([exe], root) as port:
+            check(browser, port)
+        browser.close()
+    print("Rendering modes, metadata and script lifetimes passed in dev and release.")

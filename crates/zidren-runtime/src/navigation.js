@@ -63,8 +63,7 @@ async function visit(url, back = false) {
     if (!response.ok || response.headers.get("X-Zidren-Navigation") !== "1") throw 0;
     const page = await response.json();
     if (signal.aborted) return;
-    const template = document.createElement("template");
-    template.innerHTML = page.html;
+    const next = view(page);
     const applyStyle = await prepareStyle(page, signal);
     if (signal.aborted) return;
     positions.set(entry, [scrollX, scrollY]);
@@ -77,7 +76,7 @@ async function visit(url, back = false) {
     current = url.pathname + url.search;
     applyStyle();
     updateHead(page);
-    document.body.replaceChildren(template.content);
+    document.body.replaceChildren(next);
     mount(page.program, true);
     loadScripts(page.scripts);
     positionPage(url, back && positions.get(entry));

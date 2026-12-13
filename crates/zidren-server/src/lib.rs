@@ -8,12 +8,13 @@ use axum::{
 };
 use std::{collections::BTreeMap, sync::Arc};
 use zidren_router::{Params, decode, resolve};
-use zidren_runtime::{Fragment, ParamsData, Renderer, Templates, escape};
+use zidren_runtime::{Fragment, ParamsData, RenderMode, Renderer, Templates, escape};
 
 #[derive(Default)]
 pub struct Site {
     pub title: String,
     pub navigation: bool,
+    pub render_modes: BTreeMap<String, RenderMode>,
     pub dev_revision: Option<u128>,
     pub templates: Templates,
     pub routes: Vec<String>,
@@ -72,7 +73,7 @@ impl Site {
             templates: &self.templates,
             params,
         };
-        renderer.fragment_with(
+        renderer.fragment_in(
             route,
             "",
             self.layouts
@@ -80,6 +81,7 @@ impl Site {
                 .map(Vec::as_slice)
                 .unwrap_or_default(),
             data,
+            self.render_modes.get(route).copied().unwrap_or_default(),
         )
     }
 
@@ -126,6 +128,13 @@ impl Site {
             && !self.assets.contains_key(&path)
             && let Some((route, params)) = resolve(&self.routes, &path)
         {
+            if self.render_modes.get(route) == Some(&RenderMode::Server) {
+                return (
+                    StatusCode::NO_CONTENT,
+                    [("x-zidren-render", "server"), ("cache-control", "no-store")],
+                )
+                    .into_response();
+            }
             match self.fragment(route, &params, data) {
                 Ok(fragment) => {
                     let (stylesheet, inline) = self.page_styles(route);

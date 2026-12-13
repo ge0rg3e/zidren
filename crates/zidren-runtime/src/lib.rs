@@ -7,6 +7,26 @@ pub type Params = BTreeMap<String, String>;
 pub type Templates = BTreeMap<String, Vec<Op>>;
 pub type Bindings = Vec<(String, Expr)>;
 
+#[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+pub enum RenderMode {
+    Server,
+    Client,
+    #[default]
+    Hybrid,
+}
+
+impl std::str::FromStr for RenderMode {
+    type Err = &'static str;
+    fn from_str(value: &str) -> std::result::Result<Self, Self::Err> {
+        match value {
+            "server" => Ok(Self::Server),
+            "client" => Ok(Self::Client),
+            "hybrid" => Ok(Self::Hybrid),
+            _ => Err("Expected render mode 'server', 'client' or 'hybrid'"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Text(String),
@@ -251,21 +271,44 @@ impl Renderer<'_> {
         layouts: &[String],
         data: ParamsData,
     ) -> Result<Fragment> {
+        self.fragment_in(name, slot, layouts, data, RenderMode::Hybrid)
+    }
+
+    pub fn fragment_in(
+        &self,
+        name: &str,
+        slot: &str,
+        layouts: &[String],
+        data: ParamsData,
+        mode: RenderMode,
+    ) -> Result<Fragment> {
         let mut client = Client::default();
+        client.fragment.mode = mode;
         let mut html = self.template(
             name,
             Scope {
                 values: data,
                 ..Default::default()
             },
-            slot,
+            &Markup {
+                html: slot.to_owned(),
+                ..Markup::default()
+            },
             0,
             &mut client,
         )?;
         for layout in layouts {
             html = self.template(layout, Scope::default(), &html, 0, &mut client)?;
         }
-        client.fragment.html = html;
+        if mode == RenderMode::Client {
+            html.flush();
+            client
+                .fragment
+                .program
+                .push(serde_json::json!(["view", html.parts]));
+        } else {
+            client.fragment.html = html.html;
+        }
         Ok(client.fragment)
     }
 
@@ -273,14 +316,14 @@ impl Renderer<'_> {
         &self,
         name: &str,
         mut scope: Scope,
-        slot: &str,
+        slot: &Markup,
         depth: usize,
         client: &mut Client,
-    ) -> Result<String> {
+    ) -> Result<Markup> {
         if depth > 64 {
             return Err("Component nesting limit reached".into());
         }
-        let mut html = String::new();
+        let mut html = Markup::default();
         let ops = self
             .templates
             .get(name)
@@ -299,17 +342,42 @@ impl Renderer<'_> {
     }
 }
 
+// Client templates keep executable expressions separate from trusted literal
+// markup. Compose slots structurally, without sentinel text in user data.
+#[derive(Default)]
+struct Markup {
+    html: String,
+    parts: Vec<serde_json::Value>,
+}
+
+impl Markup {
+    fn flush(&mut self) {
+        if !self.html.is_empty() {
+            self.parts.push(std::mem::take(&mut self.html).into());
+        }
+    }
+    fn append(&mut self, other: &Self) {
+        if !other.parts.is_empty() {
+            self.flush();
+            self.parts.extend_from_slice(&other.parts);
+        }
+        self.html.push_str(&other.html);
+    }
+}
+
 struct Frame<'a, 'b> {
     renderer: &'a Renderer<'b>,
     name: &'a str,
-    slot: &'a str,
+    slot: &'a Markup,
     depth: usize,
     client: &'a mut Client,
 }
 impl Frame<'_, '_> {
-    fn run(&mut self, ops: &[Op], scope: &mut Scope, out: &mut String) -> Result<()> {
+    fn run(&mut self, ops: &[Op], scope: &mut Scope, markup: &mut Markup) -> Result<()> {
         let params = self.renderer.params;
+        let mode = self.client.fragment.mode;
         for op in ops {
+            let out = &mut markup.html;
             match op {
                 Op::Head(fields) => {
                     let fragment = &mut self.client.fragment;
@@ -332,29 +400,35 @@ impl Frame<'_, '_> {
                 }
                 Op::Html(s) if s == ">" => self.client.close_tag(out),
                 Op::Html(s) => out.push_str(s),
-                Op::Slot => out.push_str(self.slot),
+                Op::Slot => markup.append(self.slot),
                 Op::Print(e) => {
-                    let value = escape(&e.eval(&scope.values, params)?.text()?);
                     if e.reactive(scope) {
                         out.push_str("<z-text");
                         self.client.watch("#text", e, scope, params)?;
                         self.client.close_tag(out);
-                        out.push_str(&value);
+                        if mode != RenderMode::Client {
+                            out.push_str(&escape(&e.eval(&scope.values, params)?.text()?));
+                        }
                         out.push_str("</z-text>");
+                    } else if mode == RenderMode::Client {
+                        markup.flush();
+                        markup.parts.push(e.instruction(scope, params)?);
                     } else {
-                        out.push_str(&value)
+                        out.push_str(&escape(&e.eval(&scope.values, params)?.text()?))
                     }
                 }
                 Op::Attr(name, e) => {
                     self.client.fragment.actions |= name == "data-zidren-action";
-                    out.push_str(&attribute(name, e.eval(&scope.values, params)?)?);
+                    if mode != RenderMode::Client || !e.reactive(scope) {
+                        out.push_str(&attribute(name, e.eval(&scope.values, params)?)?);
+                    }
                     if e.reactive(scope) {
                         self.client.watch(name, e, scope, params)?
                     }
                 }
                 Op::Let(k, e) | Op::State(k, e) => {
                     let value = e.eval(&scope.values, params)?;
-                    if matches!(op, Op::State(..)) {
+                    if matches!(op, Op::State(..)) && mode != RenderMode::Server {
                         scope
                             .refs
                             .insert(k.clone(), self.client.state(self.name, k, &value)?);
@@ -364,10 +438,13 @@ impl Frame<'_, '_> {
                     }
                     scope.values.insert(k.clone(), value);
                 }
+                Op::Event(..) if mode == RenderMode::Server => {}
                 Op::Event(name, body) => self.client.event(name, body, scope, params)?,
                 Op::Bind(attr, k) => {
                     out.push_str(&attribute(attr, scope.values[k].clone())?);
-                    self.client.bind(attr, k, scope)?;
+                    if mode != RenderMode::Server {
+                        self.client.bind(attr, k, scope)?;
+                    }
                 }
                 Op::If(test, yes, no) => {
                     let show = test.eval(&scope.values, params)?.boolean()?;
@@ -379,17 +456,18 @@ impl Frame<'_, '_> {
                             if body.is_empty() {
                                 continue;
                             }
+                            let out = &mut markup.html;
                             out.push_str("<z-when");
                             if hidden {
                                 out.push_str(" hidden")
                             }
                             self.client.watch("hidden", &cond, scope, params)?;
                             self.client.close_tag(out);
-                            self.run(body, &mut scope.clone(), out)?;
-                            out.push_str("</z-when>");
+                            self.run(body, &mut scope.clone(), markup)?;
+                            markup.html.push_str("</z-when>");
                         }
                     } else {
-                        self.run(if show { yes } else { no }, &mut scope.clone(), out)?
+                        self.run(if show { yes } else { no }, &mut scope.clone(), markup)?
                     }
                 }
                 Op::Each(items, key, body) => {
@@ -402,11 +480,11 @@ impl Frame<'_, '_> {
                     for item in items {
                         let mut local = scope.clone();
                         local.values.insert(key.clone(), item);
-                        self.run(body, &mut local, out)?;
+                        self.run(body, &mut local, markup)?;
                     }
                 }
                 Op::Component(name, props, children) => {
-                    let mut inner = String::new();
+                    let mut inner = Markup::default();
                     self.run(children, &mut scope.clone(), &mut inner)?;
                     let mut props_scope = Scope::default();
                     for (key, e) in props {
@@ -419,7 +497,7 @@ impl Frame<'_, '_> {
                                 .insert(key.clone(), self.client.derive(e, scope, params)?);
                         }
                     }
-                    out.push_str(&self.renderer.template(
+                    markup.append(&self.renderer.template(
                         name,
                         props_scope,
                         &inner,

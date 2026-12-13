@@ -16,6 +16,8 @@ pub struct Config {
     pub port: u16,
     #[serde(default)]
     pub navigation: bool,
+    #[serde(default)]
+    pub render: Option<String>,
 }
 fn default_port() -> u16 {
     3000
@@ -73,6 +75,12 @@ fn validate_pattern(route: &str) -> Result<()> {
 
 pub fn load(root: &Path) -> Result<Site> {
     let config = config(root)?;
+    let default_mode = config
+        .render
+        .as_deref()
+        .unwrap_or("hybrid")
+        .parse()
+        .map_err(|e: &str| anyhow::anyhow!("zidren.toml: {e}"))?;
     let mut site = Site {
         title: config.name,
         navigation: config.navigation,
@@ -148,6 +156,10 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut css = BTreeMap::new();
     for (name, (file, source)) in sources {
         let unit = compile_template(&file, &source, &signatures)?;
+        if name.starts_with('/') {
+            site.render_modes
+                .insert(name.clone(), unit.render.unwrap_or(default_mode));
+        }
         graph.insert(name.clone(), unit.refs);
         css.insert(name.clone(), unit.css);
         site.templates.insert(name, unit.ops);
