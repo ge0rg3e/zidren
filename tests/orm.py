@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
@@ -38,13 +39,31 @@ def main():
             subprocess.run([binary, command], cwd=root, env=env, check=True)
         with serve(binary, env) as port:
             path = f"http://127.0.0.1:{port}/api/books"
-            with urlopen(path, timeout=15) as result:
-                body = json.load(result)
-                assert body["driver"] == driver and len(body["books"]) == 2
-            with urlopen(path + "?available=true", timeout=15) as result:
-                assert json.load(result)["books"] == [
-                    {"id": 1, "title": "The Moonstone", "available": True}
-                ]
+
+            def books(query=""):
+                with urlopen(path + query, timeout=15) as result:
+                    return json.load(result)
+
+            body = books()
+            assert body["driver"] == driver and "pagination" not in body
+            first, second = body["books"]
+            assert first == {"id": 1, "title": "The Moonstone", "available": True}
+            assert books("?available=true")["books"] == [first]
+            assert books("?sort=-title")["books"] == [second, first]
+            page = books("?page=2&per_page=1&sort=-id")
+            assert page["books"] == [first]
+            assert page["pagination"] == {"page": 2, "per_page": 1, "total": 2, "last_page": 2}
+            assert books("?per_page=1")["books"] == [first]
+            past = books("?available=false&page=2")
+            assert past["books"] == []
+            assert past["pagination"] == {"page": 2, "per_page": 20, "total": 1, "last_page": 1}
+            for query in ("page=0", "page=abc", "per_page=0", "per_page=101", "sort=unknown"):
+                try:
+                    books("?" + query)
+                except HTTPError as error:
+                    assert error.code == 422 and json.load(error)["error"]
+                else:
+                    raise AssertionError(query)
         print(f"ORM example passed on {driver}.")
 
 

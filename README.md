@@ -57,7 +57,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 | [Playground](examples/playground) | [Calculator](http://127.0.0.1:3000/pricing) | Change seat counts and billing cycles independently |
 | [Playground](examples/playground) | [Interface kit](http://127.0.0.1:3000/ui) | Toggle switches, dismiss a notice and inspect component source |
 | [Studio](examples/studio) | [Daymark](http://127.0.0.1:3001/) | Try a private guest workspace or register to save tasks across sessions |
-| [ORM](examples/orm) | [Books API](http://127.0.0.1:3006/api/books?available=true) | Filter records on SQLite or [connect to PostgreSQL, MySQL or MariaDB](docs/orm.md) |
+| [ORM](examples/orm) | [Books API](http://127.0.0.1:3006/api/books?page=1&per_page=1&sort=-title) | Filter, sort and [paginate records](docs/orm.md#sort-and-paginate) on SQLite, PostgreSQL, MySQL or MariaDB |
 
 Studio includes Rust handlers, registration, email verification, password recovery, session cookies and a SQLite task manager. Choose **Try the live demo**, then open `/api/tasks?status=open` in the same browser to see your tasks through the [JSON API](docs/full-stack.md#json-api-routes). Run `zidren mail` in the app directory to see local codes. The initial Rust build can take a few minutes. In a fresh directory, create your own copy with
 

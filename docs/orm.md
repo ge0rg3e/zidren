@@ -75,6 +75,23 @@ ctx.orm.model::<Book>().filter("id", 3).delete()?;
 
 `all()` returns a vector. `first()` returns an optional model. Writes return the affected row count. Filters use equality and combine with AND. Values are bound parameters supporting text, signed 64-bit integers and booleans. Use constant table and column names containing ASCII letters, numbers or underscores. Both `update()` and `delete()` require a filter. Scope private records to the current account in every query.
 
+## Sort and paginate
+
+Use `order_by` for ascending order and `order_by_desc` for descending order. Chain keys in priority order, ending with a unique column to break ties. These work with `first()`, `all()` and `paginate()`. Writes reject ordering. Use `count()` to count filtered rows without loading them.
+
+```rust
+let total = ctx.orm.model::<Book>().filter("available", true).count()?;
+let page = ctx.orm.model::<Book>()
+    .filter("available", true)
+    .order_by("title")
+    .order_by_desc("id")
+    .paginate(1, 20)?;
+```
+
+`paginate(page, per_page)` requires an order and positive numbers starting at one. It returns a serializable `Page<Book>` with `items`, `page`, `per_page`, `total` and `last_page`. An empty result has zero pages. A request past the last page returns an empty list. The count and the limited SQL query run separately, so concurrent writes can change the results between reads.
+
+Try [the second page](http://127.0.0.1:3006/api/books?page=2&per_page=1&sort=-title) in the books API. The example accepts `id`, `-id`, `title` or `-title` as sort keys and limits page sizes to 100. Pass either page parameter to request pagination metadata. Omitting both keeps the full list. Map incoming sort values to known columns in your handler.
+
 ## Migrations
 
 Run `zidren make migration create_books --orm` to create a numbered SQL file in `database/orm/`. Use portable SQL at the top level. Place driver-specific SQL under `database/orm/postgres/`, `mysql/`, `mariadb/` or `sqlite/` within that directory. The active driver combines its own files with shared files in numeric order. Give each selected migration a unique positive number. Create a new migration to change an applied schema.
