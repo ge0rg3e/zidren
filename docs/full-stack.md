@@ -146,9 +146,9 @@ Try **Account** then **Sign out** in a guest workspace. See the [Studio action](
 
 ## Sessions
 
-The [Studio example](../examples/studio) uses `ctx.register`, `ctx.login`, `ctx.guest` and `ctx.logout`. `ctx.require_user()?` returns an authenticated identity. Scope every private query to that identity. Guest users are authenticated and can be distinguished with `ctx.is_guest()?`. Signing out of a guest workspace deletes the guest user and dependent records with cascading foreign keys. A new guest sign-in also removes expired guest accounts.
+The [Studio example](../examples/studio) reads the session with `ctx.auth().get_session()?` and uses `ctx.auth_mut()` for email sign-in, registration and sign-out. `ctx.require_user()?` returns an authenticated identity. Scope every private query to that identity. Guest users are authenticated and can be distinguished with `ctx.is_guest()?`. Signing out of a guest workspace deletes the guest user and dependent records with cascading foreign keys. A new guest sign-in also removes expired guest accounts.
 
-Passwords use Argon2id. Session tokens rotate at sign-in and sign-out. Login and registration share an eight-attempt limit per email address per five minutes. Studio also supports email verification and password recovery. MFA and OAuth are still planned.
+Passwords use Argon2id. Session tokens rotate at sign-in and sign-out. Login and registration share an eight-attempt limit per email address per five minutes. Studio also supports email verification and password recovery. See [authentication in Rust](auth.md) for social providers, custom issuers and the first-party client API.
 
 ## Email and recovery
 

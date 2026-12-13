@@ -93,6 +93,7 @@ Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `d
 
 - [Component syntax, routing and client state](docs/components.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
+- [Authentication in Rust, social providers and the native and WebAssembly clients](docs/auth.md)
 - [Zidren ORM and remote databases](docs/orm.md)
 - [Brand assets](brand/)
 
