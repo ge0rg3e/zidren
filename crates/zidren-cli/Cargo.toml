@@ -1,0 +1,18 @@
+[package]
+name = "zidren-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "zidren"
+path = "src/main.rs"
+
+[dev-dependencies]
+tempfile = "3"
+
+[dependencies]
+zidren.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+clap.workspace = true
+notify.workspace = true

@@ -1,0 +1,21 @@
+<script>
+  prop title
+  prop href
+  prop number
+</script>
+
+<a href={href}>
+  <span>{number}<b>↗</b></span>
+  <h2>{title}</h2>
+  <p><slot /></p>
+</a>
+
+<style>
+  a { border:1px solid #deded9; border-radius:14px; padding:24px; background:#fff }
+  a:hover { border-color:#ff5714 }
+  span { font:14px Consolas,monospace; display:flex; justify-content:space-between; color:#6b6b64 }
+  b { font-size:20px; line-height:1; color:#222 }
+  a:hover b { color:#d8460e }
+  h2 { font-size:22px; letter-spacing:-.04em; margin:26px 0 4px }
+  p { margin:0; color:#595955 }
+</style>

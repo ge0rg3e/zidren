@@ -1,0 +1,8 @@
+<main>
+  <a href="/">← Back to home</a>
+  <slot />
+</main>
+<style>
+  main { margin: 80px auto; max-width: 750px; min-height: 48vh; font-size: 19px }
+  a { font-size: 15px; color: #ad390d }
+</style>
