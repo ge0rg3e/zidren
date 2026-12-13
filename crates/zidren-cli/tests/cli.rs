@@ -174,6 +174,37 @@ fn generators_create_editable_files_without_overwriting() {
 }
 
 #[test]
+fn mail_resolves_the_selected_project_and_distinguishes_an_empty_inbox() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let studio = root.join("examples/studio");
+    write(&studio, "zidren.toml", "name='Studio'");
+    let nested = studio.join("app/routes");
+    fs::create_dir_all(&nested).unwrap();
+    let empty = run(&nested, &["mail"]);
+    assert!(empty.status.success());
+    assert!(String::from_utf8_lossy(&empty.stdout).contains("No local emails"));
+
+    let message = format!(".zidren/mail/{}.txt", "a".repeat(64));
+    write(&studio, &message, "Studio message");
+    for output in [
+        run(root, &["mail", "examples/studio"]),
+        run(&nested, &["mail"]),
+    ] {
+        assert!(output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "Studio message"
+        );
+    }
+    let outside = run(root, &["mail"]);
+    assert!(!outside.status.success() && outside.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&outside.stderr).contains("zidren mail examples/studio"));
+    let missing = run(&studio, &["mail", "missing"]);
+    assert!(!missing.status.success() && missing.stdout.is_empty());
+}
+
+#[test]
 fn studio_template_contains_rust_handlers_and_migrations() {
     let tmp = tempdir().unwrap();
     assert!(

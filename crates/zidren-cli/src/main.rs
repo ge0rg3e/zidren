@@ -51,7 +51,10 @@ enum Action {
         command: Database,
     },
     /// Show recent account emails captured by the local development server.
-    Mail,
+    Mail {
+        /// Application directory. Defaults to the nearest enclosing Zidren project.
+        path: Option<PathBuf>,
+    },
     /// Check the local Rust toolchain.
     Doctor,
 }
@@ -134,11 +137,37 @@ fn new(path: &Path, template: Template) -> Result<()> {
     Ok(())
 }
 
+fn mail_project(cwd: &Path, path: Option<PathBuf>) -> Result<PathBuf> {
+    if let Some(path) = path {
+        let root = cwd.join(path);
+        ensure!(
+            root.join("zidren.toml").is_file(),
+            "Missing zidren.toml in {}. Use zidren mail <app-directory>.",
+            root.display()
+        );
+        return Ok(root);
+    }
+    cwd.ancestors()
+        .find(|dir| dir.join("zidren.toml").is_file())
+        .map(Path::to_owned)
+        .with_context(|| {
+            let command = if cwd.join("examples/studio/zidren.toml").is_file() {
+                "For Studio, run zidren mail examples/studio."
+            } else {
+                "Run zidren mail <app-directory> or open a directory inside the application."
+            };
+            format!(
+                "No Zidren project found in {} or its parents. {command}",
+                cwd.display()
+            )
+        })
+}
+
 fn mail(root: &Path) -> Result<()> {
     let dir = root.join(".zidren/mail");
     let mut messages = vec![];
-    if dir.is_dir() {
-        for entry in fs::read_dir(dir)? {
+    if dir.try_exists()? {
+        for entry in fs::read_dir(&dir)? {
             let entry = entry?;
             let path = entry.path();
             if !entry.file_type()?.is_file()
@@ -158,7 +187,10 @@ fn mail(root: &Path) -> Result<()> {
     }
     messages.sort();
     if messages.is_empty() {
-        println!("No local emails in the last 15 minutes. Request a code in zidren dev.");
+        println!(
+            "No local emails in the last 15 minutes in {}. Request a code in zidren dev.",
+            dir.display()
+        );
     }
     for (_, path) in messages {
         let msg = fs::read_to_string(path)?;
@@ -221,7 +253,7 @@ async fn main() -> Result<()> {
             let (state, _watcher) = zidren::live(root)?;
             zidren::serve(state, &format!("{host}:{port}"), true).await?;
         }
-        Action::Mail => mail(&root)?,
+        Action::Mail { path } => mail(&mail_project(&root, path)?)?,
         Action::Doctor => {
             println!("Zidren {}", env!("CARGO_PKG_VERSION"));
             for program in ["rustc", "cargo"] {
