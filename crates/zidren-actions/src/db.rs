@@ -15,6 +15,9 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
         CREATE TABLE IF NOT EXISTS zidren_users(
             id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS zidren_guests(
+            id INTEGER PRIMARY KEY REFERENCES zidren_users(id) ON DELETE CASCADE, expires INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS zidren_sessions(
             token_hash TEXT PRIMARY KEY, user_id INTEGER REFERENCES zidren_users(id) ON DELETE CASCADE,
             expires INTEGER NOT NULL

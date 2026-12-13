@@ -72,7 +72,40 @@ impl Context {
     pub fn require_user(&self) -> Result<&User> {
         self.user.as_ref().ok_or(Error::Forbidden)
     }
+    pub fn is_guest(&self) -> Result<bool> {
+        let id = self.require_user()?.id;
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM zidren_guests WHERE id=?1)",
+            [id],
+            |r| r.get(0),
+        )?)
+    }
+    pub fn guest(&mut self) -> Result<()> {
+        if self.user.is_some() {
+            return Err(Error::Forbidden);
+        }
+        let tx = self.db.transaction()?;
+        tx.execute("DELETE FROM zidren_users WHERE id IN (SELECT id FROM zidren_guests WHERE expires<=unixepoch())",[])?;
+        let email = format!("guest-{}@example.invalid", random_token());
+        tx.execute(
+            "INSERT INTO zidren_users(email,password_hash) VALUES(?1,'')",
+            [&email],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO zidren_guests VALUES (?1,unixepoch()+604800)",
+            [id],
+        )?;
+        tx.commit()?;
+        self.rotate(Some(User { id, email }))
+    }
     pub fn logout(&mut self) -> Result<()> {
+        if self.is_guest()? {
+            self.db.execute(
+                "DELETE FROM zidren_users WHERE id=?1",
+                [self.require_user()?.id],
+            )?;
+        }
         self.rotate(None)
     }
     fn limit(&self, email: &str) -> Result<()> {
@@ -115,7 +148,7 @@ impl Context {
         let found: Option<(i64, String)> = self
             .db
             .query_row(
-                "SELECT id,password_hash FROM zidren_users WHERE email=?1",
+                "SELECT id,password_hash FROM zidren_users WHERE email=?1 AND password_hash<>''",
                 [&email],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
