@@ -1,0 +1,40 @@
+<script>
+  let framework = "Zidren"
+  let version = "0.1.0"
+</script>
+
+<main>
+  <section>
+    <div>
+      <span class="version">ZIDREN / V{version}</span>
+      <h1>Hello, {framework}<span>.</span></h1>
+      <p>Your first page is running. Edit <code>app/routes/page.zidren</code> and refresh to see your changes.</p>
+      <a class="button" href="/guide/start">Get started <span>→</span></a>
+    </div>
+    <img src="/layers.svg" width="460" height="420" alt="" />
+  </section>
+  <div class="links">
+    <Card title="Components" href="/guide/components" number="01">Pass props and compose your first view.</Card>
+    <Card title="Routing" href="/guide/routing" number="02">Create a page with a dynamic URL.</Card>
+    <Card title="Command line" href="/guide/cli" number="03">Check your project and build for production.</Card>
+  </div>
+</main>
+
+<style>
+  section { display:grid; grid-template-columns: 1.28fr 1fr; align-items:center; gap:4%; padding: 56px 0 }
+  .version { color:#65655e; font: 600 12px Consolas,monospace; letter-spacing:.12em }
+  .version::before { content:""; display:inline-block; width:8px; height:8px; background:#ff5714; margin-right:10px }
+  h1 span { color: #ff5714 }
+  p { color:#595955; max-width:450px; font-size: 18px; margin: 0 0 32px }
+  .button { display:inline-flex; align-items:center; gap:26px; background:#141412; color:white; padding:13px 22px; border-radius:9px; font-weight:600 }
+  .button:hover { background:#353532 }
+  .button span { font-size: 22px; line-height:1 }
+  img { width:100%; height:auto }
+  .links { display:grid; grid-template-columns: repeat(3,1fr); gap:18px }
+  @media (max-width: 760px) {
+    section, .links { grid-template-columns:1fr }
+    section { padding-bottom:36px; gap:12px }
+    img { max-width:310px; justify-self:center }
+    p { font-size:16px }
+  }
+</style>
