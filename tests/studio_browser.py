@@ -154,13 +154,40 @@ def check_keyed_rows(browser, url):
     page.close()
 
 
+def check_auth_session(browser, url):
+    page = browser.new_page()
+    page.goto(url)
+    session = """async () => {
+        const response = await fetch('/_zidren/auth/session');
+        if (!response.ok) throw Error(response.status);
+        return response.json();
+    }"""
+    assert page.evaluate(session) is None
+    page.get_by_role("button", name="Try the live demo").click()
+    expect(page.locator("h1")).to_have_text("Tasks")
+    assert page.evaluate(session)["guest"] is True
+    assert "zidren_session" not in page.evaluate("document.cookie")
+    status = page.evaluate("""async () => {
+        const session = await fetch('/_zidren/auth/session');
+        return (await fetch('/_zidren/auth/sign-out', {
+            method: 'POST', body: '{}',
+            headers: {'Content-Type':'application/json', 'X-Zidren-CSRF':session.headers.get('X-Zidren-CSRF')}
+        })).status;
+    }""")
+    assert status == 200 and page.evaluate(session) is None
+    page.reload()
+    expect(page.get_by_role("button", name="Try the live demo")).to_be_visible()
+    page.close()
+
+
 def main():
     name = "zidren-app.exe" if os.name == "nt" else "zidren-app"
     binary = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("examples/studio/dist") / name
     binary = binary.resolve()
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         env = dict(os.environ, ZIDREN_DB=str(Path(tmp) / "test.sqlite3"), PORT="0",
-                   HOST="127.0.0.1", ZIDREN_HTTPS="0")
+                   HOST="127.0.0.1", ZIDREN_HTTPS="0", ZIDREN_AUTH_API="session",
+                   ZIDREN_AUTH_PROVIDERS="")
         for key in ("ZIDREN_SMTP_HOST", "ZIDREN_SMTP_USER", "ZIDREN_SMTP_PASSWORD", "ZIDREN_MAIL_FROM"):
             env.pop(key, None)
         subprocess.run([binary, "migrate"], env=env, check=True)
@@ -168,6 +195,7 @@ def main():
             browser = pw.chromium.launch()
             check(browser, f"http://127.0.0.1:{port}/")
             check_keyed_rows(browser, f"http://127.0.0.1:{port}/")
+            check_auth_session(browser, f"http://127.0.0.1:{port}/")
             browser.close()
     print("Studio updated in place through login, edits, validation and logout.")
 
