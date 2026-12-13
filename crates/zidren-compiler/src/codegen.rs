@@ -101,25 +101,29 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
                 block(t, preserve),
                 block(f, preserve)
             ),
-            Op::Each(e, k, body) => format!(
-                "Op::Each({},{},{})",
-                expr(e),
-                string(k),
-                block(body, preserve)
-            ),
-            Op::KeyedEach {
+            Op::Each {
                 list,
                 name,
-                site,
+                index,
                 key,
                 body,
-            } => format!(
-                "Op::KeyedEach{{list:{},name:{},site:{site},key:{},body:{}}}",
-                expr(list),
-                string(name),
-                expr(key),
-                block(body, preserve)
-            ),
+                empty,
+            } => {
+                let index = index
+                    .as_ref()
+                    .map_or_else(|| "None".into(), |i| format!("Some({})", string(i)));
+                let key = key.as_ref().map_or_else(
+                    || "None".into(),
+                    |(site, k)| format!("Some(({site},{}))", expr(k)),
+                );
+                format!(
+                    "Op::Each{{list:{},name:{},index:{index},key:{key},body:{},empty:{}}}",
+                    expr(list),
+                    string(name),
+                    block(body, preserve),
+                    block(empty, preserve)
+                )
+            }
             Op::Component(k, attrs, children) => {
                 let args = bindings(attrs);
                 format!(

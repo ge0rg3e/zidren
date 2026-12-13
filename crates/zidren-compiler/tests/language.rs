@@ -29,6 +29,43 @@ fn rejects_broken_templates() {
     }
 }
 #[test]
+fn each_bindings_are_local_to_the_nonempty_branch() {
+    for invalid in [
+        "{#each [1] as x, x}{/each}",
+        "{#each [1] as x, }{/each}",
+        "{#each [1] as x, i, j}{/each}",
+        "{#each [1] as x, i}{/each}{i}",
+        "{#each [] as x, i}{:else}{x}{/each}",
+        "{#each [] as x, i}{:else}{i}{/each}",
+        "{#each [] as x}{:else}none{:else}again{/each}",
+        "{#each [] as x}{:else}none{/if}",
+        "<script>let i = 0</script>{#each [1] as x, i}{/each}",
+    ] {
+        assert!(!error(invalid).is_empty());
+    }
+}
+
+#[test]
+fn nested_loop_symbols_follow_each_branch() {
+    let source = r#"{#each [" as "] as outer, i (outer)}
+        {#each [] as inner, j}{j}{:else}{i}{/each}
+        {:else}empty{/each}"#;
+    let sig = Signatures::new();
+    let names = |marker: &str| {
+        zidren_compiler::loop_bindings_at("page", source, &sig, source.find(marker).unwrap())
+            .into_iter()
+            .map(|b| {
+                assert!(source[b.start..].starts_with(b.name));
+                b.name
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names("{j}"), ["outer", "i", "inner", "j"]);
+    assert_eq!(names("{i}"), ["outer", "i"]);
+    assert!(names("empty").is_empty());
+}
+
+#[test]
 fn text_methods_have_a_fixed_signature() {
     for (input, message) in [
         (r#"{"a".replace("a","b")}"#, "Unknown text method"),

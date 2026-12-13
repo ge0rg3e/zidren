@@ -2,6 +2,26 @@ use zidren_compiler::{Signatures, compile};
 use zidren_runtime::{Params, ParamsData, RenderMode, Renderer, Templates, Value};
 
 #[test]
+fn each_indexes_restart_per_list_and_empty_branches_see_the_parent() {
+    let source = concat!(
+        "{#each [[10,20],[],[30]] as group, i (i)}",
+        "{#each group as item, j}{i}.{j}={item};{:else}empty {i};{/each}",
+        "{:else}no groups{/each}",
+        "{#each [] as x}{x.missing}{:else}done{/each}",
+    );
+    let page = compile("page", source, &Signatures::new()).unwrap();
+    let templates = Templates::from([("page".into(), page.ops)]);
+    let renderer = Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    };
+    assert_eq!(
+        renderer.render("page", "").unwrap(),
+        "0.0=10;0.1=20;empty 1;2.0=30;done"
+    );
+}
+
+#[test]
 fn text_methods_fold_static_receivers_and_require_text_values() {
     let source = r#"<script>let mut q = "ș"</script>
         <p hidden={!" ȘCOALĂ ".trim().to_lowercase().contains(q)}>Result</p>"#;

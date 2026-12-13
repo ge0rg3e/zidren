@@ -54,6 +54,14 @@ def fixture(root):
               let needle = derived(term.trim().to_lowercase())
             </script>
             <zidren:options render="MODE" />
+            <ol>
+              {#each query_all.tag as tag, i (tag)}
+                <li>{i + 1}. {tag}</li>
+              {:else}
+                <li>No tags for {query.q.trim()}</li>
+              {/each}
+            </ol>
+            <ul>{#each query_all.tag as tag, n}<li>{n}</li>{:else}<li>Empty</li>{/each}</ul>
             <input type="search" aria-label="Filter" bind:value={term} />
             <output>{needle.to_uppercase()}</output>
             <button disabled={needle.is_empty()} onclick={() => term = ""}>Clear</button>
@@ -64,7 +72,14 @@ def fixture(root):
 
 
 def check_text(page, url, mode):
-    page.goto(f"{url}/search-{mode}?q=%20%C8%98coal%C4%83%20")
+    path = f"{url}/search-{mode}?q=%20%C8%98coal%C4%83%20"
+    page.goto(path + "&tag=rust&tag=%3Cb%3E")
+    expect(page.locator("ol li")).to_have_text(["1. rust", "2. <b>"])
+    expect(page.locator("ol b")).to_have_count(0)
+    expect(page.locator("ul li")).to_have_text(["0", "1"])
+    page.goto(path)
+    expect(page.locator("ol li")).to_have_text(["No tags for Școală"])
+    expect(page.locator("ul li")).to_have_text(["Empty"])
     rows = page.locator("article:visible")
     expect(rows).to_have_text(["Școală"])
     expect(page.locator("output")).to_have_text("ȘCOALĂ")

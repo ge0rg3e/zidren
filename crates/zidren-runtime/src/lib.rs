@@ -94,13 +94,13 @@ pub enum Op {
     Bind(String, String),
     Slot,
     If(Expr, Vec<Op>, Vec<Op>),
-    Each(Expr, String, Vec<Op>),
-    KeyedEach {
+    Each {
         list: Expr,
         name: String,
-        site: usize,
-        key: Expr,
+        index: Option<String>,
+        key: Option<(usize, Expr)>,
         body: Vec<Op>,
+        empty: Vec<Op>,
     },
     RowKey,
     Component(String, Bindings, Vec<Op>),
@@ -599,9 +599,13 @@ impl Frame<'_, '_> {
                         self.run(if show { yes } else { no }, &mut scope.clone(), markup)?
                     }
                 }
-                Op::Each(list, name, body)
-                | Op::KeyedEach {
-                    list, name, body, ..
+                Op::Each {
+                    list,
+                    name,
+                    index,
+                    key,
+                    body,
+                    empty,
                 } => {
                     if list.reactive(scope) {
                         return Err("Use an immutable list with {#each}".into());
@@ -609,7 +613,7 @@ impl Frame<'_, '_> {
                     let Value::List(items) = list.evaluate(&scope.values, request)? else {
                         return Err("Expected list in {#each}".into());
                     };
-                    let keyed = if let Op::KeyedEach { site, key, .. } = op {
+                    let keyed = if let Some((site, key)) = key {
                         if key.reactive(scope) {
                             return Err("Use an immutable key with {#each}".into());
                         }
@@ -617,12 +621,23 @@ impl Frame<'_, '_> {
                     } else {
                         None
                     };
+                    if items.is_empty() {
+                        if !empty.is_empty() {
+                            self.run(empty, &mut scope.clone(), markup)?;
+                        }
+                        continue;
+                    }
                     let mut seen = BTreeSet::new();
                     // Loop bindings are local to the block. Reuse its scope across
                     // rows so the loader's entire list is cloned only once.
                     let mut local = scope.clone();
-                    for item in items {
+                    for (position, item) in items.into_iter().enumerate() {
                         local.values.insert(name.clone(), item);
+                        if let Some(index) = index {
+                            local
+                                .values
+                                .insert(index.clone(), Value::Num(position as i64));
+                        }
                         let Some((list_id, key)) = &keyed else {
                             self.run(body, &mut local, markup)?;
                             continue;

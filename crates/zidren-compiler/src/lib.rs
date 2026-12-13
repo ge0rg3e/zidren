@@ -121,6 +121,33 @@ pub fn signature(file: &str, source: &str) -> Result<BTreeSet<String>> {
     p.script()?;
     Ok(p.props)
 }
+
+/// Source positions for editor navigation, measured in UTF-8 bytes.
+pub struct LoopBinding<'a> {
+    pub name: &'a str,
+    pub start: usize,
+    pub is_index: bool,
+    end: usize,
+}
+
+/// Use the template parser so strings, comments and nested branches follow
+/// the same scope rules as compilation, even while typing an expression.
+pub fn loop_bindings_at<'a>(
+    file: &'a str,
+    source: &'a str,
+    signatures: &'a Signatures,
+    at: usize,
+) -> Vec<LoopBinding<'a>> {
+    let mut p = Parser::new(file, source, signatures, String::new());
+    p.loop_bindings = Some(Vec::new());
+    if p.script().is_ok() {
+        let _ = p.nodes(0, true);
+    }
+    let mut bindings = p.loop_bindings.unwrap();
+    bindings.retain(|b| b.start <= at && at < b.end);
+    bindings
+}
+
 pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit> {
     let mut p = Parser::new(file, source, signatures, scope(file));
     let mut ops = p.script()?;
@@ -166,6 +193,7 @@ struct Parser<'s> {
     src: &'s str,
     pos: usize,
     keyed_lists: usize,
+    loop_bindings: Option<Vec<LoopBinding<'s>>>,
     sig: &'s Signatures,
     scope: String,
     known: BTreeSet<String>,
@@ -184,6 +212,7 @@ impl<'s> Parser<'s> {
             src,
             pos: 0,
             keyed_lists: 0,
+            loop_bindings: None,
             sig,
             scope,
             known: BTreeSet::new(),
@@ -407,7 +436,7 @@ impl<'s> Parser<'s> {
                         return Err(self.error("Expected {#each list as item}"));
                     };
                     let list = parse(self, list)?;
-                    let (name, key) = match binding.trim().split_once('(') {
+                    let (bindings, key) = match binding.trim().split_once('(') {
                         Some((name, tail)) => {
                             let key = tail
                                 .strip_suffix(')')
@@ -419,7 +448,34 @@ impl<'s> Parser<'s> {
                         }
                         None => (binding.trim(), None),
                     };
+                    let (name, index) = match bindings.split_once(',') {
+                        Some((name, index)) => (name.trim(), Some(index.trim())),
+                        None => (bindings, None),
+                    };
                     self.bind(name)?;
+                    if let Some(index) = index {
+                        self.bind(index)?;
+                    }
+                    let mut declarations = 0..0;
+                    if let Some(locals) = &mut self.loop_bindings {
+                        let start = self.pos - 1 - binding.trim_start().len();
+                        let first = locals.len();
+                        locals.push(LoopBinding {
+                            name,
+                            start,
+                            is_index: false,
+                            end: self.src.len() + 1,
+                        });
+                        if let Some(index) = index {
+                            locals.push(LoopBinding {
+                                name: index,
+                                start: start + bindings.len() - index.len(),
+                                is_index: true,
+                                end: self.src.len() + 1,
+                            });
+                        }
+                        declarations = first..locals.len();
+                    }
                     let key = if let Some(key) = key {
                         self.keyed_lists += 1;
                         Some((self.keyed_lists, parse(self, key)?))
@@ -427,19 +483,30 @@ impl<'s> Parser<'s> {
                         None
                     };
                     let body = self.nodes(depth + 1, root || key.is_some())?;
+                    if let Some(locals) = &mut self.loop_bindings {
+                        for local in &mut locals[declarations] {
+                            local.end = self.pos;
+                        }
+                    }
                     self.known.remove(name);
+                    if let Some(index) = index {
+                        self.known.remove(index);
+                    }
+                    let empty = if self.take("{:else}") {
+                        self.nodes(depth + 1, root)?
+                    } else {
+                        vec![]
+                    };
                     if !self.take("{/each}") {
                         return Err(self.error("Expected {/each}"));
                     }
-                    out.push(match key {
-                        Some((site, key)) => Op::KeyedEach {
-                            list,
-                            name: name.into(),
-                            site,
-                            key,
-                            body,
-                        },
-                        None => Op::Each(list, name.into(), body),
+                    out.push(Op::Each {
+                        list,
+                        name: name.into(),
+                        index: index.map(str::to_owned),
+                        key,
+                        body,
+                        empty,
                     });
                 } else {
                     out.push(Op::Print(parse(self, raw)?))
