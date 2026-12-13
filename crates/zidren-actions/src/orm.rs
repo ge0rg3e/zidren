@@ -79,6 +79,13 @@ fn pool<DB: sqlx::Database>() -> PoolOptions<DB> {
 }
 
 impl Orm {
+    #[cfg(test)]
+    pub(crate) fn test_pool() -> Self {
+        Self(Pool::Sqlite(
+            SqlitePool::connect_lazy("sqlite::memory:").unwrap(),
+        ))
+    }
+
     pub async fn from_env(sqlite: &Path) -> Result<Self> {
         match std::env::var("ZIDREN_DATABASE_URL") {
             Ok(url) => Self::connect(&url).await,

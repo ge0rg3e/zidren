@@ -265,7 +265,7 @@ impl Providers {
         } else {
             if headers
                 .get("sec-fetch-site")
-                .is_some_and(|s| s == "cross-site")
+                .is_some_and(|s| s != "same-origin" && s != "none")
             {
                 return Err(Error::Forbidden);
             }
@@ -308,10 +308,29 @@ async fn discover(client: &Client, issuer: &str, name: String) -> io::Result<End
         issuer.trim_end_matches('/')
     );
     let data = request(client.get(url)).await.map_err(|_| bad())?;
+    metadata(issuer, name, &data)
+}
+
+fn metadata(issuer: &str, name: String, data: &Data) -> io::Result<Endpoints> {
+    let origin = server_url(issuer, true)?.origin();
+    let bad = || io::Error::other("Invalid identity provider metadata.");
     if data["issuer"].as_str() != Some(issuer) {
         return Err(bad());
     }
-    let endpoint = |key: &str| server_url(data[key].as_str().ok_or_else(bad)?, true);
+    // A discovery document cannot send the client secret or access token to another host.
+    let endpoint = |key: &str| {
+        let url = server_url(data[key].as_str().ok_or_else(bad)?, true)?;
+        if url.origin() != origin {
+            return Err(bad());
+        }
+        Ok(url)
+    };
+    if data["code_challenge_methods_supported"]
+        .as_array()
+        .is_none_or(|methods| !methods.iter().any(|m| m == "S256"))
+    {
+        return Err(bad());
+    }
     let basic = match data["token_endpoint_auth_methods_supported"].as_array() {
         Some(methods) if methods.iter().any(|m| m == "client_secret_post") => false,
         Some(methods) if !methods.iter().any(|m| m == "client_secret_basic") => return Err(bad()),

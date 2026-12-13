@@ -135,6 +135,19 @@ impl Endpoint {
         start: impl FnOnce(bool) -> Result<Context>,
     ) -> Response {
         let write = !matches!(self, Self::Session | Self::Providers);
+        if headers
+            .get("sec-fetch-site")
+            .is_some_and(|v| v != "same-origin" && v != "none")
+            || headers.get(header::ORIGIN).is_some_and(|origin| {
+                let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
+                    return true;
+                };
+                let scheme = if secure { "https" } else { "http" };
+                origin != format!("{scheme}://{host}").as_str()
+            })
+        {
+            return api::error(StatusCode::FORBIDDEN, "Forbidden.");
+        }
         if method != if write { Method::POST } else { Method::GET } {
             return api::error(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed.");
         }

@@ -37,6 +37,29 @@ async fn selection_is_explicit_and_credentials_stay_private() {
     );
 }
 
+#[test]
+fn custom_issuers_pin_the_origin_and_require_s256() {
+    let issuer = "https://login.example.org/realm";
+    let valid = json!({
+        "issuer": issuer, "authorization_endpoint": "https://login.example.org/authorize",
+        "token_endpoint": "https://login.example.org/token",
+        "userinfo_endpoint": "https://login.example.org/userinfo",
+        "code_challenge_methods_supported": ["S256"]
+    });
+    assert!(metadata(issuer, "Test".into(), &valid).is_ok());
+    for key in [
+        "issuer",
+        "authorization_endpoint",
+        "token_endpoint",
+        "userinfo_endpoint",
+        "code_challenge_methods_supported",
+    ] {
+        let mut bad = valid.clone();
+        bad[key] = json!("https://other.example.org");
+        assert!(metadata(issuer, "Test".into(), &bad).is_err());
+    }
+}
+
 #[tokio::test]
 async fn sign_in_exchanges_a_single_use_code_and_rotates_the_session() {
     let mut providers = configured("github,google").await.unwrap();
@@ -72,7 +95,7 @@ async fn sign_in_exchanges_a_single_use_code_and_rotates_the_session() {
     let task = tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
     let file = tempfile::NamedTempFile::new().unwrap();
     db::migrate(file.path(), &[]).unwrap();
-    let orm = Orm::from_env(file.path()).await.unwrap();
+    let orm = Orm::test_pool();
     tokio::task::spawn_blocking(move || {
         let session = || {
             Context::start(

@@ -33,6 +33,9 @@ def main():
             for path, extra, status in [
                 ("sign-in/email", {}, 403),
                 ("sign-in/email", {"X-Zidren-CSRF": token, "Sec-Fetch-Site": "cross-site"}, 403),
+                ("sign-in/email", {"X-Zidren-CSRF": token, "Origin": "https://other.invalid"}, 403),
+                ("sign-in/email", {"X-Zidren-CSRF": token, "Origin": "null"}, 403),
+                ("sign-in/email", {"X-Zidren-CSRF": token, "Origin": f"http://127.0.0.1:{port}"}, 400),
                 ("sign-in/email", {"X-Zidren-CSRF": token}, 400),
                 ("sign-up/email", {"X-Zidren-CSRF": token}, 404),
             ]:
