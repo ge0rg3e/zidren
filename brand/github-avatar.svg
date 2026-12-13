@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Zidren</title>
+  <rect width="1024" height="1024" fill="#111111"/>
+  <g transform="translate(160 160) scale(22)">
+    <g fill="#FF6A2A">
+      <path d="M0 6 6 0H27C29.76 0 32 2.24 32 5V16L26 22H14L26 10V6Z"/>
+      <path transform="rotate(180 16 16)" d="M0 6 6 0H27C29.76 0 32 2.24 32 5V16L26 22H14L26 10V6Z"/>
+    </g>
+  </g>
+</svg>

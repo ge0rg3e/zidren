@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zidren — Identitate vizuală</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f3f3f0; color: #111; font: 16px/1.5 system-ui, sans-serif }
+    header, main { width: min(1200px, 92%); margin: auto }
+    header, nav, h1, figcaption, .files, .stage, .samples { display: flex; align-items: center }
+    header, figcaption { justify-content: space-between; gap: 12px }
+    header { padding: 26px 0; flex-wrap: wrap; border-bottom: 1px solid #ccc }
+    h1 { font-size: 19px; gap: 12px; letter-spacing: -.04em; margin: 0 }
+    nav { gap: 20px; font-size: 14px }
+    a { color: inherit; text-underline-offset: 4px }
+    nav a { text-decoration: none }
+    a:hover { text-decoration: underline 2px #ff5714 }
+    a:focus-visible { outline: 3px solid #ff5714; outline-offset: 4px }
+    section { padding-top: 40px }
+    h2 { font-size: clamp(24px, 3vw, 36px); letter-spacing: -.045em; margin: 0 0 16px }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+    figure { min-width: 0; margin: 0; background: white; border-radius: 12px; overflow: hidden }
+    .dark { background: #111; color: white }
+    .stage { justify-content: center; aspect-ratio: 2; position: relative }
+    .stage > .logo { width: 76%; height: auto }
+    .mono .stage { aspect-ratio: 3 }
+    .mono .logo { width: 52% }
+    figcaption { padding: 16px 20px; font-size: 14px; flex-wrap: wrap; border-top: 1px solid #8883 }
+    .files, code { font: 13px/1.4 Consolas, monospace }
+    .files { gap: 16px }
+    #symbol .stage { aspect-ratio: auto; height: clamp(224px, 24vw, 308px) }
+    .symbol { height: 56%; width: auto }
+    .middle { flex-direction: column; gap: 42px }
+    .samples { justify-content: center; gap: clamp(18px, 4vw, 52px) }
+    .samples span { display: grid; justify-items: center; grid-template-rows: 64px auto; align-items: center; gap: 12px }
+    .avatar { width: 32%; height: auto; border-radius: 50% }
+    .social { width: 100%; height: auto; display: block }
+    .swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 56px }
+    .swatches div { padding: 20px; display: grid; gap: 46px; font-weight: 600 }
+    @media (max-width: 740px) {
+      .grid { grid-template-columns: 1fr }
+      .swatches { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+      section { padding-top: 26px }
+      figcaption { padding: 14px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><img src="zidren-symbol.svg" width="28" height="28" alt="">Zidren · Identitate vizuală</h1>
+    <nav aria-label="Secțiuni">
+      <a href="#symbol">Simbol</a>
+      <a href="#github">GitHub</a>
+      <a href="#colors">Culori</a>
+    </nav>
+  </header>
+  <main>
+    <section>
+      <h2>Logo</h2>
+      <div class="grid">
+        <figure>
+          <div class="stage"><img class="logo" src="zidren.svg" alt="Zidren în portocaliu și negru"></div>
+          <figcaption>Fundal deschis <a class="files" download href="zidren.svg">zidren.svg ↓</a></figcaption>
+        </figure>
+        <figure class="dark">
+          <div class="stage"><img class="logo" src="zidren-dark.svg" alt="Zidren în portocaliu și alb"></div>
+          <figcaption>Fundal închis <a class="files" download href="zidren-dark.svg">zidren-dark.svg ↓</a></figcaption>
+        </figure>
+        <figure class="mono">
+          <div class="stage"><img class="logo" src="zidren-black.svg" alt="Zidren în negru"></div>
+          <figcaption>Negru <a class="files" download href="zidren-black.svg">zidren-black.svg ↓</a></figcaption>
+        </figure>
+        <figure class="mono dark">
+          <div class="stage"><img class="logo" src="zidren-white.svg" alt="Zidren în alb"></div>
+          <figcaption>Alb <a class="files" download href="zidren-white.svg">zidren-white.svg ↓</a></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="symbol">
+      <h2>Simbol</h2>
+      <div class="grid">
+        <figure>
+          <div class="stage"><img class="symbol" src="zidren-symbol.svg" alt="Două forme portocalii conturează un Z"></div>
+          <figcaption>Simbol independent <a class="files" download href="zidren-symbol.svg">zidren-symbol.svg ↓</a></figcaption>
+        </figure>
+        <figure class="dark">
+          <div class="stage">
+            <div class="samples">
+              <span><img src="favicon.svg" width="16" alt=""><code>16 px</code></span>
+              <span><img src="favicon.svg" width="24" alt=""><code>24 px</code></span>
+              <span><img src="favicon.svg" width="32" alt=""><code>32 px</code></span>
+              <span><img src="favicon.svg" width="64" alt=""><code>64 px</code></span>
+            </div>
+          </div>
+          <figcaption>Favicon adaptiv <a class="files" download href="favicon.svg">favicon.svg ↓</a></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="github">
+      <h2>GitHub</h2>
+      <div class="grid">
+        <figure>
+          <div class="stage"><img class="avatar" src="github-avatar.png" alt="Avatar Zidren în decupaj circular"></div>
+          <figcaption>Avatar · 1024 × 1024
+            <span class="files"><a download href="github-avatar.svg">SVG ↓</a><a download href="github-avatar.png">PNG ↓</a></span>
+          </figcaption>
+        </figure>
+        <figure class="dark">
+          <img class="social" src="github-social.png" width="1280" height="640" alt="Copertă Zidren pentru GitHub">
+          <figcaption>Social preview · 1280 × 640
+            <span class="files"><a download href="github-social.svg">SVG ↓</a><a download href="github-social.png">PNG ↓</a></span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="colors">
+      <h2>Culori</h2>
+      <div class="swatches">
+        <div style="background:#ff5714">Zidren Orange <code>#FF5714</code></div>
+        <div style="background:#ff6a2a">Bright Orange <code>#FF6A2A</code></div>
+        <div class="dark">Carbon <code>#111111</code></div>
+        <div style="background:#fff">White <code>#FFFFFF</code></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
