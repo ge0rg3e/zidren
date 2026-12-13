@@ -169,6 +169,22 @@ Text methods work in server, hybrid and client templates. Live updates require h
 
 These methods accept strings. The compiler checks method names and argument counts. A hidden row remains in the browser, so filter private records on the server before rendering the list.
 
+## Row numbers and empty lists
+
+Use the optional second binding in `{#each}` for the zero-based position of a row. Add `{:else}` to render a message once when the list is empty. Try this page with `?tag=Rust&tag=Zidren`, then remove the query string.
+
+```zidren
+{#each query_all.tag as tag, i}
+  <p>{i + 1}. {tag}</p>
+{:else}
+  <p>No tags yet.</p>
+{/each}
+```
+
+In a keyed list, use `{#each data.members as member, i (member.id)}`. The ID preserves row state when members move. The index follows the current order. Nested lists start counting at zero again. The empty branch can use outer bindings, including those from a parent loop. The current item and index exist only in the key and row body.
+
+Zidren checks the source list on each render, including after a server action. Hiding every row with a local search leaves the list populated. Use a separate message for a search with no matches.
+
 ## Keyed lists
 
 When a server action can insert, remove or reorder records, give each row a stable key. The Studio example uses the database ID so each task keeps its own draft title when completing a task moves it down the list.

@@ -9,6 +9,8 @@ zidren lsp --help
 
 The editor starts the server automatically. You can edit a component without running `zidren dev`.
 
+Inside `{#each items as item, i}`, completion suggests both `item` and `i`. Hover over either name or use **Go to Definition** to find its declaration. These names leave scope at `{:else}` or `{/each}`.
+
 ## Zed
 
 1. Open the Extensions view and choose **Install Dev Extension**.
@@ -28,7 +30,7 @@ npm test
 npm run package
 ```
 
-In VS Code, run **Extensions: Install from VSIX…** and choose the generated `zidren-*.vsix` in that directory. Open a `.zidren` file and try the snippets `zstate`, `zif`, `zeach`, `zhead` and `zform`.
+In VS Code, run **Extensions: Install from VSIX…** and choose the generated `zidren-*.vsix` in that directory. Open a `.zidren` file and try `zeachindex` for a numbered list with an empty branch. Other snippets include `zstate`, `zif`, `zeach`, `zhead` and `zform`.
 
 ## Try it
 
