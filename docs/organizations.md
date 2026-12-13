@@ -128,7 +128,61 @@ Each action below also requires `organization_id`. Call the matching method on `
 | `auth.remove_team_member` | `team_id`, `member_id` | Owner or admin |
 | `auth.delete_team` | `team_id` | Owner or admin |
 
-The owner cannot leave, be removed or transfer ownership. Team deletion leaves organization memberships intact.
+An owner must transfer ownership before leaving the organization. Team deletion leaves organization memberships intact.
+
+## Transfer ownership
+
+Both accounts need verified email addresses. In the [Accounts demo](../examples/auth/app/components/OwnershipTransfer.zidren), sign in with each account in a separate browser profile. Open **Organizations** and select the same organization in each profile.
+
+1. As owner, choose **Make admin** beside the intended member if necessary. Under **Choose a new owner**, select their email and choose **Email me a transfer code**.
+2. Check the recipient and organization in the message sent to the owner. During local development, run `zidren mail examples/auth` from the framework directory. Enter the code in the session that requested it. Select **Confirm transfer offer** and keep that session signed in.
+3. As the chosen admin, reopen **Organizations** and choose **Accept ownership** or **Decline transfer**. The offer appears in the app. The admin does not need the owner's email code.
+
+The entire flow expires 15 minutes after the request. Confirmation and acceptance each require that account's own authenticator or recovery code when 2FA is enabled. The owner can cancel until acceptance. Removing or demoting the recipient, ending the initiating session or letting it expire invalidates the transfer.
+
+> **After acceptance** The administrator becomes the only owner. The previous owner becomes an admin and can be removed by the new owner. Other memberships and team assignments stay unchanged.
+
+Read `auth.organization.transfer` inside the active organization branch. Its `status` is an empty string when no transfer is visible, `confirm` for the owner awaiting email confirmation, or `offered` for the owner and selected admin. The object also contains `id`, `owner_email`, `recipient_email` and `expires_at` (UTC). The transfer ID identifies the offer and is separate from the private email code.
+
+**Client**
+
+```svelte
+{#if auth.has_organization && auth.organization.role == "admin"}
+  {#if auth.organization.transfer.status == "offered"}
+    <form action={auth.accept_ownership_transfer}>
+      <input type="hidden" name="organization_id" value={auth.organization.id} />
+      <input type="hidden" name="transfer_id" value={auth.organization.transfer.id} />
+      <p>Become the owner of {auth.organization.name}?</p>
+      {#if auth.session.two_factor_enabled}
+        <label>Authenticator or recovery code
+          <input name="factor_code" autocomplete="one-time-code" required />
+        </label>
+      {/if}
+      <button>Accept ownership</button>
+    </form>
+  {/if}
+{/if}
+```
+
+**Server**
+
+```rust
+use zidren_actions::{Context, Result};
+
+pub fn accept(ctx: &mut Context, org: &str, transfer: &str, factor_code: &str) -> Result<()> {
+    ctx.auth_mut().accept_ownership_transfer(org, transfer, factor_code)
+}
+```
+
+Every action requires `organization_id`. Rust methods on `ctx.auth_mut()` take the organization ID first, followed by the fields below in order. Pass an empty string for `factor_code` when 2FA is off. In Rust, read the current transfer through `ctx.auth().organization_directory()?` and the directory's `transfer` field.
+
+| Form action | Additional fields | Caller |
+| --- | --- | --- |
+| `auth.request_ownership_transfer` | `member_id` | Owner |
+| `auth.confirm_ownership_transfer` | `transfer_id`, `code`, `factor_code` | Owner in the initiating session |
+| `auth.cancel_ownership_transfer` | `transfer_id` | Owner |
+| `auth.accept_ownership_transfer` | `transfer_id`, `factor_code` | Selected admin |
+| `auth.decline_ownership_transfer` | `transfer_id` | Selected admin |
 
 ## Audit log
 
@@ -163,7 +217,7 @@ Each `AuditEvent` has an organization-local `id`, a UTC timestamp (`created_at`)
 
 | Category | Actions |
 | --- | --- |
-| `organization` | `organization.created` |
+| `organization` | `organization.created`, `ownership.requested`, `ownership.offered`, `ownership.cancelled`, `ownership.declined`, `ownership.transferred` |
 | `people` | `member.invited`, `invitation.revoked`, `member.joined`, `member.role_changed`, `member.removed`, `member.left` |
 | `teams` | `team.created`, `team.member_added`, `team.member_removed`, `team.deleted` |
 
