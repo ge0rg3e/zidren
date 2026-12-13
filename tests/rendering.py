@@ -21,20 +21,27 @@ def fixture(root):
     save("app/routes/layout.zidren", """
         <nav><a href="/">Home</a><a href="/docs/installation">Docs</a>
         <a href="/server">Server</a></nav><slot />
+        <form action="/docs/results?old=yes" method="get">
+          <input name="q" value={query.q} />
+          <input type="hidden" name="tag" value="one" />
+          <button name="tag" value="two">Search</button>
+        </form>
         <sCript src="/site.js" type="text/javascript" defer></SCRIPT>""")
     save("app/routes/docs/layout.zidren", """
         <slot /><script src="/site.js" type="text/javascript" defer></script>
         <script src="/extra.js" type="module"></script>""")
     save("app/components/Counter.zidren", """
         <script>let mut n = 2</script>
-        <button onclick={() => n += 1}><slot /> {n * 3}</button>""")
+        <button onclick={() => n += 1}><slot /> {n * 3}</button><aside>{query.q}</aside>""")
     save("app/routes/page.zidren", """
         <zidren:options render="hybrid" />
         <main><h1>Home</h1><Counter>Total</Counter></main>""")
     save("app/routes/docs/[topic]/page.zidren", """
         <zidren:head title="Installation · Zidren" description='A & "B"'
           markdown="/docs/{params.topic}.md" />
-        <main><h1>{params.topic}</h1><Counter>Total</Counter></main>""")
+        <main><h1>{params.topic}</h1><Counter>Total</Counter>
+        <ol>{#each query_all.tag as tag}<li>{tag}</li>{/each}</ol>
+        <p>{query.tag}</p></main>""")
     save("app/routes/server/page.zidren", """
         <zidren:options render="server" />
         <main><h1>Server</h1><Counter>Total</Counter></main>""")
@@ -58,7 +65,9 @@ def check(browser, port):
         "href", docs + ".md")
     expect(basic.locator("main")).to_have_count(0)
     basic.goto(url)
-    expect(basic.locator("button")).to_have_text("Total 6")
+    expect(basic.locator("main button")).to_have_text("Total 6")
+    basic.goto(url + "/server?q=rust+%2B+css")
+    expect(basic.locator("aside")).to_have_text("rust + css")
     basic.close()
 
     page = browser.new_page()
@@ -68,14 +77,29 @@ def check(browser, port):
     page.on("request", lambda r: requests.append(r.url))
     page.goto(url)
     page.evaluate("window.original = document")
-    page.locator("button").click()
-    expect(page.locator("button")).to_have_text("Total 9")
+    page.locator("main button").click()
+    expect(page.locator("main button")).to_have_text("Total 9")
+    term = "café + <b> & Rust"
+    page.locator("input[name=q]").fill(term)
+    page.get_by_text("Search").click()
+    expect(page.locator("h1")).to_have_text("results")
+    expect(page.locator("aside")).to_have_text(term)
+    expect(page.locator("aside b")).to_have_count(0)
+    expect(page.locator("li")).to_have_text(["one", "two"])
+    expect(page.locator("p")).to_have_text("one")
+    assert "old=" not in page.url and "tag=one&tag=two" in page.url
+    page.go_back()
+    expect(page.locator("h1")).to_have_text("Home")
+    page.go_forward()
+    expect(page.locator("input[name=q]")).to_have_value(term)
+    page.go_back()
+    expect(page.locator("h1")).to_have_text("Home")
     page.get_by_text("Docs").click()
     expect(page.locator("h1")).to_have_text("installation")
     page.wait_for_function("window.extra === 1")
     assert page.title() == "Installation · Zidren"
-    page.locator("button").click()
-    expect(page.locator("button")).to_have_text("Total 9")
+    page.locator("main button").click()
+    expect(page.locator("main button")).to_have_text("Total 9")
     page.go_back()
     expect(page.locator("h1")).to_have_text("Home")
     assert page.title() == "A & B"
@@ -91,8 +115,8 @@ def check(browser, port):
     page.wait_for_function("window.calls === 1 && window.extra === 1")
     page.get_by_text("Server").click()
     expect(page.locator("h1")).to_have_text("Server")
-    page.locator("button").click()
-    expect(page.locator("button")).to_have_text("Total 6")
+    page.locator("main button").click()
+    expect(page.locator("main button")).to_have_text("Total 6")
     assert not errors, errors
     page.close()
 

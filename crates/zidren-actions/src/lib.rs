@@ -23,6 +23,7 @@ use std::{
     sync::Arc,
 };
 use zidren_router::{Params, decode, resolve};
+pub use zidren_runtime::Query;
 use zidren_runtime::{ParamsData, Value};
 use zidren_server::{LiveSite, Site};
 
@@ -115,7 +116,14 @@ impl App {
         {
             return Err(Error::Forbidden);
         }
-        let mut ctx = Context::start(db::open(&self.db)?, params, token, self.mailer.clone())?;
+        let query = Query::parse(uri.query().unwrap_or_default());
+        let mut ctx = Context::start(
+            db::open(&self.db)?,
+            params,
+            query,
+            token,
+            self.mailer.clone(),
+        )?;
         let mut message = String::new();
         if post {
             let Some(action) = action else {
@@ -159,7 +167,11 @@ impl App {
                     rusqlite::params![digest(&ctx.token), path, ctx.notice],
                 )?;
             }
-            let dest = format!("/{}", uri.path().trim_start_matches('/'));
+            let mut dest = format!("/{}", uri.path().trim_start_matches('/'));
+            if let Some(query) = uri.query() {
+                dest.push('?');
+                dest.push_str(query);
+            }
             (StatusCode::SEE_OTHER, [(header::LOCATION, dest)]).into_response()
         } else {
             if !post {
@@ -185,7 +197,7 @@ impl App {
             );
             let mut r = if enhanced {
                 let fragment = site
-                    .fragment(route, &ctx.params, data)
+                    .fragment_for(route, &ctx.params, data, &ctx.query)
                     .map_err(Error::Internal)?;
                 let mut payload = fragment.payload(&site.title);
                 payload["reset"] = ctx.changed.into();

@@ -11,6 +11,7 @@ pub struct User {
 pub struct Context {
     pub db: Connection,
     pub params: Params,
+    pub query: Query,
     pub user: Option<User>,
     pub(super) token: String,
     pub(super) changed: bool,
@@ -27,12 +28,14 @@ impl Context {
     pub(super) fn start(
         db: Connection,
         params: Params,
+        query: Query,
         token: Option<&str>,
         mailer: mail::Mailer,
     ) -> Result<Self> {
         let mut ctx = Self {
             db,
             params,
+            query,
             user: None,
             token: String::new(),
             changed: false,

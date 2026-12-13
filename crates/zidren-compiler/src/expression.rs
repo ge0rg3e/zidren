@@ -35,6 +35,13 @@ fn lower(e: E, known: &BTreeSet<String>) -> Result<Expr> {
             let syn::Member::Named(key) = f.member else {
                 bail!("Expected a field name")
             };
+            if let E::Path(base) = &*f.base
+                && let Some(id) = base.path.get_ident()
+                && (id == "query" || id == "query_all")
+                && !known.contains(&id.to_string())
+            {
+                return Ok(Expr::Query(key.to_string(), id == "query_all"));
+            }
             Expr::Field(sub(f.base)?, key.to_string())
         }
         E::Path(p) => {

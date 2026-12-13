@@ -183,8 +183,8 @@ impl Expr {
         }
     }
 
-    pub(super) fn instruction(&self, scope: &Scope, params: &Params) -> Result<Json> {
-        let lower = |e: &Expr| e.instruction(scope, params);
+    pub(super) fn instruction(&self, scope: &Scope, request: Request<'_>) -> Result<Json> {
+        let lower = |e: &Expr| e.instruction(scope, request);
         Ok(match self {
             Self::Var(k) if scope.refs.contains_key(k) => json!(["ref", scope.refs[k]]),
             Self::Bin(op, a, b) => json!([op, lower(a)?, lower(b)?]),
@@ -192,7 +192,7 @@ impl Expr {
             Self::Array(items) => {
                 json!(["list", items.iter().map(lower).collect::<Result<Vec<_>>>()?])
             }
-            _ => json!(["lit", literal(&self.eval(&scope.values, params)?)?]),
+            _ => json!(["lit", literal(&self.evaluate(&scope.values, request)?)?]),
         })
     }
 }
@@ -212,8 +212,8 @@ impl Client {
         let key = format!("{template}:{name}:{count}");
         Ok(self.push(json!(["state", key, literal(value)?])))
     }
-    pub fn derive(&mut self, expr: &Expr, scope: &Scope, params: &Params) -> Result<usize> {
-        Ok(self.push(json!(["derive", expr.instruction(scope, params)?])))
+    pub fn derive(&mut self, expr: &Expr, scope: &Scope, request: Request<'_>) -> Result<usize> {
+        Ok(self.push(json!(["derive", expr.instruction(scope, request)?])))
     }
     fn target(&mut self, op: Json) {
         let id = self.push(op);
@@ -233,8 +233,14 @@ impl Client {
         }
         html.push('>');
     }
-    pub fn watch(&mut self, attr: &str, expr: &Expr, scope: &Scope, params: &Params) -> Result<()> {
-        self.target(json!(["watch", attr, expr.instruction(scope, params)?]));
+    pub fn watch(
+        &mut self,
+        attr: &str,
+        expr: &Expr,
+        scope: &Scope,
+        request: Request<'_>,
+    ) -> Result<()> {
+        self.target(json!(["watch", attr, expr.instruction(scope, request)?]));
         Ok(())
     }
     pub fn event(
@@ -242,11 +248,11 @@ impl Client {
         event: &str,
         body: &Bindings,
         scope: &Scope,
-        params: &Params,
+        request: Request<'_>,
     ) -> Result<()> {
         let mut assignments = vec![];
         for (k, v) in body {
-            assignments.push(json!([scope.refs[k], v.instruction(scope, params)?]));
+            assignments.push(json!([scope.refs[k], v.instruction(scope, request)?]));
         }
         self.target(json!(["event", event, assignments]));
         Ok(())

@@ -89,7 +89,7 @@ def main():
             a.request("register", 303, email=email, password=password)
             assert before != a.cookie
             a.request("add", 422, category="Product", title="   ")
-            html = a.request("add", 303, category="Design", title="Write <b>guide</b>")
+            html = a.request("add", 303, path="/?q=notes+%26+tasks", category="Design", title="Write <b>guide</b>")
             assert "Write &lt;b&gt;guide&lt;/b&gt;" in html
             assert password not in html
             with closing(sqlite3.connect(db)) as conn:

@@ -15,6 +15,7 @@ fn expr(e: &Expr) -> String {
             unreachable!("Lists compile to Expr::Array")
         }
         Expr::Param(s) => format!("Expr::Param({})", string(s)),
+        Expr::Query(s, all) => format!("Expr::Query({},{all})", string(s)),
         Expr::Var(s) => format!("Expr::Var({})", string(s)),
         Expr::Not(x) => format!("Expr::Not(Box::new({}))", expr(x)),
         Expr::Bin(op, a, b) => format!(

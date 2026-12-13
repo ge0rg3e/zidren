@@ -94,6 +94,11 @@ async function visit(url, back = false) {
   }
 }
 
+function localRoute(url) {
+  return url.origin === location.origin && /^https?:$/.test(url.protocol) &&
+    !url.username && !url.password && !/\.[^/]+$/.test(url.pathname);
+}
+
 document.addEventListener("click", event => {
   if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey ||
       event.shiftKey || event.altKey) return;
@@ -101,12 +106,33 @@ document.addEventListener("click", event => {
   if (!(link instanceof HTMLAnchorElement) || link.matches("[download],[data-reload]") ||
       link.relList.contains("external") || (link.target && link.target !== "_self")) return;
   const url = new URL(link.href);
-  if (url.origin !== location.origin || !/^https?:$/.test(url.protocol) ||
-      url.username || url.password || /\.[^/]+$/.test(url.pathname)) return;
+  if (!localRoute(url)) return;
   if (url.pathname + url.search === current && url.href.includes("#")) {
     transition?.abort();
     return;
   }
+  event.preventDefault();
+  visit(url);
+});
+
+// GET forms replace the action's query, just like native browser submissions.
+document.addEventListener("submit", event => {
+  const form = event.target, button = event.submitter;
+  if (event.defaultPrevented || !(form instanceof HTMLFormElement) ||
+      form.matches("[data-reload],[data-zidren-action]") ||
+      button?.matches("[data-reload],input[type=image]")) return;
+  const attr = name => button?.getAttribute("form" + name) ?? form.getAttribute(name);
+  const target = attr("target") ?? document.querySelector("base[target]")?.target;
+  if ((target && target !== "_self") || (attr("method") || "get").toLowerCase() !== "get") return;
+  const url = new URL(attr("action") || location.href, document.baseURI);
+  if (!localRoute(url)) return;
+  const fields = new FormData(form, button);
+  const search = new URLSearchParams();
+  for (const [key, value] of fields) {
+    if (typeof value !== "string") return;
+    search.append(key, value.replace(/\r?\n|\r/g, "\r\n"));
+  }
+  url.search = search.toString();
   event.preventDefault();
   visit(url);
 });

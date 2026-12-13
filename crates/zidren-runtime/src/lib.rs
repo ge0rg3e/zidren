@@ -7,6 +7,38 @@ pub type Params = BTreeMap<String, String>;
 pub type Templates = BTreeMap<String, Vec<Op>>;
 pub type Bindings = Vec<(String, Expr)>;
 
+/// URL form fields, preserving the order of repeated values.
+#[derive(Debug, Default)]
+pub struct Query(BTreeMap<String, Vec<String>>);
+
+impl Query {
+    pub fn parse(raw: &str) -> Self {
+        let mut query = Self::default();
+        for (key, value) in form_urlencoded::parse(raw.as_bytes()) {
+            query
+                .0
+                .entry(key.into_owned())
+                .or_default()
+                .push(value.into_owned());
+        }
+        query
+    }
+
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.all(key).first().map(String::as_str)
+    }
+
+    pub fn all(&self, key: &str) -> &[String] {
+        self.0.get(key).map(Vec::as_slice).unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Request<'a> {
+    params: &'a Params,
+    query: &'a Query,
+}
+
 #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
 pub enum RenderMode {
     Server,
@@ -41,6 +73,7 @@ pub enum Expr {
     Lit(Value),
     Var(String),
     Param(String),
+    Query(String, bool),
     Field(Box<Expr>, String),
     Array(Vec<Expr>),
     Bin(String, Box<Expr>, Box<Expr>),
@@ -205,6 +238,16 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value> {
 }
 impl Expr {
     pub fn eval(&self, env: &Env, params: &Params) -> Result<Value> {
+        self.evaluate(
+            env,
+            Request {
+                params,
+                query: &Query::default(),
+            },
+        )
+    }
+
+    fn evaluate(&self, env: &Env, request: Request<'_>) -> Result<Value> {
         Ok(match self {
             Self::Lit(v) => v.clone(),
             Self::Var(k) => env
@@ -212,29 +255,39 @@ impl Expr {
                 .ok_or_else(|| format!("Unknown binding '{k}'"))?
                 .clone(),
             Self::Field(base, k) => {
-                let Value::Object(mut object) = base.eval(env, params)? else {
+                let Value::Object(mut object) = base.evaluate(env, request)? else {
                     return Err(format!("Expected object before .{k}"));
                 };
                 object
                     .remove(k)
                     .ok_or_else(|| format!("Missing field {k}"))?
             }
-            Self::Param(k) => Value::Text(params.get(k).cloned().unwrap_or_default()),
+            Self::Param(k) => Value::Text(request.params.get(k).cloned().unwrap_or_default()),
+            Self::Query(k, false) => Value::Text(request.query.get(k).unwrap_or_default().into()),
+            Self::Query(k, true) => Value::List(
+                request
+                    .query
+                    .all(k)
+                    .iter()
+                    .cloned()
+                    .map(Value::Text)
+                    .collect(),
+            ),
             Self::Array(items) => Value::List(
                 items
                     .iter()
-                    .map(|item| item.eval(env, params))
+                    .map(|item| item.evaluate(env, request))
                     .collect::<Result<_>>()?,
             ),
-            Self::Not(e) => Value::Bool(!e.eval(env, params)?.boolean()?),
+            Self::Not(e) => Value::Bool(!e.evaluate(env, request)?.boolean()?),
             Self::Bin(op, a, b) => {
-                let lhs = a.eval(env, params)?;
+                let lhs = a.evaluate(env, request)?;
                 if (op == "&&" && lhs == Value::Bool(false))
                     || (op == "||" && lhs == Value::Bool(true))
                 {
                     return Ok(lhs);
                 }
-                binary(op, lhs, b.eval(env, params)?)?
+                binary(op, lhs, b.evaluate(env, request)?)?
             }
         })
     }
@@ -282,9 +335,28 @@ impl Renderer<'_> {
         data: ParamsData,
         mode: RenderMode,
     ) -> Result<Fragment> {
+        self.fragment_for(name, slot, layouts, data, mode, &Query::default())
+    }
+
+    pub fn fragment_for(
+        &self,
+        name: &str,
+        slot: &str,
+        layouts: &[String],
+        data: ParamsData,
+        mode: RenderMode,
+        query: &Query,
+    ) -> Result<Fragment> {
+        let session = Session {
+            templates: self.templates,
+            request: Request {
+                params: self.params,
+                query,
+            },
+        };
         let mut client = Client::default();
         client.fragment.mode = mode;
-        let mut html = self.template(
+        let mut html = session.template(
             name,
             Scope {
                 values: data,
@@ -298,7 +370,7 @@ impl Renderer<'_> {
             &mut client,
         )?;
         for layout in layouts {
-            html = self.template(layout, Scope::default(), &html, 0, &mut client)?;
+            html = session.template(layout, Scope::default(), &html, 0, &mut client)?;
         }
         if mode == RenderMode::Client {
             html.flush();
@@ -311,7 +383,14 @@ impl Renderer<'_> {
         }
         Ok(client.fragment)
     }
+}
 
+struct Session<'a> {
+    templates: &'a Templates,
+    request: Request<'a>,
+}
+
+impl Session<'_> {
     fn template(
         &self,
         name: &str,
@@ -366,7 +445,7 @@ impl Markup {
 }
 
 struct Frame<'a, 'b> {
-    renderer: &'a Renderer<'b>,
+    renderer: &'a Session<'b>,
     name: &'a str,
     slot: &'a Markup,
     depth: usize,
@@ -374,7 +453,7 @@ struct Frame<'a, 'b> {
 }
 impl Frame<'_, '_> {
     fn run(&mut self, ops: &[Op], scope: &mut Scope, markup: &mut Markup) -> Result<()> {
-        let params = self.renderer.params;
+        let request = self.renderer.request;
         let mode = self.client.fragment.mode;
         for op in ops {
             let out = &mut markup.html;
@@ -382,7 +461,7 @@ impl Frame<'_, '_> {
                 Op::Head(fields) => {
                     let fragment = &mut self.client.fragment;
                     for (field, expr) in fields {
-                        let value = expr.eval(&scope.values, params)?.text()?;
+                        let value = expr.evaluate(&scope.values, request)?.text()?;
                         match field.as_str() {
                             "title" if !value.trim().is_empty() => fragment.title = Some(value),
                             "description" => fragment.description = Some(value),
@@ -404,42 +483,42 @@ impl Frame<'_, '_> {
                 Op::Print(e) => {
                     if e.reactive(scope) {
                         out.push_str("<z-text");
-                        self.client.watch("#text", e, scope, params)?;
+                        self.client.watch("#text", e, scope, request)?;
                         self.client.close_tag(out);
                         if mode != RenderMode::Client {
-                            out.push_str(&escape(&e.eval(&scope.values, params)?.text()?));
+                            out.push_str(&escape(&e.evaluate(&scope.values, request)?.text()?));
                         }
                         out.push_str("</z-text>");
                     } else if mode == RenderMode::Client {
                         markup.flush();
-                        markup.parts.push(e.instruction(scope, params)?);
+                        markup.parts.push(e.instruction(scope, request)?);
                     } else {
-                        out.push_str(&escape(&e.eval(&scope.values, params)?.text()?))
+                        out.push_str(&escape(&e.evaluate(&scope.values, request)?.text()?))
                     }
                 }
                 Op::Attr(name, e) => {
                     self.client.fragment.actions |= name == "data-zidren-action";
                     if mode != RenderMode::Client || !e.reactive(scope) {
-                        out.push_str(&attribute(name, e.eval(&scope.values, params)?)?);
+                        out.push_str(&attribute(name, e.evaluate(&scope.values, request)?)?);
                     }
                     if e.reactive(scope) {
-                        self.client.watch(name, e, scope, params)?
+                        self.client.watch(name, e, scope, request)?
                     }
                 }
                 Op::Let(k, e) | Op::State(k, e) => {
-                    let value = e.eval(&scope.values, params)?;
+                    let value = e.evaluate(&scope.values, request)?;
                     if matches!(op, Op::State(..)) && mode != RenderMode::Server {
                         scope
                             .refs
                             .insert(k.clone(), self.client.state(self.name, k, &value)?);
                     } else if e.reactive(scope) {
-                        let js = self.client.derive(e, scope, params)?;
+                        let js = self.client.derive(e, scope, request)?;
                         scope.refs.insert(k.clone(), js);
                     }
                     scope.values.insert(k.clone(), value);
                 }
                 Op::Event(..) if mode == RenderMode::Server => {}
-                Op::Event(name, body) => self.client.event(name, body, scope, params)?,
+                Op::Event(name, body) => self.client.event(name, body, scope, request)?,
                 Op::Bind(attr, k) => {
                     out.push_str(&attribute(attr, scope.values[k].clone())?);
                     if mode != RenderMode::Server {
@@ -447,7 +526,7 @@ impl Frame<'_, '_> {
                     }
                 }
                 Op::If(test, yes, no) => {
-                    let show = test.eval(&scope.values, params)?.boolean()?;
+                    let show = test.evaluate(&scope.values, request)?.boolean()?;
                     if test.reactive(scope) {
                         for (hidden, cond, body) in [
                             (!show, Expr::Not(Box::new(test.clone())), yes),
@@ -461,7 +540,7 @@ impl Frame<'_, '_> {
                             if hidden {
                                 out.push_str(" hidden")
                             }
-                            self.client.watch("hidden", &cond, scope, params)?;
+                            self.client.watch("hidden", &cond, scope, request)?;
                             self.client.close_tag(out);
                             self.run(body, &mut scope.clone(), markup)?;
                             markup.html.push_str("</z-when>");
@@ -474,7 +553,7 @@ impl Frame<'_, '_> {
                     if items.reactive(scope) {
                         return Err("Use an immutable list with {#each}".into());
                     }
-                    let Value::List(items) = items.eval(&scope.values, params)? else {
+                    let Value::List(items) = items.evaluate(&scope.values, request)? else {
                         return Err("Expected list in {#each}".into());
                     };
                     for item in items {
@@ -490,11 +569,11 @@ impl Frame<'_, '_> {
                     for (key, e) in props {
                         props_scope
                             .values
-                            .insert(key.clone(), e.eval(&scope.values, params)?);
+                            .insert(key.clone(), e.evaluate(&scope.values, request)?);
                         if e.reactive(scope) {
                             props_scope
                                 .refs
-                                .insert(key.clone(), self.client.derive(e, scope, params)?);
+                                .insert(key.clone(), self.client.derive(e, scope, request)?);
                         }
                     }
                     markup.append(&self.renderer.template(

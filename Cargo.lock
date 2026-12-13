@@ -2848,6 +2848,7 @@ dependencies = [
 name = "zidren-runtime"
 version = "0.2.0"
 dependencies = [
+ "form_urlencoded",
  "serde_json",
 ]
 

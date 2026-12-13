@@ -8,7 +8,7 @@ use axum::{
 };
 use std::{collections::BTreeMap, sync::Arc};
 use zidren_router::{Params, decode, resolve};
-use zidren_runtime::{Fragment, ParamsData, RenderMode, Renderer, Templates, escape};
+use zidren_runtime::{Fragment, ParamsData, Query, RenderMode, Renderer, Templates, escape};
 
 #[derive(Default)]
 pub struct Site {
@@ -69,11 +69,21 @@ impl Site {
         params: &Params,
         data: ParamsData,
     ) -> Result<zidren_runtime::Fragment, String> {
+        self.fragment_for(route, params, data, &Query::default())
+    }
+
+    pub fn fragment_for(
+        &self,
+        route: &str,
+        params: &Params,
+        data: ParamsData,
+        query: &Query,
+    ) -> Result<Fragment, String> {
         let renderer = Renderer {
             templates: &self.templates,
             params,
         };
-        renderer.fragment_in(
+        renderer.fragment_for(
             route,
             "",
             self.layouts
@@ -82,6 +92,7 @@ impl Site {
                 .unwrap_or_default(),
             data,
             self.render_modes.get(route).copied().unwrap_or_default(),
+            query,
         )
     }
 
@@ -135,7 +146,12 @@ impl Site {
                 )
                     .into_response();
             }
-            match self.fragment(route, &params, data) {
+            match self.fragment_for(
+                route,
+                &params,
+                data,
+                &Query::parse(uri.query().unwrap_or_default()),
+            ) {
                 Ok(fragment) => {
                     let (stylesheet, inline) = self.page_styles(route);
                     let mut body = fragment.payload(&self.title);
@@ -210,7 +226,14 @@ impl Site {
             Some((route, params)) => (
                 StatusCode::OK,
                 route,
-                data.and_then(|data| self.fragment(route, &params, data)),
+                data.and_then(|data| {
+                    self.fragment_for(
+                        route,
+                        &params,
+                        data,
+                        &Query::parse(uri.query().unwrap_or_default()),
+                    )
+                }),
             ),
             None => (
                 StatusCode::NOT_FOUND,
