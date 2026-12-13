@@ -37,7 +37,7 @@ class Browser:
         self.cookie = ""
         self.csrf = ""
 
-    def request(self, action=None, status=200, path="/", **values):
+    def request(self, action=None, status=200, path="/", location=None, **values):
         conn = HTTPConnection("127.0.0.1", self.port, timeout=30)
         headers = {"Cookie": self.cookie}
         if action:
@@ -56,8 +56,9 @@ class Browser:
         if token := re.search('name="_csrf" value="([^"]+)"', html):
             self.csrf = token[1]
         if status == 303:
-            assert response.getheader("Location") == path
-            return self.request(path=path)
+            destination = response.getheader("Location")
+            assert destination == (location or path)
+            return self.request(path=destination)
         return html
 
 
@@ -100,7 +101,9 @@ def main():
             assert "Write &lt;b&gt;" not in other and "2 of 5 complete" in other
             b.request("toggle", 403, id=task)
             b.request("delete", 403, id=task)
-            b.request("logout", 303)
+            signed_out = b.request("logout", 303, path="/account?from=tasks", location="/")
+            assert "You signed out." in signed_out and "Try the live demo" in signed_out
+            assert "You signed out." not in b.request()
             assert "1 of 1 complete" in a.request("toggle", 303, id=task)
             saved_cookie = a.cookie
         with serve(binary, env) as port:

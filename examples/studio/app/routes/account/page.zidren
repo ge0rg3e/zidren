@@ -52,6 +52,9 @@
         {/if}
       {/if}
     {/if}
+    {#if data.signed_in}
+      <form action={actions.logout}><button>Sign out</button></form>
+    {/if}
     <a class="back" href="/">{#if data.signed_in}Back to tasks{:else}Back to sign in{/if}</a>
   </section>
 </main>

@@ -32,6 +32,11 @@ pub fn load(ctx: &Context) -> Result<Data> {
 
 pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
     match name {
+        "logout" => {
+            ctx.logout()?;
+            ctx.success("You signed out.");
+            return ctx.redirect("/");
+        }
         "send_verification" => {
             ctx.request_verification()?;
             ctx.success("Check your inbox for a verification code.");

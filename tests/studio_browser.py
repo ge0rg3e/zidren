@@ -94,6 +94,23 @@ def check(browser, url):
     assert page.evaluate("window.originalDocument === document")
     assert navigations == [url], navigations
     assert posts == ["fetch"] * 11, posts
+    page.get_by_role("link", name="Account").click()
+    expect(page).to_have_url(url + "account")
+    expect(page.get_by_role("heading", name="Guest workspace")).to_be_visible()
+    with page.expect_response(lambda r: r.request.method == "POST") as action:
+        page.get_by_role("button", name="Sign out").click()
+    assert action.value.json() == {"redirect": "/"}
+    expect(page).to_have_url(url)
+    expect(page.get_by_role("status")).to_have_text("You signed out.")
+    expect(page.get_by_text("Try the live demo")).to_be_visible()
+    assert posts == ["fetch"] * 12, posts
+    assert page.evaluate("window.originalDocument === document")
+    page.go_back()
+    expect(page.get_by_role("heading", name="Reset password")).to_be_visible()
+    page.go_forward()
+    expect(page.get_by_text("Try the live demo")).to_be_visible()
+    expect(page.get_by_role("status")).to_have_count(0)
+    assert page.evaluate("window.originalDocument === document")
     assert not errors, errors
     page.close()
 

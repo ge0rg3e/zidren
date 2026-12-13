@@ -10,6 +10,8 @@
         <span>{data.account}</span>
         {#if data.mail}
           <a class="account-link" href="/account">{#if data.verified}Verified{:else}Verify email{/if}</a>
+        {:else}
+          <a class="account-link" href="/account">Account</a>
         {/if}
         <form action={actions.logout}><button class="link">Sign out</button></form>
       </div>
@@ -73,6 +75,7 @@
     <section class="access">
       <div>
         <h2>Your workspace</h2>
+        {#if form.success != ""}<p role="status">{form.success}</p>{/if}
         <p>Keep track of your next release.</p>
         {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
         <form action={actions.demo}>

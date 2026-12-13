@@ -72,8 +72,7 @@ def check_studio(browser, port):
     page.locator('.register [name=password]').fill("test-password-for-navigation")
     page.get_by_role("button", name="Create account").click()
     expect(page.locator("main.workspace")).to_be_visible()
-    # The release app hides email tools until SMTP is configured.
-    page.locator(".brand").evaluate("""a => { a.href = "/account"; a.click(); }""")
+    page.get_by_role("link", name="Account", exact=True).click()
     expect(page.locator(".back")).to_have_text("Back to tasks")
     page.locator(".back").click()
     page.get_by_label("New task").fill("After navigation")
