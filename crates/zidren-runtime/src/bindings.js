@@ -1,5 +1,27 @@
 let queue, listeners, state = new Map();
 
+function updateHead({title, description, markdown}) {
+  document.title = title;
+  const head = document.head;
+  let meta = head.querySelector('meta[name="description"]');
+  if (description == null) meta?.remove();
+  else {
+    meta ??= document.createElement("meta");
+    meta.name = "description";
+    meta.content = description;
+    if (!meta.isConnected) head.append(meta);
+  }
+  let link = head.querySelector('link[rel="alternate"][type="text/markdown"]');
+  if (!markdown) link?.remove();
+  else {
+    link ??= document.createElement("link");
+    link.rel = "alternate";
+    link.type = "text/markdown";
+    link.href = markdown;
+    if (!link.isConnected) head.append(link);
+  }
+}
+
 // Keep track across body replacements, including history traversal.
 let loadedScripts;
 function loadScripts(scripts) {

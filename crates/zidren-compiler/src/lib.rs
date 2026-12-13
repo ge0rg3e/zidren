@@ -389,6 +389,45 @@ impl<'s> Parser<'s> {
     }
     fn element(&mut self, out: &mut Vec<Op>, depth: usize) -> Result<()> {
         let tag = self.name()?;
+        if tag == "zidren:head" {
+            let file = std::path::Path::new(self.file);
+            if depth != 0
+                || !["page.zidren", "404.zidren", "500.zidren"]
+                    .iter()
+                    .any(|name| file.ends_with(name))
+                || out.iter().any(|op| matches!(op, Op::Head(_)))
+            {
+                return Err(self.error("Use a single top-level <zidren:head /> in a page"));
+            }
+            let mut fields = Bindings::new();
+            loop {
+                self.skip();
+                if self.take("/>") {
+                    break;
+                }
+                let key = self.name()?;
+                if !matches!(key, "title" | "description" | "markdown")
+                    || fields.iter().any(|(field, _)| field == key)
+                {
+                    return Err(self.error(format!("Unknown or duplicate metadata field '{key}'")));
+                }
+                self.skip();
+                if !self.take("=") {
+                    return Err(self.error("Expected a metadata value"));
+                }
+                self.skip();
+                let value = self.value()?;
+                if key == "markdown"
+                    && let Expr::Lit(Value::Text(path)) = &value
+                    && !zidren_runtime::local_path(path)
+                {
+                    return Err(self.error("Use a local Markdown URL such as /docs/page.md"));
+                }
+                fields.push((key.to_owned(), value));
+            }
+            out.push(Op::Head(fields));
+            return Ok(());
+        }
         if tag.eq_ignore_ascii_case("script") {
             out.push(self.external_script(depth)?);
             return Ok(());

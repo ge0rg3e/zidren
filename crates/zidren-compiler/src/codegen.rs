@@ -55,6 +55,7 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
     for op in ops {
         let code = match op {
             Op::Slot => "Op::Slot".into(),
+            Op::Head(fields) => format!("Op::Head(vec![{}])", bindings(fields)),
             Op::Script(src, kind, defer) => {
                 let kind = kind
                     .as_ref()

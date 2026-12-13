@@ -187,8 +187,8 @@ impl App {
                 let fragment = site
                     .fragment(route, &ctx.params, data)
                     .map_err(Error::Internal)?;
-                let payload =
-                    json!({"html":fragment.html,"program":fragment.program,"reset":ctx.changed});
+                let mut payload = fragment.payload(&site.title);
+                payload["reset"] = ctx.changed.into();
                 (
                     [(header::CONTENT_TYPE, "application/json")],
                     payload.to_string(),

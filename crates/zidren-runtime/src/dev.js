@@ -69,7 +69,7 @@ function watchDev(version, navigation) {
         document.head.append(style);
       }
       if (style && style.textContent !== page.css) style.textContent = page.css;
-      document.title = page.title;
+      updateHead(page);
       if (reset) document.body.replaceChildren(next.content);
       else patch(document.body, next.content);
       mount(page.program, Boolean(reset));

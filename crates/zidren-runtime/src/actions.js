@@ -61,7 +61,9 @@ document.addEventListener("submit", event => {
       headers: { "X-Zidren-Action": "1" }
     });
     if (response.status !== 200 && response.status !== 422) throw response.status;
-    const { html, program, reset } = await response.json();
+    const page = await response.json();
+    const { html, program, reset } = page;
+    updateHead(page);
     const template = document.createElement("template");
     template.innerHTML = html;
     const active = document.activeElement;

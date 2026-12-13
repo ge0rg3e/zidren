@@ -29,6 +29,7 @@ pub enum Expr {
 
 #[derive(Debug)]
 pub enum Op {
+    Head(Bindings),
     Script(String, Option<String>, bool),
     Html(String),
     Print(Expr),
@@ -310,6 +311,19 @@ impl Frame<'_, '_> {
         let params = self.renderer.params;
         for op in ops {
             match op {
+                Op::Head(fields) => {
+                    let fragment = &mut self.client.fragment;
+                    for (field, expr) in fields {
+                        let value = expr.eval(&scope.values, params)?.text()?;
+                        match field.as_str() {
+                            "title" if !value.trim().is_empty() => fragment.title = Some(value),
+                            "description" => fragment.description = Some(value),
+                            "markdown" if local_path(&value) => fragment.markdown = Some(value),
+                            "markdown" => return Err("Expected a local Markdown URL".into()),
+                            _ => {}
+                        }
+                    }
+                }
                 Op::Script(src, kind, defer) => {
                     let scripts = &mut self.client.fragment.scripts;
                     if !scripts.iter().any(|s| s.0 == *src) {

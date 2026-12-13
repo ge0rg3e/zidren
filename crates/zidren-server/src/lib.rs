@@ -8,7 +8,7 @@ use axum::{
 };
 use std::{collections::BTreeMap, sync::Arc};
 use zidren_router::{Params, decode, resolve};
-use zidren_runtime::{ParamsData, Renderer, Templates, escape};
+use zidren_runtime::{Fragment, ParamsData, Renderer, Templates, escape};
 
 #[derive(Default)]
 pub struct Site {
@@ -50,23 +50,17 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
 
 impl Site {
     pub fn render(&self, route: &str, params: &Params) -> Result<String, String> {
-        self.render_with(route, params, ParamsData::new())
+        Ok(self.document(self.fragment(route, params, ParamsData::new())?))
     }
-    fn render_with(
-        &self,
-        route: &str,
-        params: &Params,
-        data: ParamsData,
-    ) -> Result<String, String> {
-        let fragment = self.fragment(route, params, data)?;
+    fn document(&self, fragment: Fragment) -> String {
         if let Some(revision) = self.dev_revision {
-            return Ok(fragment.development(self.navigation, revision));
+            return fragment.development(self.navigation, revision);
         }
-        Ok(fragment.page(
+        fragment.page(
             self.runtime.as_deref(),
             self.actions_runtime.as_deref(),
             self.navigation,
-        ))
+        )
     }
     pub fn fragment(
         &self,
@@ -135,10 +129,10 @@ impl Site {
             match self.fragment(route, &params, data) {
                 Ok(fragment) => {
                     let (stylesheet, inline) = self.page_styles(route);
-                    let mut body = serde_json::json!({
-                        "html":fragment.html,"program":fragment.program,"title":self.title,
-                        "stylesheet":stylesheet,"css":inline,"scripts":fragment.scripts,
-                    });
+                    let mut body = fragment.payload(&self.title);
+                    body["stylesheet"] = stylesheet.into();
+                    body["css"] = inline.into();
+                    body["scripts"] = serde_json::json!(fragment.scripts);
                     if update {
                         body["navigation"] = self.navigation.into();
                         body["revision"] = self.dev_revision.map(|rev| rev.to_string()).into();
@@ -207,7 +201,7 @@ impl Site {
             Some((route, params)) => (
                 StatusCode::OK,
                 route,
-                data.and_then(|data| self.render_with(route, &params, data)),
+                data.and_then(|data| self.fragment(route, &params, data)),
             ),
             None => (
                 StatusCode::NOT_FOUND,
@@ -215,21 +209,22 @@ impl Site {
                 self.error_page("404", "404 · Page not found"),
             ),
         };
-        let html = match page {
+        let page = match page {
             Ok(page) => page,
             Err(e) => {
                 eprintln!("Render error: {e}");
                 status = StatusCode::INTERNAL_SERVER_ERROR;
                 template = "500";
                 if dev {
-                    format!("{}{}", diagnostic(&e), retry_script(self.dev_revision))
+                    return development_error(&e, self.dev_revision);
                 } else {
                     self.error_page("500", "500 · Internal server error")
-                        .unwrap_or_else(|_| "Internal server error".into())
+                        .unwrap_or_else(|_| Fragment::plain("Internal server error"))
                 }
             }
         };
-        let title = escape(&self.title);
+        let metadata = page.metadata(&self.title);
+        let html = self.document(page);
         let icon = if self.assets.contains_key("/favicon.svg") {
             r#"<link rel="icon" href="/favicon.svg">"#
         } else {
@@ -244,15 +239,15 @@ impl Site {
             format!("<style>{inline}</style>")
         };
         let body = format!(
-            r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>{icon}{styles}</head><body>{html}</body></html>"#
+            r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{metadata}{icon}{styles}</head><body>{html}</body></html>"#
         );
         (status, Html(body)).into_response()
     }
-    fn error_page(&self, name: &str, fallback: &str) -> Result<String, String> {
+    fn error_page(&self, name: &str, fallback: &str) -> Result<Fragment, String> {
         if self.templates.contains_key(name) {
-            self.render(name, &Params::new())
+            self.fragment(name, &Params::new(), ParamsData::new())
         } else {
-            Ok(fallback.to_owned())
+            Ok(Fragment::plain(fallback))
         }
     }
 }
@@ -290,13 +285,17 @@ pub fn compile_failure(message: &str, dev: bool) -> Response {
     if !dev {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
+    development_error(message, None)
+}
+
+fn development_error(message: &str, revision: Option<u128>) -> Response {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         [(header::CACHE_CONTROL, "no-store")],
         Html(format!(
             "<!doctype html><meta charset=utf-8>{}{}",
             diagnostic(message),
-            retry_script(None)
+            retry_script(revision)
         )),
     )
         .into_response()

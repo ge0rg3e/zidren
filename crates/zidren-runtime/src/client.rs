@@ -11,6 +11,9 @@ pub(super) struct Scope {
 /// Actions exchange markup and data instructions, never executable response code.
 #[derive(Default)]
 pub struct Fragment {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub markdown: Option<String>,
     pub scripts: Vec<(String, Option<String>, bool)>,
     pub html: String,
     pub program: Vec<Json>,
@@ -18,6 +21,45 @@ pub struct Fragment {
 }
 
 impl Fragment {
+    pub fn plain(html: &str) -> Self {
+        Self {
+            html: html.to_owned(),
+            ..Self::default()
+        }
+    }
+
+    pub fn metadata(&self, fallback: &str) -> String {
+        let mut html = format!(
+            "<title>{}</title>",
+            escape(self.title.as_deref().unwrap_or(fallback))
+        );
+        if let Some(text) = &self.description {
+            write!(
+                html,
+                r#"<meta name="description" content="{}">"#,
+                escape(text)
+            )
+            .unwrap();
+        }
+        if let Some(path) = &self.markdown {
+            write!(
+                html,
+                r#"<link rel="alternate" type="text/markdown" href="{}">"#,
+                escape(path)
+            )
+            .unwrap();
+        }
+        html
+    }
+
+    pub fn payload(&self, fallback: &str) -> Json {
+        json!({
+            "html": self.html, "program": self.program,
+            "title": self.title.as_deref().unwrap_or(fallback),
+            "description": self.description, "markdown": self.markdown,
+        })
+    }
+
     pub fn document(self, runtime: Option<&str>, actions_runtime: Option<&str>) -> String {
         self.page(runtime, actions_runtime, false)
     }

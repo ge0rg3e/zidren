@@ -76,7 +76,7 @@ async function visit(url, back = false) {
     }
     current = url.pathname + url.search;
     applyStyle();
-    document.title = page.title;
+    updateHead(page);
     document.body.replaceChildren(template.content);
     mount(page.program, true);
     loadScripts(page.scripts);

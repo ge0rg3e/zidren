@@ -2,6 +2,36 @@ use zidren_compiler::{Signatures, compile};
 use zidren_runtime::{Params, ParamsData, Renderer, Templates, Value};
 
 #[test]
+fn metadata_is_escaped_and_separate_from_markup() {
+    let ops = compile("page.zidren", r#"<zidren:head title={params.name} description='A "quote" & more' markdown="/doc.md?x=1&y=2" /><main />"#, &Signatures::new()).unwrap().ops;
+    let templates = Templates::from([("page".into(), ops)]);
+    let params = Params::from([("name".into(), "</title><script>".into())]);
+    let page = Renderer {
+        templates: &templates,
+        params: &params,
+    }
+    .fragment_with("page", "", &[], ParamsData::new())
+    .unwrap();
+    assert_eq!(
+        page.metadata("fallback"),
+        r#"<title>&lt;/title&gt;&lt;script&gt;</title><meta name="description" content="A &quot;quote&quot; &amp; more"><link rel="alternate" type="text/markdown" href="/doc.md?x=1&amp;y=2">"#
+    );
+    assert!(!page.html.contains("zidren:head"));
+    assert_eq!(
+        zidren_runtime::Fragment::default().metadata("A & B"),
+        "<title>A &amp; B</title>"
+    );
+    for bad in [
+        r#"<zidren:head markdown="javascript:bad"/>"#,
+        r#"<zidren:head title="a" title="b"/>"#,
+        "<zidren:head/><zidren:head/>",
+        "<main><zidren:head/></main>",
+    ] {
+        assert!(compile("page.zidren", bad, &Signatures::new()).is_err());
+    }
+}
+
+#[test]
 fn action_forms_work_without_local_state_or_client_scripting() {
     let ops = compile(
         "page",
