@@ -17,17 +17,31 @@ pub struct Fragment {
 }
 
 impl Fragment {
-    pub(super) fn document(mut self) -> String {
+    pub fn document(mut self, runtime: Option<&str>, actions_runtime: Option<&str>) -> String {
         if self.actions || !self.program.is_empty() {
-            self.html.push_str("<script type=\"module\">\n");
-            self.html.push_str(include_str!("bindings.js"));
-            if self.actions {
-                self.html.push_str(include_str!("actions.js"));
-            }
             let program = serde_json::to_string(&self.program)
                 .unwrap()
                 .replace('<', "\\u003c");
-            writeln!(self.html, "\nmount({program});\n</script>").unwrap();
+            let asset = if self.actions {
+                actions_runtime
+            } else {
+                runtime
+            };
+            if let Some(path) = asset {
+                let url = serde_json::to_string(path).unwrap().replace('<', "\\u003c");
+                write!(
+                    self.html,
+                    r#"<script type="module">import{{mount as m}}from{url};m({program})</script>"#
+                )
+                .unwrap();
+            } else {
+                self.html.push_str("<script type=\"module\">\n");
+                self.html.push_str(include_str!("bindings.js"));
+                if self.actions {
+                    self.html.push_str(include_str!("actions.js"));
+                }
+                writeln!(self.html, "\nmount({program});\n</script>").unwrap();
+            }
         }
         self.html
     }

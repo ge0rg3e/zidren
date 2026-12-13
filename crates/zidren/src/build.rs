@@ -40,7 +40,7 @@ zidren-server = {path="zidren-server"}
 strip = true
 "#;
 
-fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
+pub(super) fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
     if fs::read(path).is_ok_and(|s| s == data.as_ref()) {
         return Ok(());
     }
@@ -272,11 +272,8 @@ let mut routes=zidren_actions::Routes::new();
         src.push_str("let (state,_watcher)=project::live(std::env::current_dir()?)?;\n");
     } else {
         src.push_str("let mut site=Site::default();\n");
-        writeln!(
-            src,
-            "site.title={:?}.into(); site.styles={:?}.into();",
-            site.title, site.styles
-        )?;
+        writeln!(src, "site.title={:?}.into();", site.title)?;
+        crate::optimize::frontend(&dir, site, &mut src)?;
         for (key, ops) in &site.templates {
             writeln!(src, "site.templates.insert({key:?}.into(),{});", emit(ops))?;
         }
@@ -293,7 +290,21 @@ let mut routes=zidren_actions::Routes::new();
         }
         for (i, (path, (mime, content))) in site.assets.iter().enumerate() {
             let file = format!("asset-{i}");
-            write(&dir.join("src").join(&file), content)?;
+            let optimized = crate::optimize::public(path, content)
+                .with_context(|| format!("Cannot optimize public{path}"))?;
+            if mime.starts_with("text/")
+                || matches!(
+                    mime.as_str(),
+                    "application/javascript"
+                        | "application/json"
+                        | "image/svg+xml"
+                        | "application/wasm"
+                        | "application/xml"
+                )
+            {
+                crate::optimize::gzip(&dir, &mut src, path, &optimized)?;
+            }
+            write(&dir.join("src").join(&file), optimized)?;
             writeln!(
                 src,
                 "site.assets.insert({path:?}.into(),({mime:?}.into(),include_bytes!({file:?}).to_vec()));"

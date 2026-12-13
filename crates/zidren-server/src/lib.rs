@@ -2,7 +2,7 @@ use axum::{
     Router,
     body::Body,
     extract::State,
-    http::{StatusCode, Uri, header},
+    http::{HeaderMap, StatusCode, Uri, header},
     response::{Html, IntoResponse, Response},
     routing::get,
 };
@@ -20,8 +20,32 @@ pub struct Site {
     pub routes: Vec<String>,
     pub layouts: BTreeMap<String, Vec<String>>,
     pub assets: BTreeMap<String, (String, Vec<u8>)>,
+    pub gzip: BTreeMap<String, &'static [u8]>,
     pub styles: String,
+    pub runtime: Option<String>,
+    pub actions_runtime: Option<String>,
+    pub stylesheet: Option<String>,
 }
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    for line in headers.get_all(header::ACCEPT_ENCODING) {
+        for encoding in line.to_str().unwrap_or_default().split(',') {
+            let mut pieces = encoding.split(';');
+            if pieces.next().unwrap().trim().eq_ignore_ascii_case("gzip") {
+                return pieces.all(|param| {
+                    param.trim().split_once('=').is_some_and(|(key, value)| {
+                        key.trim().eq_ignore_ascii_case("q")
+                            && value
+                                .trim()
+                                .parse::<f32>()
+                                .is_ok_and(|q| q > 0.0 && q <= 1.0)
+                    })
+                });
+            }
+        }
+    }
+    false
+}
+
 impl Site {
     pub fn render(&self, route: &str, params: &Params) -> Result<String, String> {
         self.render_with(route, params, ParamsData::new())
@@ -32,19 +56,9 @@ impl Site {
         params: &Params,
         data: ParamsData,
     ) -> Result<String, String> {
-        let renderer = Renderer {
-            templates: &self.templates,
-            params,
-        };
-        renderer.document_with(
-            route,
-            "",
-            self.layouts
-                .get(route)
-                .map(Vec::as_slice)
-                .unwrap_or_default(),
-            data,
-        )
+        Ok(self
+            .fragment(route, params, data)?
+            .document(self.runtime.as_deref(), self.actions_runtime.as_deref()))
     }
     pub fn fragment(
         &self,
@@ -70,19 +84,54 @@ impl Site {
     pub fn page(&self, uri: &Uri, dev: bool) -> Response {
         self.page_with(uri, dev, Ok(ParamsData::new()))
     }
+    pub fn request(&self, uri: &Uri, dev: bool, headers: &HeaderMap) -> Response {
+        if let Some(path) = decode(uri.path())
+            && let Some(&gzip) = self.gzip.get(&path)
+            && let Some((mime, _)) = self.assets.get(&path)
+        {
+            let mut response = if accepts_gzip(headers) {
+                let mut r = self.asset(&path, mime, Body::from(gzip));
+                r.headers_mut()
+                    .insert(header::CONTENT_ENCODING, "gzip".parse().unwrap());
+                r
+            } else {
+                self.page(uri, dev)
+            };
+            response
+                .headers_mut()
+                .insert(header::VARY, "Accept-Encoding".parse().unwrap());
+            return response;
+        }
+        self.page(uri, dev)
+    }
+
+    fn asset(&self, path: &str, mime: &str, body: Body) -> Response {
+        let immutable = [&self.runtime, &self.actions_runtime, &self.stylesheet]
+            .into_iter()
+            .flatten()
+            .any(|url| url == path);
+        let cache = if immutable {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-cache"
+        };
+        (
+            [
+                (header::CACHE_CONTROL, cache),
+                (header::CONTENT_TYPE, mime),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            ],
+            body,
+        )
+            .into_response()
+    }
+
     pub fn page_with(&self, uri: &Uri, dev: bool, data: Result<ParamsData, String>) -> Response {
         let Some(path) = decode(uri.path()) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
         if let Some((mime, bytes)) = self.assets.get(&path) {
-            return (
-                [
-                    (header::CONTENT_TYPE, mime.as_str()),
-                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-                ],
-                Body::from(bytes.clone()),
-            )
-                .into_response();
+            return self.asset(&path, mime, Body::from(bytes.clone()));
         }
         let (mut status, page) = match resolve(&self.routes, &path) {
             Some((route, params)) => (
@@ -113,9 +162,15 @@ impl Site {
         } else {
             ""
         };
-        let styles = &self.styles;
+        let styles = if let Some(path) = &self.stylesheet {
+            format!(r#"<link rel="stylesheet" href="{}">"#, escape(path))
+        } else if self.styles.is_empty() {
+            String::new()
+        } else {
+            format!("<style>{}</style>", self.styles)
+        };
         let body = format!(
-            r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>{icon}<style>{styles}</style></head><body>{html}</body></html>"#
+            r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>{icon}{styles}</head><body>{html}</body></html>"#
         );
         (status, Html(body)).into_response()
     }
@@ -141,10 +196,10 @@ pub async fn serve(site: LiveSite, addr: &str, dev: bool) -> std::io::Result<()>
     println!("Zidren listening on http://{}", listener.local_addr()?);
     let app = Router::new()
         .fallback(get(
-            move |State(state): State<LiveSite>, uri: Uri| async move {
+            move |State(state): State<LiveSite>, uri: Uri, headers: HeaderMap| async move {
                 let site = state.read().unwrap().clone();
                 match site {
-                    Ok(site) => site.page(&uri, dev),
+                    Ok(site) => site.request(&uri, dev, &headers),
                     Err(msg) => (
                         StatusCode::INTERNAL_SERVER_ERROR,
                         Html(if dev {

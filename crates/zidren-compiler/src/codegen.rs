@@ -37,6 +37,12 @@ fn bindings(attrs: &[(String, Expr)]) -> String {
         .join(",")
 }
 pub fn emit(ops: &[Op]) -> String {
+    block(ops, 0)
+}
+
+// Only collapse indentation between nodes. Attribute values, text, dynamic
+// content and whitespace-sensitive elements keep their original bytes.
+fn block(ops: &[Op], mut preserve: usize) -> String {
     if ops.is_empty() {
         return "Vec::new()".into();
     }
@@ -49,7 +55,23 @@ pub fn emit(ops: &[Op]) -> String {
     for op in ops {
         let code = match op {
             Op::Slot => "Op::Slot".into(),
-            Op::Html(t) => format!("Op::Html({})", string(t)),
+            Op::Html(t) => {
+                let tag = t
+                    .split([' ', '>'])
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                match tag.as_str() {
+                    "<pre" | "<textarea" | "<code" | "<svg" | "<math" => preserve += 1,
+                    "</pre" | "</textarea" | "</code" | "</svg" | "</math" => {
+                        preserve = preserve.saturating_sub(1)
+                    }
+                    _ => {}
+                }
+                let indent =
+                    preserve == 0 && t.contains('\n') && t.bytes().all(|c| c.is_ascii_whitespace());
+                format!("Op::Html({})", string(if indent { " " } else { t }))
+            }
             Op::Print(e) => format!("Op::Print({})", expr(e)),
             Op::Attr(k, e) => format!("Op::Attr({},{})", string(k), expr(e)),
             Op::State(k, e) => format!("Op::State({},{})", string(k), expr(e)),
@@ -58,14 +80,24 @@ pub fn emit(ops: &[Op]) -> String {
             }
             Op::Bind(k, v) => format!("Op::Bind({},{})", string(k), string(v)),
             Op::Let(k, e) => format!("Op::Let({},{})", string(k), expr(e)),
-            Op::If(e, t, f) => format!("Op::If({},{},{})", expr(e), emit(t), emit(f)),
-            Op::Each(e, k, body) => format!("Op::Each({},{},{})", expr(e), string(k), emit(body)),
+            Op::If(e, t, f) => format!(
+                "Op::If({},{},{})",
+                expr(e),
+                block(t, preserve),
+                block(f, preserve)
+            ),
+            Op::Each(e, k, body) => format!(
+                "Op::Each({},{},{})",
+                expr(e),
+                string(k),
+                block(body, preserve)
+            ),
             Op::Component(k, attrs, children) => {
                 let args = bindings(attrs);
                 format!(
                     "Op::Component({},vec![{args}],{})",
                     string(k),
-                    emit(children)
+                    block(children, preserve)
                 )
             }
         };

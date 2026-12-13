@@ -18,6 +18,9 @@ def check(browser, url):
     page.on("request", lambda r: posts.append(r.resource_type) if r.method == "POST" else None)
     page.goto(url)
     page.evaluate("window.originalDocument = document")
+    assert "/_zidren/actions_runtime-" in page.locator("script").text_content()
+    assert page.locator('link[rel="stylesheet"]').count() == 1
+    assert page.locator(".welcome").evaluate("el => getComputedStyle(el).display") == "grid"
     page.get_by_text("Try the live demo").click()
     expect(page.locator("article")).to_have_count(5)
     page.locator("nav button").nth(1).click()
@@ -102,6 +105,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         env = dict(os.environ, ZIDREN_DB=str(Path(tmp) / "test.sqlite3"), PORT="0",
                    HOST="127.0.0.1", ZIDREN_HTTPS="0")
+        for key in ("ZIDREN_SMTP_HOST", "ZIDREN_SMTP_USER", "ZIDREN_SMTP_PASSWORD", "ZIDREN_MAIL_FROM"):
+            env.pop(key, None)
         subprocess.run([binary, "migrate"], env=env, check=True)
         with serve(binary, env) as port:
             browser = pw.chromium.launch()

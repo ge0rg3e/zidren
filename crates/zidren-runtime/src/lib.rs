@@ -230,7 +230,9 @@ impl Renderer<'_> {
         layouts: &[String],
         data: ParamsData,
     ) -> Result<String> {
-        Ok(self.fragment_with(name, slot, layouts, data)?.document())
+        Ok(self
+            .fragment_with(name, slot, layouts, data)?
+            .document(None, None))
     }
 
     pub fn fragment_with(

@@ -1,6 +1,8 @@
 """Exercise an installed Zidren CLI using only the Python standard library."""
 
+import gzip
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -60,6 +62,8 @@ def main():
         app = base / "demo"
         subprocess.run(["zidren", "new", "demo"], cwd=base, check=True)
         subprocess.run(["zidren", "check"], cwd=app, check=True)
+        (app / "public/test.js").write_text("function shared() { /* removed */ return 'a  b'; }")
+        (app / "public/test.css").write_text("a { color: red; }")
         page = app / "app/routes/page.zidren"
         source = page.read_bytes()
         with serve(["zidren", "dev", "--port", "0"], app) as port:
@@ -76,7 +80,37 @@ def main():
         name = "zidren-app.exe" if os.name == "nt" else "zidren-app"
         shutil.copy2(app / "dist" / name, isolated / name)
         with serve([isolated / name], isolated) as port:
-            assert snapshot(port) == expected
+            pages = snapshot(port)
+            for before, after in zip(expected[:-1], pages[:-1]):
+                def content(html):
+                    return re.sub(rb">\s+<", b"> <", html.split(b"<body>")[1].strip())
+                assert content(before) == content(after)
+            assert pages[-1] == expected[-1]
+            assert b"<script" not in pages[0]
+            pricing = read(port, "/pricing", contains=b"import{mount as m}")
+            assets = re.findall(rb'"/_zidren/[^"]+"', pricing)
+            assert len(assets) == 2
+            for path in assets:
+                conn = HTTPConnection("127.0.0.1", port, timeout=5)
+                conn.request("GET", path[1:-1].decode())
+                response = conn.getresponse()
+                code = response.read()
+                assert response.status == 200 and "immutable" in response.getheader("Cache-Control")
+                assert b"\n  " not in code and b"X-Zidren-Action" not in code
+                assert response.getheader("Vary") == "Accept-Encoding"
+                for accept, compressed in [("br, gzip", True), ("gzip;q=0", False)]:
+                    conn.request("GET", path[1:-1].decode(), headers={"Accept-Encoding": accept})
+                    response = conn.getresponse()
+                    payload = response.read()
+                    if compressed:
+                        assert response.getheader("Content-Encoding") == "gzip"
+                        assert len(payload) < len(code) and gzip.decompress(payload) == code
+                    else:
+                        assert response.getheader("Content-Encoding") is None and payload == code
+                conn.close()
+            js = read(port, "/test.js", contains=b"shared")
+            assert b"removed" not in js and b"a  b" in js
+            assert read(port, "/test.css") == b"a{color:red}"
         print("Scaffold, live compilation, recovery and standalone SSR passed.")
 
 

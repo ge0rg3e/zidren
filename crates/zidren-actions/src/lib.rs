@@ -89,7 +89,7 @@ impl App {
             return Ok(if post {
                 StatusCode::METHOD_NOT_ALLOWED.into_response()
             } else {
-                site.page(uri, dev)
+                site.request(uri, dev, headers)
             });
         }
         let (route, params, (load, action)) = handler.unwrap();
