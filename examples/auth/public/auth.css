@@ -24,3 +24,17 @@ svg { display: block; width: min(100%, 17rem); margin: 0 auto; background: white
 .recovery:not(:has(li)), .recovery:not(:has(li)) + .save { display: none }
 details { border-top: 1px solid #d5d4de; padding: 1rem 0 }
 summary { cursor: pointer; font-weight: 600 }
+.organizations { overflow-wrap: anywhere }
+.organizations section { border-top: 0 }
+.organizations h3 { margin: 1.5rem 0 .75rem; color: #564f70; font-size: .95rem }
+.organizations :is(select, input, label, form) { box-sizing: border-box; min-width: 0; max-width: 100% }
+.organizations select { width: 100%; padding: .7rem; font: inherit; border-radius: .6rem; border: 1px solid #d5d4de }
+.organizations :is(.switch, .member) { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; border-top: 1px solid #e6e5ec; padding: .65rem 0 }
+.organizations .switch span, .organizations .member > strong { flex: 1 }
+.organizations .switch strong { color: #175838 }
+.organizations :is(.switch, .member) :is(button, small) { margin: 0 }
+.organizations .member button { font-size: .85rem; padding: .5rem }
+.organizations .member > strong { min-width: 65% }
+.organizations :is(.team, .invite) { margin-bottom: 1rem; padding: 1rem; background: #f6f5fb; border-radius: .8rem }
+.organizations h4 { margin: 0 0 .75rem }
+.organizations .danger { color: #a42524; background: #fff1f2 }

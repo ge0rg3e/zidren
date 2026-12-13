@@ -1,0 +1,54 @@
+<h3>Members</h3>
+{#each auth.organization.members as member (member.id)}
+  <article class="member">
+    <strong>{member.email}</strong>
+    <span>{member.role}</span>
+    {#if member.id != auth.session.user.id && member.role != "owner"}
+      {#if auth.organization.role == "owner"}
+        <form action={auth.change_member_role}>
+          <OrganizationId />
+          <input type="hidden" name="member_id" value={member.id} />
+          {#if member.role == "member"}
+            <input type="hidden" name="role" value="admin" />
+            <button>Make admin</button>
+          {:else}
+            <input type="hidden" name="role" value="member" />
+            <button>Make member</button>
+          {/if}
+        </form>
+      {/if}
+      {#if auth.organization.role == "owner" || (auth.organization.role == "admin" && member.role == "member")}
+        <form action={auth.remove_member}>
+          <OrganizationId />
+          <input type="hidden" name="member_id" value={member.id} />
+          <button class="danger">Remove member</button>
+        </form>
+      {/if}
+    {/if}
+  </article>
+{/each}
+{#if auth.organization.role != "member"}
+  <h3>Invitations</h3>
+  {#if auth.mail_enabled}
+    {#if auth.session.email_verified}
+      <form action={auth.invite_member}>
+        <OrganizationId />
+        <label>Member email <input name="email" type="email" required /></label>
+        <button>Invite member</button>
+      </form>
+    {:else}
+      <a href="/">Verify your email to invite members</a>
+    {/if}
+  {:else}
+    <p>Configure email delivery to send invitations.</p>
+  {/if}
+  {#each auth.organization.invitations as invite (invite.id)}
+    <form class="invite" action={auth.revoke_invitation}>
+      <OrganizationId />
+      <input type="hidden" name="invitation_id" value={invite.id} />
+      <strong>{invite.email}</strong>
+      <small>Expires {invite.expires_at} UTC</small>
+      <button class="danger">Revoke invitation</button>
+    </form>
+  {/each}
+{/if}

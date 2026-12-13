@@ -1,0 +1,1 @@
+<input type="hidden" name="organization_id" value={auth.organization.id} />

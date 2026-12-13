@@ -1,0 +1,49 @@
+<h3>Teams</h3>
+{#each auth.organization.teams as team (team.id)}
+  <article class="team">
+    <h4>{team.name}</h4>
+    {#each team.members as person (person.id)}
+      <div class="member">
+        <span>{person.email}</span>
+        {#if auth.organization.role != "member"}
+          <form action={auth.remove_team_member}>
+            <OrganizationId />
+            <input type="hidden" name="team_id" value={team.id} />
+            <input type="hidden" name="member_id" value={person.id} />
+            <button class="danger">Remove from team</button>
+          </form>
+        {/if}
+      </div>
+    {/each}
+    {#if auth.organization.role != "member"}
+      <form action={auth.add_team_member}>
+        <OrganizationId />
+        <input type="hidden" name="team_id" value={team.id} />
+        <label>Organization member
+          <select name="member_id" required>
+            <option value="">Choose a member</option>
+            {#each auth.organization.members as member}
+              <option value={member.id}>{member.email}</option>
+            {/each}
+          </select>
+        </label>
+        <button>Add to team</button>
+      </form>
+      <details>
+        <summary>Delete team</summary>
+        <form action={auth.delete_team}>
+          <OrganizationId />
+          <input type="hidden" name="team_id" value={team.id} />
+          <button class="danger">Confirm team deletion</button>
+        </form>
+      </details>
+    {/if}
+  </article>
+{/each}
+{#if auth.organization.role != "member"}
+  <form action={auth.create_team}>
+    <OrganizationId />
+    <label>Team name <input name="name" maxlength="80" placeholder="Design" required /></label>
+    <button>Create team</button>
+  </form>
+{/if}

@@ -9,6 +9,7 @@
   <a href="/two-factor">Two-factor authentication</a>
 {/if}
 {#if !auth.session.guest}
+  <a href="/organizations">Organizations</a>
   {#if auth.session.email_verified}
     <small>Verified address</small>
   {:else}

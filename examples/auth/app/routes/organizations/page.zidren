@@ -1,0 +1,57 @@
+<div class="organizations">
+  <a href="/">Back to account</a>
+  <h1>Organizations</h1>
+  {#if auth.signed_in}
+    {#if !auth.session.guest}
+      {#each auth.organizations as org (org.id)}
+        <form class="switch" action={auth.switch_organization}>
+          <input type="hidden" name="organization_id" value={org.id} />
+          <span>{org.name} <small>{org.role}</small></span>
+          {#if org.active}
+            <strong>Active</strong>
+          {:else}
+            <button>Switch</button>
+          {/if}
+        </form>
+      {/each}
+      {#if auth.has_organization}
+        <section>
+          <h2>{auth.organization.name}</h2>
+          <OrganizationMembers />
+          <OrganizationTeams />
+          {#if auth.organization.role != "owner"}
+            <details>
+              <summary>Leave organization</summary>
+              <form action={auth.leave_organization}>
+                <OrganizationId />
+                <button class="danger">Confirm leaving</button>
+              </form>
+            </details>
+          {/if}
+        </section>
+      {:else}
+        <p>Choose an organization above, create one or join with an invitation.</p>
+      {/if}
+      <form action={auth.create_organization}>
+        <label>Organization name
+          <input name="name" maxlength="80" placeholder="Acme Studio" required />
+        </label>
+        <button>Create organization</button>
+      </form>
+      <form action={auth.accept_invitation}>
+        <label>Invitation code
+          <input name="code" autocomplete="one-time-code" spellcheck="false" required />
+        </label>
+        <small>Use the code sent to {auth.session.user.email}. It expires in 15 minutes.</small>
+        <button>Join organization</button>
+      </form>
+      {#if auth.mail_preview}
+        <small>Read local invitations with <code>zidren mail examples/auth</code> from the framework directory.</small>
+      {/if}
+    {:else}
+      <p>Sign in with a permanent account to join an organization.</p>
+    {/if}
+  {:else}
+    <a href="/">Sign in to manage organizations</a>
+  {/if}
+</div>
