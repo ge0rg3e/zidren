@@ -1,0 +1,26 @@
+{#if auth.signed_in}
+  <section class="sessions">
+    <h1>Active sessions</h1>
+    <p>{auth.session.user.email}</p>
+    {#each auth.sessions as session (session.id)}
+      <article>
+        <strong>{session.device}</strong>
+        {#if session.current}<span>This session</span>{/if}
+        <small>Signed in {session.signed_in_at} UTC</small>
+        {#if !session.current}
+          <form action={auth.revoke_session}>
+            <input type="hidden" name="id" value={session.id} />
+            <button>End session</button>
+          </form>
+        {/if}
+      </article>
+    {/each}
+    <form action={auth.revoke_other_sessions}>
+      <button>End all other sessions</button>
+    </form>
+  </section>
+  <a href="/">Back to account</a>
+{:else}
+  <h1>Sign in to manage sessions</h1>
+  <a href="/">Sign in</a>
+{/if}

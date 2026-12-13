@@ -1,0 +1,11 @@
+<h1>Welcome back</h1>
+<p>{auth.session.user.email}</p>
+<a href="/sessions">Manage sessions</a>
+{#if !auth.session.guest}
+  {#if auth.session.email_verified}
+    <small>Verified address</small>
+  {:else}
+    {#if auth.mail_enabled}<VerifyEmail />{/if}
+  {/if}
+{/if}
+<form action={auth.sign_out}><button>Sign out</button></form>

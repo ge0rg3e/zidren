@@ -2,6 +2,7 @@
 import os
 import secrets
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -63,22 +64,24 @@ def check(app, port, browser):
     assert "Verified address" in other.request("auth.sign_in_email", 303, email=email, password=new)
 
 
-def main():
+def run_accounts_test(test, *, release=False):
     source = Path("examples/auth")
     name = "zidren-app.exe" if os.name == "nt" else "zidren-app"
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         app = Path(tmp) / "accounts"
         shutil.copytree(source, app, ignore=shutil.ignore_patterns(".zidren", "dist"))
         binary = app / name
-        shutil.copy2(source / ".zidren/dev/target/debug" / name, binary)
+        shutil.copy2(source / ("dist" if release else ".zidren/dev/target/debug") / name, binary)
         env = {k: v for k, v in os.environ.items() if not k.startswith("ZIDREN_")}
         env.update(PORT="0", HOST="127.0.0.1", ZIDREN_DB=str(app / "test.sqlite3"))
+        if release:
+            subprocess.run([binary, "migrate"], env=env, cwd=app, check=True)
         with serve(binary, env) as port:
             browser = pw.chromium.launch()
-            check(app, port, browser)
+            test(app, port, browser)
             browser.close()
-    print("Built-in verification, recovery, local mail and revocation passed.")
 
 
 if __name__ == "__main__":
-    main()
+    run_accounts_test(check)
+    print("Built-in verification, recovery, local mail and revocation passed.")
