@@ -40,6 +40,25 @@ fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> Result<Expr
             _ => bail!("Expected a string, integer or boolean"),
         }),
         E::Paren(p) => lower(*p.expr, known, auth)?,
+        E::MethodCall(call) => {
+            let Some(&(name, arity, signature)) = super::TEXT_METHODS
+                .iter()
+                .find(|(name, _, _)| call.method == *name)
+            else {
+                bail!("Unknown text method '{}'", call.method)
+            };
+            if call.turbofish.is_some() || call.args.len() != arity {
+                bail!("Expected {signature}")
+            }
+            let receiver = sub(call.receiver)?;
+            let argument = call
+                .args
+                .into_iter()
+                .next()
+                .map(|arg| lower(arg, known, auth).map(Box::new))
+                .transpose()?;
+            Expr::TextMethod(name, receiver, argument)
+        }
         E::Array(a) => Expr::Array(
             a.elems
                 .into_iter()

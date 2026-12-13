@@ -65,6 +65,11 @@ function update(node, key, value) {
 }
 
 function evaluator(program, get) {
+  function text(expr) {
+    const value = read(expr);
+    if (typeof value !== "string") throw new TypeError("Expected text");
+    return value;
+  }
   function read([op, a, b]) {
     switch (op) {
       case "lit": return a;
@@ -74,6 +79,20 @@ function evaluator(program, get) {
         return kind === "state" ? get(a) : read(value);
       }
       case "!": return !read(a);
+      case "trim": {
+        // Match Rust's Unicode White_Space, including U+0085 and excluding U+FEFF.
+        const value = text(a), space = /\p{White_Space}/u;
+        let start = 0, end = value.length;
+        while (start < end && space.test(value[start])) start++;
+        while (start < end && space.test(value[end - 1])) end--;
+        return value.slice(start, end);
+      }
+      case "to_lowercase": return text(a).toLowerCase();
+      case "to_uppercase": return text(a).toUpperCase();
+      case "is_empty": return text(a) === "";
+      case "contains": return text(a).includes(text(b));
+      case "starts_with": return text(a).startsWith(text(b));
+      case "ends_with": return text(a).endsWith(text(b));
       case "&&": return read(a) && read(b);
       case "||": return read(a) || read(b);
       case "==": return read(a) === read(b);

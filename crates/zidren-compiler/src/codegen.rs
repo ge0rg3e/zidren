@@ -18,6 +18,12 @@ fn expr(e: &Expr) -> String {
         Expr::Query(s, all) => format!("Expr::Query({},{all})", string(s)),
         Expr::Var(s) => format!("Expr::Var({})", string(s)),
         Expr::Not(x) => format!("Expr::Not(Box::new({}))", expr(x)),
+        Expr::TextMethod(name, receiver, arg) => format!(
+            "Expr::TextMethod({name:?},Box::new({}),{})",
+            expr(receiver),
+            arg.as_ref()
+                .map_or_else(|| "None".into(), |a| format!("Some(Box::new({}))", expr(a)))
+        ),
         Expr::Bin(op, a, b) => format!(
             "Expr::Bin({},Box::new({}),Box::new({}))",
             string(op),

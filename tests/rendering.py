@@ -47,6 +47,43 @@ def fixture(root):
     save("app/routes/server/page.zidren", """
         <zidren:options render="server" />
         <main><h1>Server</h1><Counter>Total</Counter></main>""")
+    for mode in ("client", "hybrid", "server"):
+        save(f"app/routes/search-{mode}/page.zidren", """
+            <script>
+              let mut term = query.q
+              let needle = derived(term.trim().to_lowercase())
+            </script>
+            <zidren:options render="MODE" />
+            <input type="search" aria-label="Filter" bind:value={term} />
+            <output>{needle.to_uppercase()}</output>
+            <button disabled={needle.is_empty()} onclick={() => term = ""}>Clear</button>
+            <div hidden={!needle.starts_with("ș") || !needle.ends_with("ă")}>Matches both</div>
+            {#each ["Școală", "Straße"] as item}
+              <article hidden={!item.to_lowercase().contains(needle)}>{item}</article>
+            {/each}""".replace("MODE", mode))
+
+
+def check_text(page, url, mode):
+    page.goto(f"{url}/search-{mode}?q=%20%C8%98coal%C4%83%20")
+    rows = page.locator("article:visible")
+    expect(rows).to_have_text(["Școală"])
+    expect(page.locator("output")).to_have_text("ȘCOALĂ")
+    expect(page.get_by_text("Matches both")).to_be_visible()
+    if mode == "server":
+        return
+    field = page.get_by_role("searchbox")
+    field.fill("\u0085Straße\u00a0")
+    expect(rows).to_have_text(["Straße"])
+    expect(page.locator("output")).to_have_text("STRASSE")
+    expect(page.get_by_text("Matches both")).to_be_hidden()
+    field.fill("<b>.*</b>")
+    expect(rows).to_have_count(0)
+    expect(page.locator("output")).to_have_text("<B>.*</B>")
+    expect(page.locator("output b")).to_have_count(0)
+    clear = page.get_by_role("button", name="Clear")
+    clear.click()
+    expect(clear).to_be_disabled()
+    expect(rows).to_have_count(2)
 
 
 def check(browser, port):
@@ -70,6 +107,7 @@ def check(browser, port):
     expect(basic.locator("main button")).to_have_text("Total 6")
     basic.goto(url + "/server?q=rust+%2B+css")
     expect(basic.locator("aside")).to_have_text("rust + css")
+    check_text(basic, url, "server")
     basic.close()
 
     page = browser.new_page()
@@ -132,6 +170,8 @@ def check(browser, port):
     expect(page.locator("h1")).to_have_text("Server")
     page.locator("main button").click()
     expect(page.locator("main button")).to_have_text("Total 6")
+    for mode in ("client", "hybrid"):
+        check_text(page, url, mode)
     assert not errors, errors
     page.close()
 

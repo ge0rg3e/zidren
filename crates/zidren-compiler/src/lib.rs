@@ -8,6 +8,17 @@ use zidren_runtime::{Bindings, Expr, Op, Value};
 
 pub type Signatures = BTreeMap<String, BTreeSet<String>>;
 
+/// Text methods available in templates, with their argument count and editor signature.
+pub const TEXT_METHODS: &[(&str, usize, &str)] = &[
+    ("trim", 0, "trim() → text"),
+    ("to_lowercase", 0, "to_lowercase() → text"),
+    ("to_uppercase", 0, "to_uppercase() → text"),
+    ("is_empty", 0, "is_empty() → bool"),
+    ("contains", 1, "contains(text) → bool"),
+    ("starts_with", 1, "starts_with(text) → bool"),
+    ("ends_with", 1, "ends_with(text) → bool"),
+];
+
 pub const AUTH_ACTIONS: &[&str] = &[
     "create_organization",
     "rename_organization",

@@ -2,6 +2,33 @@ use zidren_compiler::{Signatures, compile};
 use zidren_runtime::{Params, ParamsData, RenderMode, Renderer, Templates, Value};
 
 #[test]
+fn text_methods_fold_static_receivers_and_require_text_values() {
+    let source = r#"<script>let mut q = "ș"</script>
+        <p hidden={!" ȘCOALĂ ".trim().to_lowercase().contains(q)}>Result</p>"#;
+    let render = |source| {
+        let ops = compile("page", source, &Signatures::new()).unwrap().ops;
+        Renderer {
+            templates: &Templates::from([("page".into(), ops)]),
+            params: &Params::new(),
+        }
+        .fragment_with("page", "", &[], ParamsData::new())
+    };
+    let page = render(source).unwrap();
+    assert!(!page.html.contains("hidden"));
+    let program = format!("{:?}", page.program);
+    assert!(program.contains("școală") && program.contains("contains"));
+    assert!(!program.contains("to_lowercase") && !program.contains("trim"));
+    for source in [
+        r#"{true.trim()}"#,
+        r#"{"abc".contains(1)}"#,
+        r#"{[1].is_empty()}"#,
+    ] {
+        let error = render(source).err().expect("Invalid text method accepted");
+        assert!(error.contains("Expected text") || error.contains("Expected a text argument"));
+    }
+}
+
+#[test]
 fn nested_keyed_lists_keep_component_state_scoped_to_the_row() {
     let signatures = Signatures::from([("Editor".into(), Default::default())]);
     let page = compile(

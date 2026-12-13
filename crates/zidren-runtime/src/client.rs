@@ -179,6 +179,9 @@ impl Expr {
             Self::Var(k) => scope.refs.contains_key(k),
             Self::Bin(_, a, b) => a.reactive(scope) || b.reactive(scope),
             Self::Not(a) => a.reactive(scope),
+            Self::TextMethod(_, receiver, arg) => {
+                receiver.reactive(scope) || arg.as_ref().is_some_and(|a| a.reactive(scope))
+            }
             Self::Array(list) => list.iter().any(|e| e.reactive(scope)),
             _ => false,
         }
@@ -190,6 +193,11 @@ impl Expr {
             Self::Var(k) if scope.refs.contains_key(k) => json!(["ref", scope.refs[k]]),
             Self::Bin(op, a, b) => json!([op, lower(a)?, lower(b)?]),
             Self::Not(a) => json!(["!", lower(a)?]),
+            // Fold static transformations once, even inside a reactive row filter.
+            Self::TextMethod(name, receiver, arg) if self.reactive(scope) => match arg {
+                Some(arg) => json!([name, lower(receiver)?, lower(arg)?]),
+                None => json!([name, lower(receiver)?]),
+            },
             Self::Array(items) => {
                 json!(["list", items.iter().map(lower).collect::<Result<Vec<_>>>()?])
             }

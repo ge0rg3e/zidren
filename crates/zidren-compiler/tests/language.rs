@@ -29,6 +29,20 @@ fn rejects_broken_templates() {
     }
 }
 #[test]
+fn text_methods_have_a_fixed_signature() {
+    for (input, message) in [
+        (r#"{"a".replace("a","b")}"#, "Unknown text method"),
+        (r#"{"a".trim(1)}"#, "Expected trim()"),
+        (r#"{"a".contains()}"#, "Expected contains(text)"),
+        (r#"{"a".contains("b","c")}"#, "Expected contains(text)"),
+        (r#"{"a".trim::<i32>()}"#, "Expected trim()"),
+        (r#"{"a".ends_with(missing)}"#, "Unknown binding"),
+    ] {
+        assert!(error(input).contains(message), "{input}");
+    }
+}
+
+#[test]
 fn style_is_local_unless_marked_global() {
     let unit=compile("demo","<p>Text</p><style>p, a:hover {color:red} @media (max-width: 600px) { :global(body) {margin:0} }</style>",&Signatures::new()).unwrap();
     let attr = scope("demo");

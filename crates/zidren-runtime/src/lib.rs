@@ -76,6 +76,7 @@ pub enum Expr {
     Query(String, bool),
     Field(Box<Expr>, String),
     Array(Vec<Expr>),
+    TextMethod(&'static str, Box<Expr>, Option<Box<Expr>>),
     Bin(String, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
 }
@@ -297,6 +298,22 @@ impl Expr {
                     .collect::<Result<_>>()?,
             ),
             Self::Not(e) => Value::Bool(!e.evaluate(env, request)?.boolean()?),
+            Self::TextMethod(name, receiver, arg) => {
+                let Value::Text(text) = receiver.evaluate(env, request)? else {
+                    return Err(format!("Expected text before .{name}()"));
+                };
+                let arg = arg.as_ref().map(|a| a.evaluate(env, request)).transpose()?;
+                match (*name, arg) {
+                    ("trim", None) => Value::Text(text.trim().to_owned()),
+                    ("to_lowercase", None) => Value::Text(text.to_lowercase()),
+                    ("to_uppercase", None) => Value::Text(text.to_uppercase()),
+                    ("is_empty", None) => Value::Bool(text.is_empty()),
+                    ("contains", Some(Value::Text(s))) => Value::Bool(text.contains(&s)),
+                    ("starts_with", Some(Value::Text(s))) => Value::Bool(text.starts_with(&s)),
+                    ("ends_with", Some(Value::Text(s))) => Value::Bool(text.ends_with(&s)),
+                    _ => return Err(format!("Expected a text argument for .{name}()")),
+                }
+            }
             Self::Bin(op, a, b) => {
                 let lhs = a.evaluate(env, request)?;
                 if (op == "&&" && lhs == Value::Bool(false))
