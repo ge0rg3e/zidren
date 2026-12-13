@@ -177,6 +177,15 @@ navigation = false
 
 This leaves reactive bindings and enhanced POST actions enabled. Remove the setting to restore client navigation.
 
+Keep a shared stylesheet as a top-level `<link rel="stylesheet" href="/site.css" />` in the root layout. Matching static links stay connected during navigation. Use a unique `data-scroll-key` on a scrolling region such as a sidebar to retain its offset when the destination includes the same region.
+
+```svelte
+<nav data-scroll-key="topics"><a href="/guide">Guide</a></nav>
+<a href="?status=open" data-preserve-scroll>Open issues</a>
+```
+
+By default a new page starts at the top. Add `data-preserve-scroll` to an internal link to keep the current document offset. A fragment target takes precedence, and history traversal restores the saved position.
+
 ## URL filters
 
 Use a GET form when a search or filter should survive a reload and appear in a shared link. For example, open `/?q=team&tag=Sales&tag=Productivity` with this page.

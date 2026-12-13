@@ -16,11 +16,13 @@ def fixture(root):
 
     save("zidren.toml", 'name = "A & B"\nnavigation = true\nrender = "client"\n')
     save("public/site.js", "window.calls = (window.calls || 0) + 1;")
+    save("public/site.css", "nav { height: 48px; overflow: auto } nav div { height: 240px } main { min-height: 1200px }")
     save("public/extra.js", "window.extra = (window.extra || 0) + 1;")
     save("public/docs/installation.md", "# Installation")
     save("app/routes/layout.zidren", """
-        <nav><a href="/">Home</a><a href="/docs/installation">Docs</a>
-        <a href="/server">Server</a></nav><slot />
+        <link rel="stylesheet" href="/site.css" />
+        <nav data-scroll-key="topics"><a href="/">Home</a><a href="/docs/installation">Docs</a>
+        <a href="/server">Server</a><div></div></nav><slot />
         <form action="/docs/results?old=yes" method="get">
           <input name="q" value={query.q} />
           <input type="hidden" name="tag" value="one" />
@@ -76,6 +78,19 @@ def check(browser, port):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("request", lambda r: requests.append(r.url))
     page.goto(url)
+    page.evaluate("""() => {
+        window.sheet = document.querySelector('link[rel=stylesheet]');
+        document.querySelector('nav').scrollTop = 90;
+        window.scrollTo(0, 210);
+        const link = document.querySelector('nav a[href="/docs/installation"]');
+        link.setAttribute('data-preserve-scroll', '');
+        link.click();
+    }""")
+    expect(page.locator("h1")).to_have_text("installation")
+    assert page.evaluate("sheet.isConnected && scrollY === 210 && document.querySelector('nav').scrollTop === 90")
+    page.locator("nav a").first.evaluate("link => link.click()")
+    expect(page.locator("h1")).to_have_text("Home")
+    assert page.evaluate("sheet.isConnected && scrollY === 0 && document.querySelector('nav').scrollTop === 90")
     page.evaluate("window.original = document")
     page.locator("main button").click()
     expect(page.locator("main button")).to_have_text("Total 9")
@@ -107,7 +122,7 @@ def check(browser, port):
     page.go_forward()
     expect(page.locator("h1")).to_have_text("installation")
     assert page.evaluate("window.original === document && window.calls === 1 && window.extra === 1")
-    for path in ["/site.js", "/extra.js"]:
+    for path in ["/site.js", "/extra.js", "/site.css"]:
         assert requests.count(url + path) == 1
     page.goto(url + "/docs/%3Cb%3E")
     expect(page.locator("h1")).to_have_text("<b>")

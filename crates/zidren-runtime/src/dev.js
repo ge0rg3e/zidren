@@ -73,7 +73,7 @@ function watchDev(version, navigation) {
       }
       if (style && style.textContent !== page.css) style.textContent = page.css;
       updateHead(page);
-      if (reset) document.body.replaceChildren(next);
+      if (reset) replacePage(next);
       else patch(document.body, next);
       mount(page.program, Boolean(reset));
       loadScripts(page.scripts);

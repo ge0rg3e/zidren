@@ -74,7 +74,7 @@ document.addEventListener("submit", event => {
     const next = view(page);
     const active = document.activeElement;
     if (reset) {
-      document.body.replaceChildren(next);
+      replacePage(next);
       window.scrollTo(0, 0);
     } else {
       if (response.ok && new URLSearchParams(new FormData(form)).toString() === snapshot) {

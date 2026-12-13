@@ -113,6 +113,27 @@ function start(program, scripts) {
   loadScripts(scripts);
 }
 
+// Keep shared layout stylesheets connected. Removing and reinserting even the
+// same link can trigger a fresh request and a frame without the layout CSS.
+function replacePage(next) {
+  const body = document.body;
+  const sheets = root => Array.from(root.children).filter(node =>
+    node.matches('link[rel~="stylesheet"][href^="/"]:not([data-zidren-b])'));
+  const live = sheets(body);
+  if (!live.length) return body.replaceChildren(next);
+  const incoming = sheets(next);
+  if (live.length !== incoming.length || live.some((link, i) => !link.isEqualNode(incoming[i])))
+    return body.replaceChildren(next);
+  for (const node of Array.from(body.childNodes)) {
+    if (!live.includes(node)) node.remove();
+  }
+  for (const [i, link] of live.entries()) {
+    while (next.firstChild !== incoming[i]) body.insertBefore(next.firstChild, link);
+    incoming[i].remove();
+  }
+  body.append(next);
+}
+
 function mount(program, reset = false) {
   listeners?.abort();
   listeners = new AbortController();

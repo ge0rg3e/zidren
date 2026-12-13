@@ -52,7 +52,7 @@ navigateAfterAction = url => {
   if (!transition || transition.signal.aborted) return visit(url, false, null);
 };
 
-async function visit(url, back = false, actions = queue) {
+async function visit(url, back = false, actions = queue, preserveScroll = false) {
   transition?.abort();
   const controller = new AbortController();
   const { signal } = controller;
@@ -72,7 +72,11 @@ async function visit(url, back = false, actions = queue) {
     const next = view(page);
     const applyStyle = await prepareStyle(page, signal);
     if (signal.aborted) return;
-    positions.set(entry, [scrollX, scrollY]);
+    const previous = [scrollX, scrollY];
+    positions.set(entry, previous);
+    const panes = new Map();
+    for (const pane of document.querySelectorAll("[data-scroll-key]"))
+      panes.set(pane.dataset.scrollKey, [pane.scrollLeft, pane.scrollTop]);
     if (back) {
       entry = history.state?.zidren ?? 0;
     } else if (url.href !== location.href) {
@@ -82,10 +86,14 @@ async function visit(url, back = false, actions = queue) {
     current = url.pathname + url.search;
     applyStyle();
     updateHead(page);
-    document.body.replaceChildren(next);
+    replacePage(next);
     mount(page.program, true);
     loadScripts(page.scripts);
-    positionPage(url, back && positions.get(entry));
+    for (const pane of document.querySelectorAll("[data-scroll-key]")) {
+      const offset = panes.get(pane.dataset.scrollKey);
+      if (offset) pane.scrollTo(...offset);
+    }
+    positionPage(url, back ? positions.get(entry) : preserveScroll && !url.hash && previous);
     document.dispatchEvent(new Event("zidren:navigate"));
   } catch {
     // Native navigation handles downloads, redirects, errors and older servers.
@@ -119,7 +127,7 @@ document.addEventListener("click", event => {
     return;
   }
   event.preventDefault();
-  visit(url);
+  visit(url, false, queue, link.hasAttribute("data-preserve-scroll"));
 });
 
 // GET forms replace the action's query, just like native browser submissions.
