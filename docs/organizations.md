@@ -54,6 +54,12 @@ Owners and admins with verified email addresses can send invitations. The recipi
 
 To add a new member to a team on acceptance, include the optional `team_id` in `auth.invite_member`. Leave it empty or omit it for an organization-only invitation. Sending another invitation replaces the code and the team selection. The team must belong to the active organization.
 
+Under **Members → Pending invitations**, choose **Resend invitation** to keep the same email address and team. Send only `organization_id` and `invitation_id`. Zidren looks up the recipient and team in the active organization and records the verified owner or admin who resends as the new sender.
+
+Once the local inbox or mail queue accepts the message, the new ID and code replace the old ones and expire in 15 minutes. A queue error leaves the original invitation intact. A later SMTP delivery failure does not restore the old code. Sends and resends share a limit of eight attempts per sender every five minutes.
+
+Only pending invitations can be resent. If the invitation expired, was revoked, declined or replaced, refresh the list before sending a new invitation. If the recipient already joined, manage their access under **Members**.
+
 **Client**
 
 ```zidren
@@ -72,6 +78,13 @@ To add a new member to a team on acceptance, include the optional `team_id` in `
       </label>
       <button>Invite member</button>
     </form>
+    {#each auth.organization.invitations as invite (invite.id)}
+      <form action={auth.resend_invitation}>
+        <input type="hidden" name="organization_id" value={auth.organization.id} />
+        <input type="hidden" name="invitation_id" value={invite.id} />
+        <button>Resend invitation to {invite.email}</button>
+      </form>
+    {/each}
   {/if}
 {/if}
 {#if auth.signed_in && !auth.session.guest}
@@ -91,6 +104,8 @@ if team_id.is_empty() {
 } else {
     ctx.auth_mut().invite_to_team(&organization_id, &team_id, &email)?;
 }
+// In a separate resend action
+ctx.auth_mut().resend_invitation(&organization_id, &invitation_id)?;
 // In the recipient's action
 let joined_id = ctx.auth_mut().accept_invitation(&code)?;
 ```
@@ -208,6 +223,7 @@ Each action below also requires `organization_id`. Call the matching method on `
 | --- | --- | --- |
 | `auth.rename_organization` | `name` | Owner |
 | `auth.rename_team` | `team_id`, `name` | Owner or admin |
+| `auth.resend_invitation` | `invitation_id` | Owner or admin with a verified email and mail enabled |
 | `auth.revoke_invitation` | `invitation_id` | Owner or admin |
 | `auth.change_member_role` | `member_id`, `role` | Owner can assign `admin` or `member` |
 | `auth.remove_member` | `member_id` | Owner can remove admins or members. Admins can remove members |
@@ -306,7 +322,7 @@ Each `AuditEvent` has an organization-local `id`, a UTC timestamp (`created_at`)
 | Category | Actions |
 | --- | --- |
 | `organization` | `organization.created`, `organization.renamed`, `ownership.requested`, `ownership.offered`, `ownership.cancelled`, `ownership.declined`, `ownership.transferred` |
-| `people` | `member.invited`, `invitation.revoked`, `invitation.declined`, `member.joined`, `member.role_changed`, `member.removed`, `member.left` |
+| `people` | `member.invited`, `invitation.resent`, `invitation.revoked`, `invitation.declined`, `member.joined`, `member.role_changed`, `member.removed`, `member.left` |
 | `teams` | `team.created`, `team.renamed`, `team.member_added`, `team.member_removed`, `team.deleted` |
 
 An invitation entry means the local inbox or mail queue accepted the message. SMTP delivery can still fail. The log covers built-in organization changes only. Switching organizations, signing in and custom application writes do not create events.
