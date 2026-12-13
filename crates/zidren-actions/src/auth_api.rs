@@ -11,7 +11,7 @@ pub struct Session {
 }
 
 pub struct Auth<'a>(&'a Context);
-pub struct AuthMut<'a>(&'a mut Context);
+pub struct AuthMut<'a>(pub(super) &'a mut Context);
 
 impl Context {
     pub fn auth(&self) -> Auth<'_> {
@@ -24,6 +24,10 @@ impl Context {
 }
 
 impl<'a> Auth<'a> {
+    pub fn list_passkeys(&self) -> Result<Vec<PasskeyInfo>> {
+        passkeys::list(self.0)
+    }
+
     pub fn two_factor_setup(&self) -> Result<Option<TwoFactorSetup>> {
         two_factor::setup(self.0)
     }
@@ -258,6 +262,13 @@ pub(super) fn submit(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
             }
         }
         "auth.sign_out" => ctx.auth_mut().sign_out(),
+        "auth.remove_passkey" => {
+            let input: passkeys::Removal = form.parse()?;
+            ctx.auth_mut()
+                .remove_passkey(&input.id, &input.current_password, &input.code)?;
+            ctx.success("Passkey removed.");
+            Ok(())
+        }
         "auth.begin_two_factor" => {
             let input: FactorChange = form.parse()?;
             ctx.auth_mut().begin_two_factor(&input.current_password)

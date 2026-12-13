@@ -43,6 +43,23 @@ function patch(parent, incoming) {
   }
 }
 
+// The release compiler removes this branch from apps without passkey forms.
+const enablePasskeys = true;
+async function passkeyResponse(options) {
+  const api = globalThis.PublicKeyCredential;
+  const create = !!options.user;
+  const parse = create ? api?.parseCreationOptionsFromJSON : api?.parseRequestOptionsFromJSON;
+  if (!parse || !api.prototype.toJSON) throw "unsupported";
+  try {
+    const request = {publicKey: parse.call(api, options)};
+    const credential = await (create ? navigator.credentials.create(request) : navigator.credentials.get(request));
+    if (!credential) throw "cancelled";
+    return JSON.stringify(credential.toJSON());
+  } catch {
+    throw "passkey";
+  }
+}
+
 const pending = new WeakSet();
 document.addEventListener("submit", event => {
   const form = event.target;
@@ -57,12 +74,28 @@ document.addEventListener("submit", event => {
   queue = (queue || Promise.resolve()).then(async () => {
     if (!form.isConnected) return;
     document.querySelector("[data-zidren-error]")?.remove();
-    const response = await fetch(destination, {
+    const post = body => fetch(destination, {
       method: "POST", body, mode: "same-origin", redirect: "error",
       headers: { "X-Zidren-Action": "1" }
     });
+    const login = enablePasskeys && body.get("_action") === "auth.sign_in_passkey";
+    const code = login && body.get("code");
+    if (login) body.delete("code");
+    let response = await post(body);
     if (response.status !== 200 && response.status !== 422) throw response.status;
-    const page = await response.json();
+    let page = await response.json();
+    if (enablePasskeys && response.ok && page.passkey) {
+      const credential = await passkeyResponse(page.passkey);
+      if (!form.isConnected) return;
+      const proof = new URLSearchParams({credential});
+      if (code) proof.set("code", code);
+      for (const key of ["_action", "_csrf"]) {
+        if (body.has(key)) proof.set(key, body.get(key));
+      }
+      response = await post(proof);
+      if (response.status !== 200 && response.status !== 422) throw response.status;
+      page = await response.json();
+    }
     const { program, reset, redirect } = page;
     if (response.ok && redirect) {
       const url = new URL(redirect, location.origin);
@@ -88,7 +121,9 @@ document.addEventListener("submit", event => {
     const alert = document.createElement("p");
     alert.setAttribute("role", "alert");
     alert.setAttribute("data-zidren-error", "");
-    alert.textContent = status === 403 ? "Access denied. Check your session." :
+    alert.textContent = enablePasskeys && status === "unsupported" ? "Passkeys require a modern browser on HTTPS or localhost." :
+      enablePasskeys && status === "passkey" ? "Passkey request cancelled or unavailable. Try again." :
+      status === 403 ? "Access denied. Check your session." :
       "Could not confirm the change. Check your connection and try again.";
     form.before(alert);
   }).finally(() => {

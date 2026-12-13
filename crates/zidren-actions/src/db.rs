@@ -23,6 +23,21 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
             expires INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS zidren_expiry ON zidren_sessions(expires);
+        CREATE TABLE IF NOT EXISTS zidren_passkey_users(
+            user_id INTEGER PRIMARY KEY REFERENCES zidren_users(id) ON DELETE CASCADE,
+            handle TEXT NOT NULL UNIQUE
+        );
+        CREATE TABLE IF NOT EXISTS zidren_passkeys(
+            credential_id BLOB PRIMARY KEY NOT NULL, public_id TEXT NOT NULL UNIQUE,
+            user_id INTEGER NOT NULL REFERENCES zidren_passkey_users(user_id) ON DELETE CASCADE,
+            name TEXT NOT NULL, data TEXT NOT NULL, created INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS zidren_passkeys_user ON zidren_passkeys(user_id);
+        CREATE TABLE IF NOT EXISTS zidren_passkey_challenges(
+            session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
+            state TEXT NOT NULL, expires INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS zidren_passkey_expiry ON zidren_passkey_challenges(expires);
         CREATE TABLE IF NOT EXISTS zidren_totp_setup(
             session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
             secret BLOB NOT NULL, expires INTEGER NOT NULL

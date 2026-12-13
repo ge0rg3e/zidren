@@ -19,6 +19,9 @@ pub const AUTH_ACTIONS: &[&str] = &[
     "request_password_reset",
     "reset_password",
     "change_password",
+    "register_passkey",
+    "sign_in_passkey",
+    "remove_passkey",
     "begin_two_factor",
     "confirm_two_factor",
     "disable_two_factor",
@@ -31,6 +34,8 @@ pub const AUTH_FIELDS: &[&str] = &[
     "providers",
     "mail_enabled",
     "mail_preview",
+    "passkeys_available",
+    "passkeys",
     "two_factor_available",
     "two_factor_setup",
     "recovery_codes",
@@ -55,6 +60,7 @@ pub struct Unit {
     /// None for static templates, an empty set for read-only authentication.
     pub auth: Option<BTreeSet<String>>,
     pub reads_sessions: bool,
+    pub reads_passkeys: bool,
     pub render: Option<zidren_runtime::RenderMode>,
     pub ops: Vec<Op>,
     pub css: String,
@@ -89,6 +95,7 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
     Ok(Unit {
         auth: (p.reads_auth.any.get() || !p.auth_actions.is_empty()).then_some(p.auth_actions),
         reads_sessions: p.reads_auth.sessions.get(),
+        reads_passkeys: p.reads_auth.passkeys.get(),
         render: p.render,
         ops,
         css,
@@ -100,6 +107,7 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
 struct AuthReads {
     any: Cell<bool>,
     sessions: Cell<bool>,
+    passkeys: Cell<bool>,
 }
 
 struct Parser<'s> {

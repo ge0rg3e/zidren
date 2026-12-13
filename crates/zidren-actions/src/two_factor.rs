@@ -207,7 +207,7 @@ fn issue_codes(tx: &Transaction<'_>, user: i64) -> Result<Vec<String>> {
     Ok(codes)
 }
 
-fn password(ctx: &Context, value: &str) -> Result<User> {
+pub(super) fn password(ctx: &Context, value: &str) -> Result<User> {
     let user = ctx.require_user()?;
     let hash: String = ctx
         .db
@@ -223,7 +223,7 @@ fn password(ctx: &Context, value: &str) -> Result<User> {
     Ok(user.clone())
 }
 
-fn active(tx: &Transaction<'_>, id: i64, session: &str) -> Result<()> {
+pub(super) fn active(tx: &Transaction<'_>, id: i64, session: &str) -> Result<()> {
     if !tx.query_row("SELECT EXISTS(SELECT 1 FROM zidren_sessions WHERE token_hash=?1 AND user_id=?2 AND expires>unixepoch())",
         params![session,id], |row|row.get::<_,bool>(0))? {
         return Err(Error::Forbidden);

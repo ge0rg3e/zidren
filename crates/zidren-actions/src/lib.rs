@@ -9,6 +9,8 @@ mod mail;
 mod oauth;
 pub use oauth::AuthProvider;
 pub mod orm;
+mod passkeys;
+pub use passkeys::PasskeyInfo;
 mod recovery;
 mod sessions;
 mod two_factor;
@@ -104,6 +106,7 @@ struct App {
     mailer: mail::Mailer,
     oauth: oauth::Providers,
     auth_api: auth_api::Endpoints,
+    passkeys: Option<Arc<passkeys::Provider>>,
     factor_key: Option<Arc<two_factor::Key>>,
     secure: bool,
     site: LiveSite,
@@ -203,7 +206,30 @@ impl App {
                 {
                     return Err(Error::Forbidden);
                 }
-                auth_api::submit(&mut ctx, &action_name, &form)
+                if matches!(
+                    action_name.as_str(),
+                    "auth.register_passkey" | "auth.sign_in_passkey"
+                ) {
+                    let enhanced = headers.get("x-zidren-action").is_some_and(|v| v == "1");
+                    if !enhanced {
+                        Err(invalid("Passkeys require the Zidren browser runtime."))
+                    } else {
+                        match passkeys::submit(&mut ctx, &action_name, &form) {
+                            Ok(Some(options)) => {
+                                let response = (
+                                    [(header::CONTENT_TYPE, "application/json")],
+                                    json!({"passkey": options}).to_string(),
+                                )
+                                    .into_response();
+                                return Ok(finish(response, &ctx, self.secure));
+                            }
+                            Ok(None) => Ok(()),
+                            Err(e) => Err(e),
+                        }
+                    }
+                } else {
+                    auth_api::submit(&mut ctx, &action_name, &form)
+                }
             } else {
                 action.ok_or(Error::Forbidden)?(&mut ctx, &action_name, &form)
             };
@@ -265,12 +291,16 @@ impl App {
                 let mut public = json!({
                     "signed_in": session.is_some(),
                     "session": session,
+                    "passkeys_available": ctx.passkeys.is_some(),
                     "two_factor_available": ctx.factor_key.is_some(),
                     "recovery_codes": ctx.recovery_codes,
                     "providers": ctx.auth().providers(),
                     "mail_enabled": ctx.mail_enabled(),
                     "mail_preview": ctx.mail_preview()
                 });
+                if site.passkey_routes.contains(route) {
+                    public["passkeys"] = json!(ctx.auth().list_passkeys()?);
+                }
                 if site.session_routes.contains(route) {
                     public["sessions"] = json!(ctx.auth().list_sessions()?);
                 }
@@ -352,6 +382,11 @@ impl App {
             self.oauth.public.clone(),
         )?;
         ctx.device = sessions::device_label(headers);
+        ctx.passkeys = self
+            .passkeys
+            .as_ref()
+            .filter(|p| p.accepts(headers, write))
+            .cloned();
         ctx.factor_key = self.factor_key.clone();
         Ok(ctx)
     }
@@ -438,6 +473,7 @@ pub async fn serve_with_orm(
         });
     let factor_key = two_factor::configure(&db, local_setup)?;
     let app = Arc::new(App {
+        passkeys: passkeys::configure(listener.local_addr()?, secure, dev)?,
         factor_key,
         db,
         orm,

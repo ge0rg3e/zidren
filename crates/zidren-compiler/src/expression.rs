@@ -68,6 +68,8 @@ fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> Result<Expr
                 auth.any.set(true);
                 if key == "sessions" {
                     auth.sessions.set(true);
+                } else if key == "passkeys" {
+                    auth.passkeys.set(true);
                 }
                 return Ok(Expr::Field(
                     Box::new(Expr::Var("$auth".into())),

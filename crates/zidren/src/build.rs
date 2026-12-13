@@ -178,6 +178,10 @@ version="2"
     if native {
         bundle!("zidren-actions");
         write(
+            &dir.join("zidren-actions/src/passkeys.rs"),
+            include_str!("../../zidren-actions/src/passkeys.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/two_factor.rs"),
             include_str!("../../zidren-actions/src/two_factor.rs"),
         )?;
@@ -380,6 +384,9 @@ if dev || migrate{
             writeln!(src, "site.templates.insert({key:?}.into(),{});", emit(ops))?;
         }
         for route in &site.routes {
+            if site.passkey_routes.contains(route) {
+                writeln!(src, "site.passkey_routes.insert({route:?}.into());")?;
+            }
             if site.session_routes.contains(route) {
                 writeln!(src, "site.session_routes.insert({route:?}.into());")?;
             }

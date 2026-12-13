@@ -48,6 +48,7 @@ fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
     assert!(!site.auth_routes.contains_key("/"));
     assert!(site.auth_routes["/account"].is_empty());
     assert!(site.session_routes.is_empty());
+    assert!(site.passkey_routes.is_empty());
     assert_eq!(
         site.auth_routes["/account/new"],
         ["auth.sign_up_email".into()].into()
@@ -58,7 +59,18 @@ fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
         "{#each auth.sessions as s (s.id)}{s.device}{/each}",
     );
     write(root, "app/routes/devices/page.zidren", "<Devices />");
+    write(
+        root,
+        "app/components/Keys.zidren",
+        "{#each auth.passkeys as key (key.id)}{key.name}{/each}<form action={auth.register_passkey}></form>",
+    );
+    write(root, "app/routes/keys/page.zidren", "<Keys />");
     let updated = zidren::load(root).unwrap();
+    assert_eq!(updated.passkey_routes, ["/keys".into()].into());
+    assert_eq!(
+        updated.auth_routes["/keys"],
+        ["auth.register_passkey".into()].into()
+    );
     assert_eq!(updated.session_routes, ["/devices".into()].into());
     assert!(updated.auth_routes["/devices"].is_empty());
     write(

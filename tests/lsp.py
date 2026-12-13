@@ -75,6 +75,8 @@ def main(root):
     fields = {entry["label"] for entry in replies[10]["result"]}
     assert {"request_verification", "verify_email", "request_password_reset", "reset_password"} <= actions
     assert {"revoke_session", "revoke_other_sessions", "change_password"} <= actions
+    assert {"register_passkey", "sign_in_passkey", "remove_passkey"} <= actions
+    assert {"passkeys_available", "passkeys"} <= fields
     assert {"begin_two_factor", "confirm_two_factor", "regenerate_recovery_codes", "disable_two_factor"} <= actions
     assert {"two_factor_available", "two_factor_setup", "recovery_codes"} <= fields
     assert {"has_password", "two_factor_enabled"} <= {entry["label"] for entry in replies[11]["result"]}

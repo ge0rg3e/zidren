@@ -112,6 +112,8 @@ impl Context {
             params![password_hash,id,hash,RESET])? != 1 {
             return Err(bad_code());
         }
+        // Account recovery must also remove previously enrolled sign-in keys.
+        tx.execute("DELETE FROM zidren_passkeys WHERE user_id=?1", [id])?;
         tx.execute("DELETE FROM zidren_sessions WHERE user_id=?1", [id])?;
         tx.execute("DELETE FROM zidren_codes WHERE user_id=?1", [id])?;
         tx.commit()?;

@@ -111,6 +111,18 @@ fn asset(
 pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Result<()> {
     let bindings = include_str!("../../zidren-runtime/src/bindings.js");
     let actions = include_str!("../../zidren-runtime/src/actions.js");
+    let stripped;
+    let actions = if site.auth_routes.values().any(|names| {
+        names.contains("auth.register_passkey") || names.contains("auth.sign_in_passkey")
+    }) {
+        actions
+    } else {
+        stripped = actions.replace(
+            "const enablePasskeys = true;",
+            "const enablePasskeys = false;",
+        );
+        &stripped
+    };
     let navigation = include_str!("../../zidren-runtime/src/navigation.js");
     // All pages in a client-routed application share one module. A static
     // entry page can later visit a page with bindings and server actions.
