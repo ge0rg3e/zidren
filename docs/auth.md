@@ -58,6 +58,27 @@ match name {
 
 Registration signs the new account in immediately. Signing in and registering require an anonymous session. See [email verification and password recovery](full-stack.md#email-and-recovery) for verification codes and mail setup.
 
+## Two-factor authentication
+
+Run `zidren dev` in [examples/auth](../examples/auth). Create a password account and open **Two-factor authentication**. Enter the current password, scan the QR code in an authenticator app and confirm a six-digit code. Save the eight recovery codes immediately. Wait for a new code before signing in again.
+
+On loopback, development generates an encryption key in `.zidren/2fa.key` when the app declares `auth.begin_two_factor`. Keep that file private and out of version control. In production, store 32 random bytes as 64 lowercase hex characters in the server secret `ZIDREN_2FA_KEY`. Use the same key on every instance and across restarts. Back it up separately from the database. Run the new binary's `migrate` command before serving requests. Without a configured key, production leaves setup disabled on a fresh database and refuses startup if enrolled accounts already exist.
+
+Update all sign-in forms before enabling enrollment. The built-in `auth.sign_in_email` form and optional JSON sign-in endpoint accept a `code` field alongside `email` and `password`. Use a text input so the field also accepts recovery codes. Password-only calls cannot sign in an enrolled account. The Rust equivalent is `ctx.auth_mut().sign_in_email_with_code(&email, &password, &code)?`.
+
+The [setup page](../examples/auth/app/routes/two-factor/page.zidren) shows the complete flow. Offer it when `auth.two_factor_available` is true and the signed-in user has `auth.session.has_password`. Read `auth.session.two_factor_enabled` for current enrollment.
+
+| Form action | Input fields | Rust method on `ctx.auth_mut()` |
+| --- | --- | --- |
+| `auth.begin_two_factor` | `current_password` | `begin_two_factor(password)?` |
+| `auth.confirm_two_factor` | `code` | `confirm_two_factor(code)?` |
+| `auth.regenerate_recovery_codes` | `current_password`, `code` | `regenerate_recovery_codes(password, code)?` |
+| `auth.disable_two_factor` | `current_password`, `code` | `disable_two_factor(password, code)?` |
+
+Setup expires after ten minutes and belongs to the requesting session. On a route declaring the confirmation form, `auth.two_factor_setup.pending` indicates when to display `secret`, `view_box` and `qr_path`. Custom loaders can use `ctx.auth().two_factor_setup()?`. QR generation is local. Keep third-party scripts and recording tools off this page.
+
+Confirmation and replacement return the recovery codes once. Render `auth.recovery_codes` on the same page as the form. Custom Rust actions receive the codes directly and must show them privately. Changing the factor or replacing codes rotates the session, ends other sessions and revokes outstanding email codes. Password reset leaves 2FA enabled. Users need an authenticator or an unused recovery code to get back in.
+
 ## Manage active sessions
 
 Place the following in a page such as `app/routes/sessions/page.zidren`. Open the same account in two separate browser profiles, then visit the page to see both sign-ins. Tabs sharing one cookie count as a single session.
@@ -220,6 +241,8 @@ python tests/auth_recovery.py
 python tests/sessions.py
 python tests/password.py
 python tests/password.py --release
+python tests/two_factor.py
+python tests/two_factor.py --release
 cargo test --release --locked -p zidren-actions oauth
 ```
 
