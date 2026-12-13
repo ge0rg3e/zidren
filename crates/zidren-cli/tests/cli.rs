@@ -94,3 +94,45 @@ fn runtime_errors_use_custom_error_template() {
     assert_eq!(site.page(&"/".parse().unwrap(), false).status(), 500);
     assert_eq!(site.page(&"/missing".parse().unwrap(), false).status(), 404);
 }
+#[test]
+fn generators_create_editable_files_without_overwriting() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "zidren.toml", "name='Test'");
+    for args in [
+        ["make", "page", "posts/[id]"],
+        ["make", "layout", "posts"],
+        ["make", "component", "Avatar"],
+        ["make", "migration", "posts"],
+        ["make", "migration", "comments"],
+        ["ui", "add", "Panel"],
+    ] {
+        assert!(run(root, &args).status.success(), "{args:?}");
+    }
+    assert!(root.join("database/migrations/002_comments.sql").is_file());
+    assert!(run(root, &["check"]).status.success());
+    assert!(!run(root, &["make", "page", "../escape"]).status.success());
+    assert!(!run(root, &["make", "page", "posts/[id]"]).status.success());
+    assert!(!run(root, &["ui", "add", "Alert", "Panel"]).status.success());
+    assert!(!root.join("app/components/Alert.zidren").exists());
+    assert!(
+        run(root, &["make", "server", "posts/[id]"])
+            .status
+            .success()
+    );
+    assert!(root.join("app/routes/posts/[id]/server.rs").is_file());
+}
+
+#[test]
+fn studio_template_contains_rust_handlers_and_migrations() {
+    let tmp = tempdir().unwrap();
+    assert!(
+        run(tmp.path(), &["new", "studio", "--template", "studio"])
+            .status
+            .success()
+    );
+    let root = tmp.path().join("studio");
+    assert!(zidren::has_backend(&root).unwrap());
+    assert!(root.join("database/migrations/001_tasks.sql").is_file());
+    assert!(zidren::load(&root).is_ok());
+}

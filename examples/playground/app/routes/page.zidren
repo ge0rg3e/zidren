@@ -15,7 +15,7 @@
     <img src="/layers.svg" width="460" height="420" alt="" />
   </section>
   <div class="links">
-    <Card title="Components" href="/guide/components" number="01">Pass props and compose your first view.</Card>
+    <Card title="Components" href="/ui" number="01">Try six editable interface components.</Card>
     <Card title="Routing" href="/guide/routing" number="02">Create a page with a dynamic URL.</Card>
     <Card title="Command line" href="/guide/cli" number="03">Check your project and build for production.</Card>
   </div>

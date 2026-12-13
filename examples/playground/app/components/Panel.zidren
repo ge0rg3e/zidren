@@ -1,0 +1,11 @@
+<script>
+  prop title
+</script>
+<section>
+  <h2>{title}</h2>
+  <slot />
+</section>
+<style>
+  section { background:var(--z-panel,#fff); color:var(--z-text,#181818); border:1px solid var(--z-border,#deded8); border-radius:16px; padding:24px }
+  h2 { font-size:19px; line-height:1.3; letter-spacing:-.03em; margin:0 0 16px }
+</style>

@@ -1,0 +1,9 @@
+<script>
+  prop href
+</script>
+<a href={href}><slot /><span aria-hidden="true">→</span></a>
+<style>
+  a { display:inline-flex; gap:20px; align-items:center; justify-content:center; border-radius:9px; background:var(--z-accent,#191919); color:var(--z-on-accent,#fff); text-decoration:none; padding:12px 18px; font-size:15px; font-weight:600 }
+  a:hover { filter:brightness(1.3) }
+  a:focus-visible { outline:3px solid #ff5714; outline-offset:3px }
+</style>

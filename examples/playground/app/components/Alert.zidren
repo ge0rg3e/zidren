@@ -1,0 +1,14 @@
+<script>
+  prop title
+  let mut visible = true
+</script>
+<div hidden={!visible} role="status">
+  <strong>{title}</strong>
+  <p><slot /></p>
+  <button type="button" aria-label="Dismiss" onclick={() => visible = false}>×</button>
+</div>
+<style>
+  div { position:relative; background:#fff0df; color:#812d0e; border:1px solid #ffca9d; padding:14px 40px 14px 14px; border-radius:10px; font-size:15px }
+  p { margin:4px 0 0 }
+  button { position:absolute; top:6px; right:6px; width:34px; height:34px; border:none; background:none; color:inherit; font-size:23px; cursor:pointer }
+</style>

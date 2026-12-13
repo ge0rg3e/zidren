@@ -1,0 +1,12 @@
+<script>
+  prop title
+</script>
+<details>
+  <summary>{title}</summary>
+  <p><slot /></p>
+</details>
+<style>
+  details { border-bottom:1px solid var(--z-border,#deded8); padding:10px 0 }
+  summary { cursor:pointer; font-weight:600 }
+  p { margin:10px 0; line-height:1.55 }
+</style>

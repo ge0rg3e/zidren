@@ -1,3 +1,4 @@
+mod make;
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 use std::{
@@ -32,6 +33,16 @@ enum Action {
     Build,
     /// Validate routes, expressions, components and styles.
     Check,
+    /// Generate pages, layouts, components, Rust handlers and migrations.
+    Make {
+        #[command(subcommand)]
+        command: make::Make,
+    },
+    /// List or copy editable UI components.
+    Ui {
+        #[command(subcommand)]
+        command: make::Ui,
+    },
     /// Manage the SQLite database for server routes.
     Db {
         #[command(subcommand)]
@@ -117,6 +128,8 @@ async fn main() -> Result<()> {
     let root = std::env::current_dir()?;
     match Cli::parse().command {
         Action::New { path, template } => new(&path, template)?,
+        Action::Make { command } => make::make(&root, command)?,
+        Action::Ui { command } => make::ui(&root, command)?,
         Action::Db {
             command: Database::Migrate,
         } => {

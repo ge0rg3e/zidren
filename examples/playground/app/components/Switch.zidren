@@ -1,0 +1,16 @@
+<script>
+  prop label
+  prop name
+</script>
+<label>
+  {label}
+  <input type="checkbox" role="switch" name={name} />
+</label>
+<style>
+  label { display:flex; align-items:center; gap:16px; justify-content:space-between; padding:8px 0; cursor:pointer }
+  input { appearance:none; cursor:pointer; padding:3px; margin:0; border:0; border-radius:20px; width:44px; height:26px; flex:none; background:#878783 }
+  input::before { content:""; display:block; width:20px; height:20px; border-radius:50%; background:white }
+  input:checked { background:var(--z-accent,#181818) }
+  input:checked::before { transform:translateX(18px) }
+  input:focus-visible { outline:3px solid #ff5714; outline-offset:3px }
+</style>

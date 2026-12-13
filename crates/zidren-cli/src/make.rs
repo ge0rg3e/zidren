@@ -1,0 +1,178 @@
+use anyhow::{Context, Result, bail, ensure};
+use clap::Subcommand;
+use std::{
+    fs::{self, File},
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+#[derive(Subcommand)]
+pub enum Make {
+    /// Add a page at a path such as posts/[id].
+    Page { route: String },
+    /// Add a route layout with a slot.
+    Layout { route: String },
+    /// Attach a Rust loader and action handler to an existing page.
+    Server { route: String },
+    /// Add a PascalCase component.
+    Component { name: String },
+    /// Create a numbered SQL migration.
+    Migration { name: String },
+}
+
+#[derive(Subcommand)]
+pub enum Ui {
+    /// Show the available component names.
+    List,
+    /// Copy the components into app/components.
+    Add {
+        #[arg(required = true)]
+        names: Vec<String>,
+    },
+}
+
+macro_rules! kit {
+    ($($name:literal),+)=>{&[$(($name,include_str!(concat!("../../../examples/playground/app/components/",$name,".zidren")))),+]}
+}
+const KIT: &[(&str, &str)] = kit!["Button", "Panel", "Field", "Alert", "Switch", "Disclosure"];
+
+fn write(root: &Path, path: &Path, source: &str) -> Result<()> {
+    let parent = path.parent().unwrap();
+    let mut dir = root.to_owned();
+    for piece in parent.strip_prefix(root)? {
+        dir.push(piece);
+        if !dir.exists() {
+            fs::create_dir(&dir)?
+        }
+        ensure!(
+            dir.canonicalize()?.starts_with(root.canonicalize()?),
+            "Path outside project"
+        );
+    }
+    let mut file = File::create_new(path).with_context(|| {
+        format!(
+            "Cannot create {}. Existing files are preserved.",
+            path.display()
+        )
+    })?;
+    file.write_all(source.as_bytes())?;
+    println!("Created {}", path.strip_prefix(root)?.display());
+    Ok(())
+}
+
+pub fn ui(root: &Path, command: Ui) -> Result<()> {
+    match command {
+        Ui::List => {
+            for (name, _) in KIT {
+                println!("{name}")
+            }
+        }
+        Ui::Add { names } => {
+            zidren::config(root)?;
+            let mut selected = std::collections::BTreeMap::new();
+            for name in names {
+                let Some((name, source)) = KIT.iter().find(|(k, _)| k.eq_ignore_ascii_case(&name))
+                else {
+                    bail!("Unknown component '{name}'. Run zidren ui list.")
+                };
+                let path = root.join("app/components").join(format!("{name}.zidren"));
+                ensure!(!path.exists(), "{} already exists", path.display());
+                selected.insert(path, *source);
+            }
+            for (file, source) in selected {
+                write(root, &file, source)?
+            }
+        }
+    }
+    Ok(())
+}
+
+fn identifier(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+fn folder(root: &Path, route: &str) -> Result<PathBuf> {
+    let mut dir = root.join("app/routes");
+    if route == "/" {
+        return Ok(dir);
+    }
+    for part in route.trim_matches('/').split('/') {
+        let valid = if let Some(key) = part.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
+            identifier(key) && !key.as_bytes()[0].is_ascii_digit()
+        } else {
+            identifier(&part.replace('-', "_"))
+        };
+        ensure!(valid, "Expected a route such as / or posts/[id]");
+        dir.push(part);
+    }
+    Ok(dir)
+}
+pub fn make(root: &Path, cmd: Make) -> Result<()> {
+    zidren::config(root)?;
+    match cmd {
+        Make::Page { route } => write(
+            root,
+            &folder(root, &route)?.join("page.zidren"),
+            "<main>\n  <h1>New page</h1>\n</main>\n",
+        ),
+        Make::Layout { route } => write(
+            root,
+            &folder(root, &route)?.join("layout.zidren"),
+            "<section>\n  <slot />\n</section>\n",
+        ),
+        Make::Server { route } => {
+            let dir = folder(root, &route)?;
+            ensure!(
+                dir.join("page.zidren").is_file(),
+                "Create the page before attaching its server"
+            );
+            write(
+                root,
+                &dir.join("server.rs"),
+                r#"use zidren_actions::{Context, Data, Error, Form, Result, json};
+
+pub fn load(_ctx: &Context) -> Result<Data> {
+    Ok(json!({"title": "New page"}))
+}
+
+pub fn action(_ctx: &mut Context, _name: &str, _form: &Form) -> Result<()> {
+    Err(Error::Forbidden)
+}
+"#,
+            )
+        }
+        Make::Component { name } => {
+            ensure!(
+                identifier(&name) && name.as_bytes()[0].is_ascii_uppercase(),
+                "Use a PascalCase component name"
+            );
+            write(
+                root,
+                &root.join("app/components").join(format!("{name}.zidren")),
+                "<section>\n  <slot />\n</section>\n",
+            )
+        }
+        Make::Migration { name } => {
+            ensure!(identifier(&name), "Use a name such as create_posts");
+            let dir = root.join("database/migrations");
+            let mut number = 0_u32;
+            if dir.exists() {
+                for entry in fs::read_dir(&dir)? {
+                    let filename = entry?.file_name();
+                    if let Some((prefix, _)) = filename.to_string_lossy().split_once('_')
+                        && let Ok(n) = prefix.parse::<u32>()
+                    {
+                        number = number.max(n);
+                    }
+                }
+            }
+            let next = number
+                .checked_add(1)
+                .context("Migration counter overflow")?;
+            write(
+                root,
+                &dir.join(format!("{next:03}_{name}.sql")),
+                &format!("-- {name}\n"),
+            )
+        }
+    }
+}

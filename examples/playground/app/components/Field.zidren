@@ -1,0 +1,11 @@
+<script>
+  prop name
+  prop label
+  prop placeholder
+</script>
+<label>{label}<input name={name} placeholder={placeholder} /></label>
+<style>
+  label { font-weight:600; font-size:14px; display:block }
+  input { background:var(--z-panel,#fff); color:var(--z-text,#181818); font-size:16px; box-sizing:border-box; width:100%; margin-top:6px; padding:12px; border:1px solid var(--z-border,#c8c8c2); border-radius:9px }
+  input:focus-visible { outline:2px solid #ff5714; outline-offset:1px }
+</style>
