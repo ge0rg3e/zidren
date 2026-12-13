@@ -58,7 +58,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 | [Playground](examples/playground) | [Interface kit](http://127.0.0.1:3000/ui) | Toggle switches, dismiss a notice and inspect component source |
 | [Studio](examples/studio) | [Daymark](http://127.0.0.1:3001/) | Try a private guest workspace or register to save tasks across sessions |
 
-Studio includes Rust handlers, registration, email verification, password recovery, session cookies and a SQLite task manager. Run `zidren mail` in the app directory to see local codes. The initial Rust build can take a few minutes. In a fresh directory, create your own copy with
+Studio includes Rust handlers, registration, email verification, password recovery, session cookies and a SQLite task manager. Choose **Try the live demo**, then open `/api/tasks?status=open` in the same browser to see your tasks through the [JSON API](docs/full-stack.md#json-api-routes). Run `zidren mail` in the app directory to see local codes. The initial Rust build can take a few minutes. In a fresh directory, create your own copy with
 
 ```sh
 zidren new dashboard --template studio
@@ -73,6 +73,7 @@ New projects default to port 3000. Guest tasks are removed on sign-out. Use samp
 ```sh
 zidren make page projects
 zidren make server projects
+zidren make api api/projects
 zidren make layout projects
 zidren make component ProjectRow
 zidren make migration create_projects
@@ -86,7 +87,7 @@ The generators preserve existing files. Edit the new SQL migration before starti
 
 ## Build and run
 
-Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. Applications with `server.rs` require persistent SQLite storage. Run the executable with the `migrate` argument against that database before serving, then run it without arguments. Keep the same working directory or specify an absolute `ZIDREN_DB` path. Never put the database or secrets under `public/`.
+Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. Applications with `server.rs` or `api.rs` require persistent SQLite storage. Run the executable with the `migrate` argument against that database before serving, then run it without arguments. Keep the same working directory or specify an absolute `ZIDREN_DB` path. Never put the database or secrets under `public/`.
 
 - [Component syntax, routing and client state](docs/components.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
@@ -111,5 +112,7 @@ With the current CLI, Playwright for Python and Chromium installed, run `python 
 Run `python tests/lsp.py` to exercise the installed CLI over stdio. Build the Catalog with `zidren build` inside `examples/catalog`, then run `python tests/catalog.py` from the repository root to verify filtering and history in Chromium with JavaScript enabled and disabled.
 
 After installing the current CLI, run `python tests/smoke.py` to verify scaffolding, live compilation, recovery and standalone rendering. Build the Studio example with `zidren build` from `examples/studio`, then run `python tests/studio.py` from the repository root to verify migrations, form validation, account isolation and persistence in a temporary directory.
+
+Run `python tests/api.py` against the Studio build to verify JSON requests, validation, access controls and changes shared with page actions.
 
 Build the Playground example from `examples/playground` with `zidren build`. With Playwright for Python and Chromium installed, run `python tests/reactivity.py` from the repository root to verify independent updates in development and production. Run `python tests/navigation.py` to check history traversal, route styles and session changes in both demos. The command `python tests/studio_browser.py` verifies that actions update the current page without navigation. After running `zidren dev` in `examples/studio` at least once with the current CLI, use `python tests/recovery.py` to exercise the development binary and local mail in a disposable project.

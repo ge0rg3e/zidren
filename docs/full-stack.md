@@ -64,6 +64,68 @@ Use `{#each data.tasks as task (task.id)}` to keep draft edits with their record
 
 The loader returns JSON. Template fields resolve at render time. Supported values include strings, booleans, signed integers, objects and lists. Null becomes empty text. Use `ctx.params` for route parameters and `ctx.db` for parameterized SQLite queries. The built-in form parser deserializes the body into a Rust struct.
 
+## JSON API routes
+
+Run `zidren make api api/projects/[id]` in a project. Zidren creates `app/routes/api/projects/[id]/api.rs`. Start or restart `zidren dev`, then open `/api/projects/42`. The generated public GET handler returns `{"ok":true,"params":{"id":"42"}}`.
+
+The route argument is the entire URL path. Use any prefix. Pages and APIs share route matching, so a static path wins over a parameter and two handlers cannot claim the same route pattern. API-only apps can omit pages. Run `zidren check` to see the registered paths and compile their Rust functions.
+
+This public example uses the shared notebook table above. Anyone with access to the app can count and add notes. For private data, call `ctx.require_user()?` and scope each query to the user's ID as in Studio.
+
+```rust
+// app/routes/api/notes/api.rs
+use serde::Deserialize;
+use zidren_actions::{Context, Data, Result, invalid, json};
+
+#[derive(Deserialize)]
+pub struct Note {
+    body: String,
+}
+
+pub fn get(ctx: &Context) -> Result<Data> {
+    let count: i64 = ctx.db.query_row("SELECT count(*) FROM notes", [], |row| row.get(0))?;
+    Ok(json!({"count": count}))
+}
+
+pub fn post(ctx: &Context, input: Note) -> Result<Data> {
+    let body = input.body.trim();
+    if !(1..=200).contains(&body.chars().count()) {
+        return Err(invalid("Enter 1 to 200 characters."));
+    }
+    ctx.db.execute("INSERT INTO notes(body) VALUES (?1)", [body])?;
+    Ok(json!({"id": ctx.db.last_insert_rowid(), "body": body}))
+}
+```
+
+Define only the methods the route supports. Each function returns `Result<Data>`. Use `ctx.params` for path parameters and `ctx.query.get("status")` for query values. Share Rust helpers between handlers by defining them in `app/lib.rs` and importing them with `use crate::app;`.
+
+| Rust function | HTTP method | Success |
+| --- | --- | --- |
+| `get(&Context)` | GET or HEAD | 200, no body for HEAD |
+| `post(&Context, T)` | POST | 201 |
+| `put(&Context, T)` | PUT | 200 |
+| `patch(&Context, T)` | PATCH | 200 |
+| `delete(&Context)` | DELETE | 200 |
+
+For writes, send the session cookie and the `X-Zidren-CSRF` header from a successful API GET in the same session. Refresh both after sign-in or sign-out. For POST, PUT and PATCH, send `Content-Type: application/json` and a JSON body matching the public Rust type `T` derived with `Deserialize`. The request limit is 64 KiB.
+
+Handler errors use `{"error":"..."}`. Return `invalid(message)` for 422, `Error::Forbidden` for 403 or `Error::NotFound` for 404. The framework returns 400 for malformed JSON, 405 for unsupported methods, 413 for oversized requests and 415 for an unsupported content type. Internal errors return a generic 500 response.
+
+### Try the Studio API
+
+Choose **Try the live demo** in Studio. In a second tab on the same origin, open `/api/tasks?status=open`. Change a task in the first tab and reload the JSON tab to see the result. Each session sees only its own account's tasks.
+
+| Request | Body or filter |
+| --- | --- |
+| `GET /api/tasks` | Optional `status=open`, `done` or `all` |
+| `POST /api/tasks` | `{"title":"Publish notes","category":"Product"}` |
+| `GET /api/tasks/42` | Use an ID from the list |
+| `PUT /api/tasks/42` | `{"title":"Review notes","category":"Design","done":false}` |
+| `PATCH /api/tasks/42` | `{"done":true}` |
+| `DELETE /api/tasks/42` | No body. Returns the deleted task. |
+
+See the [collection](../examples/studio/app/routes/api/tasks/api.rs), [individual task](../examples/studio/app/routes/api/tasks/%5Bid%5D/api.rs) and [shared helpers](../examples/studio/app/lib.rs).
+
 ## Redirect after an action
 
 Use `ctx.redirect` to choose where a successful action takes the user. For example, the Studio account page signs the user out and sends them back to the welcome screen.
