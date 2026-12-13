@@ -87,6 +87,7 @@ const STARTER: &[(&str, &str)] = template!["templates/minimal";
 ];
 
 const STUDIO: &[(&str, &str)] = template!["examples/studio";
+    "app/components/TaskEditor.zidren",
     "app/routes/page.zidren", "app/routes/server.rs", "public/favicon.svg",
     "app/routes/account/page.zidren", "app/routes/account/server.rs",
     "public/sunrise.svg","database/migrations/001_tasks.sql"

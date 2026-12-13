@@ -18,6 +18,20 @@ struct Selection {
     id: i64,
 }
 
+#[derive(Deserialize)]
+struct Rename {
+    id: i64,
+    title: String,
+}
+
+fn task_title(input: &str) -> Result<&str> {
+    let title = input.trim();
+    if !(1..=120).contains(&title.chars().count()) {
+        return Err(invalid("Enter a task of 1 to 120 characters."));
+    }
+    Ok(title)
+}
+
 pub fn load(ctx: &Context) -> Result<Data> {
     let Some(user) = &ctx.user else {
         return Ok(json!({"signed_in":false,"mail":ctx.mail_enabled()}));
@@ -83,10 +97,7 @@ pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
         "add" => {
             let owner = ctx.require_user()?.id;
             let task: Task = form.parse()?;
-            let title = task.title.trim();
-            if !(1..=120).contains(&title.chars().count()) {
-                return Err(invalid("Enter a task of 1 to 120 characters."));
-            }
+            let title = task_title(&task.title)?;
             if !matches!(
                 task.category.as_str(),
                 "Design" | "Product" | "Engineering" | "Marketing"
@@ -97,6 +108,19 @@ pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
                 "INSERT INTO tasks(owner,title,category) VALUES(?1,?2,?3)",
                 params![owner, title, task.category],
             )?;
+            Ok(())
+        }
+        "rename" => {
+            let owner = ctx.require_user()?.id;
+            let edit: Rename = form.parse()?;
+            let title = task_title(&edit.title)?;
+            let changed = ctx.db.execute(
+                "UPDATE tasks SET title=?1 WHERE id=?2 AND owner=?3",
+                params![title, edit.id, owner],
+            )?;
+            if changed != 1 {
+                return Err(Error::Forbidden);
+            }
             Ok(())
         }
         "toggle" | "delete" => {

@@ -100,15 +100,19 @@ def main():
             other = b.request("demo", 303)
             assert "Write &lt;b&gt;" not in other and "2 of 5 complete" in other
             b.request("toggle", 403, id=task)
+            b.request("rename", 403, id=task, title="Wrong owner")
             b.request("delete", 403, id=task)
             signed_out = b.request("logout", 303, path="/account?from=tasks", location="/")
             assert "You signed out." in signed_out and "Try the live demo" in signed_out
             assert "You signed out." not in b.request()
+            assert "Write &lt;b&gt;" in a.request("rename", 422, id=task, title="  ")
+            a.request("rename", 303, id=task, title="  Updated <title>  ")
             assert "1 of 1 complete" in a.request("toggle", 303, id=task)
             saved_cookie = a.cookie
         with serve(binary, env) as port:
             a.port = port
-            assert "1 of 1 complete" in a.request()
+            html = a.request()
+            assert "1 of 1 complete" in html and ">Updated &lt;title&gt;<" in html
             a.request("logout", 303)
             b = Browser(port)
             b.cookie = saved_cookie

@@ -38,8 +38,8 @@
       <button aria-pressed={filter == "done"} onclick={() => filter = "done"}>Done <span>{data.completed}</span></button>
     </nav>
     <noscript>All tasks are visible. Enable JavaScript for filters.</noscript>
-    {#each data.tasks as task}
-      <article id="task-{task.id}" hidden={(filter == "open" && task.done) || (filter == "done" && !task.done)}>
+    {#each data.tasks as task (task.id)}
+      <article hidden={(filter == "open" && task.done) || (filter == "done" && !task.done)}>
         <form action={actions.toggle}>
           <input type="hidden" name="id" value={task.id} />
           <button class="task" aria-pressed={task.done}>
@@ -48,13 +48,7 @@
           </button>
         </form>
         <span class="category" data-category={task.category}>{task.category}</span>
-        <details>
-          <summary aria-label="Task options">•••</summary>
-          <form action={actions.delete}>
-            <input type="hidden" name="id" value={task.id} />
-            <button>Delete task</button>
-          </form>
-        </details>
+        <TaskEditor id={task.id} title={task.title} form={form} />
       </article>
     {/each}
     {#if data.total == 0}
@@ -166,10 +160,6 @@
   .category[data-category=Engineering] { background:#dfe9ff; color:#264f90 }
   .category[data-category=Design] { background:#eee2ff; color:#724091 }
   .category[data-category=Marketing] { background:#ddeee2; color:#355f41 }
-  article details { position:relative }
-  article summary { font-size:12px; color:#64615c; padding:10px }
-  article details form { position:absolute; z-index:2; right:0; top:95%; white-space:nowrap }
-  article details button { font-size:14px; color:#b22a09; box-shadow:0 6px 20px #0001 }
   .empty, footer { text-align:center; color:#686461; margin-top:38px; font-size:14px }
   p[role=alert] { padding:10px; color:#912d13; background:#fff1df; border-radius:8px }
   @media (max-width: 800px) {
@@ -195,7 +185,6 @@
     .composer button, .composer select { font-size:14px; padding:10px }
     article { flex-wrap:wrap; gap:3px 8px }
     article > form { flex-basis:80% }
-    article details { order:1 }
     .category { order:2; margin-left:36px }
     nav button { padding:10px 6px }
     .summary { padding:16px; background-size:46% auto }

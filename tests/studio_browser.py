@@ -115,6 +115,45 @@ def check(browser, url):
     page.close()
 
 
+def check_keyed_rows(browser, url):
+    page = browser.new_page(viewport={"width": 390, "height": 840})
+    page.set_default_timeout(6000)
+    page.goto(url)
+    page.evaluate("window.originalDocument = document")
+    page.get_by_text("Try the live demo").click()
+    rows = page.locator("article")
+    expect(rows).to_have_count(5)
+    row = rows.filter(has_text="Invite the first five teams")
+    row.locator("summary").click()
+    editor = row.get_by_label("Task title")
+    editor.fill("Draft for the first team")
+    editor.evaluate("input => window.editor = input")
+    row.locator("summary").click()
+    row.locator(".task").click()
+    expect(rows.nth(2)).to_contain_text("Invite the first five teams")
+    composer = page.get_by_label("New task")
+    composer.fill("Another task")
+    composer.press("Enter")
+    expect(rows).to_have_count(6)
+    added = rows.filter(has_text="Another task")
+    added.locator("summary").click()
+    expect(added.get_by_label("Task title")).to_have_value("Another task")
+    added.get_by_text("Delete task").click()
+    expect(rows).to_have_count(5)
+    row.locator("summary").click()
+    expect(editor).to_have_value("Draft for the first team")
+    assert editor.evaluate("input => input === window.editor")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    row.get_by_role("button", name="Save").click()
+    saved = rows.filter(has_text="Draft for the first team")
+    expect(saved.locator(".title")).to_have_text("Draft for the first team")
+    saved.get_by_label("Task title").fill("Discard this")
+    saved.get_by_role("button", name="Undo").click()
+    expect(saved.get_by_label("Task title")).to_have_value("Draft for the first team")
+    assert page.evaluate("document === window.originalDocument")
+    page.close()
+
+
 def main():
     name = "zidren-app.exe" if os.name == "nt" else "zidren-app"
     binary = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("examples/studio/dist") / name
@@ -128,6 +167,7 @@ def main():
         with serve(binary, env) as port:
             browser = pw.chromium.launch()
             check(browser, f"http://127.0.0.1:{port}/")
+            check_keyed_rows(browser, f"http://127.0.0.1:{port}/")
             browser.close()
     print("Studio updated in place through login, edits, validation and logout.")
 
