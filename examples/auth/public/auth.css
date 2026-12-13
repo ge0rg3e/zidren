@@ -11,6 +11,9 @@ button { background: #5932bc; color: white; cursor: pointer; border: 0 }
 a { color: #5932bc; display: block; margin-top: 1rem }
 [role="alert"] { color: #a42524 }
 .sessions article { border-top: 1px solid #e6e5ec; padding: 1rem 0 }
+.sessions strong { overflow-wrap: anywhere }
+details > form, details > label { margin-top: 1rem }
+form[aria-busy=true] button { opacity: .65; cursor: progress }
 .sessions span { display: inline-block; font-size: .8rem; color: #175838; background: #e4f7ed; padding: .2rem .5rem; border-radius: 1rem; margin-left: .4rem }
 .sessions article button { padding: .4rem .8rem; color: #a42524; background: #fff1f2; justify-self: start }
 main > a { margin-bottom: 1rem }

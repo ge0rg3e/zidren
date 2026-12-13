@@ -2,6 +2,9 @@
 <p>{auth.session.user.email}</p>
 <a href="/sessions">Manage sessions</a>
 {#if auth.session.has_password}<a href="/password">Change password</a>{/if}
+{#if auth.session.has_password && auth.passkeys_available}
+  <a href="/passkeys">Manage passkeys</a>
+{/if}
 {#if auth.session.has_password && auth.two_factor_available}
   <a href="/two-factor">Two-factor authentication</a>
 {/if}

@@ -1,0 +1,35 @@
+<h1>Passkeys</h1>
+{#if auth.signed_in}
+  {#if auth.session.has_password && auth.passkeys_available}
+    <p>Use your device's screen lock or a security key to sign in. Adding or removing a passkey signs you out on other devices.</p>
+    <section class="sessions">
+      {#each auth.passkeys as key (key.id)}
+        <article>
+          <strong>{key.name}</strong>
+          <small>Added {key.created_at} UTC</small>
+          <details>
+            <summary>Remove passkey</summary>
+            <form action={auth.remove_passkey}>
+              <input type="hidden" name="id" value={key.id} />
+              <PasskeyFields />
+              <button>Confirm removal</button>
+            </form>
+          </details>
+        </article>
+      {/each}
+    </section>
+    <h2>Add a passkey</h2>
+    <form action={auth.register_passkey}>
+      <label>Passkey name
+        <input name="name" placeholder="Personal laptop" maxlength="64" required />
+      </label>
+      <PasskeyFields />
+      <button>Add passkey</button>
+    </form>
+  {:else}
+    <p>Passkey setup is unavailable for this account or origin.</p>
+  {/if}
+  <a href="/">Back to account</a>
+{:else}
+  <a href="/">Sign in to manage passkeys</a>
+{/if}

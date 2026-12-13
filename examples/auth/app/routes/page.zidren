@@ -2,6 +2,20 @@
   <Account />
 {:else}
   <h1>Sign in</h1>
+  {#if auth.passkeys_available}
+    <form action={auth.sign_in_passkey}>
+      {#if auth.two_factor_available}
+        <details>
+          <summary>Using a passkey with 2FA?</summary>
+          <label>2FA code for passkey
+            <input name="code" autocomplete="one-time-code" spellcheck="false" placeholder="Authenticator or recovery code" />
+          </label>
+        </details>
+      {/if}
+      <button>Continue with a passkey</button>
+    </form>
+    <h2>Or use your password</h2>
+  {/if}
   <form action={auth.sign_in_email}>
     <label>Email <input type="email" name="email" autocomplete="username" required /></label>
     <label>Password <input type="password" name="password" autocomplete="current-password" required /></label>

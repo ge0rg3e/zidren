@@ -1,0 +1,8 @@
+<label>Current password
+  <input type="password" name="current_password" autocomplete="current-password" required />
+</label>
+{#if auth.session.two_factor_enabled}
+  <label>Authenticator or recovery code
+    <input name="code" autocomplete="one-time-code" spellcheck="false" required />
+  </label>
+{/if}

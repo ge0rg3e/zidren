@@ -8,6 +8,7 @@
       <button>Send reset code</button>
     </form>
     {#if auth.mail_preview}<small>Local inbox · Run <code>zidren mail</code> in the app directory.</small>{/if}
+    <p>Resetting your password signs you out on all devices and removes your passkeys. Two-factor authentication stays on if enabled.</p>
     <form action={auth.reset_password}>
       <label>Reset code <input name="code" autocomplete="one-time-code" spellcheck="false" required /></label>
       <label>New password <input type="password" name="password" minlength="12" autocomplete="new-password" required /></label>
