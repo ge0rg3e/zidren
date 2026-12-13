@@ -88,6 +88,10 @@ version="1"
 features=["derive"]
 [dependencies.zidren-actions]
 path="zidren-actions"
+[dependencies.sqlx]
+version="0.9.1"
+default-features=false
+features=["derive"]
 [dependencies.serde]
 workspace=true
 [dependencies.serde_json]
@@ -173,6 +177,10 @@ version="2"
     if native {
         bundle!("zidren-actions");
         write(
+            &dir.join("zidren-actions/src/orm.rs"),
+            include_str!("../../zidren-actions/src/orm.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/api.rs"),
             include_str!("../../zidren-actions/src/api.rs"),
         )?;
@@ -243,14 +251,44 @@ let migrations:&[(&str,&str)]=&[
                 .replace('\\', "/");
             writeln!(src, "({name:?},{:?}),", fs::read_to_string(&migration)?)?;
         }
+        src.push_str("];let orm_migrations:&[(&str,&str)]=&[\n");
+        let orm_dir = root.join("database/orm");
+        for migration in files(&orm_dir)? {
+            if migration.extension().is_none_or(|s| s != "sql") {
+                continue;
+            }
+            let name = migration
+                .strip_prefix(&orm_dir)?
+                .to_string_lossy()
+                .replace('\\', "/");
+            if let Some((driver, file)) = name.split_once('/') {
+                ensure!(
+                    matches!(driver, "postgres" | "mysql" | "mariadb" | "sqlite")
+                        && !file.contains('/'),
+                    "Unknown ORM migration directory in {name}"
+                );
+            }
+            let sql = fs::read_to_string(&migration)?.replace("\r\n", "\n");
+            writeln!(src, "({name:?},{sql:?}),")?;
+        }
         writeln!(src, "];let dev={dev};")?;
         src.push_str(
             r#"
-let migrate=std::env::args().nth(1).as_deref()==Some("migrate");
+let command=std::env::args().nth(1);
+let migrate=command.as_deref()==Some("migrate");
+let orm=zidren_actions::Orm::from_env(&db).await?;
+if command.as_deref()==Some("db-check"){
+    orm.check().await?;
+    println!("Connected to {}.",orm.driver());
+    return Ok(())
+}
 if dev || migrate{
     if let Some(parent)=db.parent(){std::fs::create_dir_all(parent)?;}
     zidren_actions::migrate(&db,migrations)?;
-    if migrate{println!("Migrations applied to {}",db.display());return Ok(())}
+    if migrate || orm.driver()=="sqlite" {
+        orm.migrate(orm_migrations).await?;
+    }
+    if migrate{println!("Migrations applied to {} (ORM: {}).",db.display(),orm.driver());return Ok(())}
 }else if !db.is_file(){return Err("Run this executable with 'migrate' first.".into())}
 #[allow(unused_mut)] let mut routes=zidren_actions::Routes::new();
 #[allow(unused_mut)] let mut apis=zidren_actions::ApiRoutes::new();
@@ -372,7 +410,7 @@ let addr=format!("{host}:{port}");
 "#,
     );
     if native {
-        src.push_str("zidren_actions::serve_with_api(state,&addr,dev,db,routes,apis).await?;\n")
+        src.push_str("zidren_actions::serve_with_orm(state,&addr,dev,db,routes,apis,orm).await?;\n")
     } else {
         src.push_str("zidren_server::serve(state,&addr,false).await?;\n")
     }

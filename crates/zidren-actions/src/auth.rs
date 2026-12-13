@@ -10,6 +10,7 @@ pub struct User {
 }
 pub struct Context {
     pub db: Connection,
+    pub orm: Orm,
     pub params: Params,
     pub query: Query,
     pub user: Option<User>,
@@ -28,6 +29,7 @@ pub(super) fn random_token() -> String {
 impl Context {
     pub(super) fn start(
         db: Connection,
+        orm: Orm,
         params: Params,
         query: Query,
         token: Option<&str>,
@@ -35,6 +37,7 @@ impl Context {
     ) -> Result<Self> {
         let mut ctx = Self {
             db,
+            orm,
             params,
             query,
             user: None,

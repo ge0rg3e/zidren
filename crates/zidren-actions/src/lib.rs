@@ -4,6 +4,7 @@ pub use api::{Api, ApiRoutes};
 mod auth;
 mod db;
 mod mail;
+pub mod orm;
 mod recovery;
 pub use auth::{Context, User};
 use axum::{
@@ -15,6 +16,7 @@ use axum::{
     routing::any,
 };
 pub use db::migrate;
+pub use orm::{Model, Orm};
 pub use rusqlite;
 use rusqlite::OptionalExtension;
 pub use serde_json::{Value as Data, json};
@@ -88,6 +90,7 @@ fn digest(s: &str) -> String {
 
 struct App {
     db: PathBuf,
+    orm: Orm,
     routes: Routes,
     apis: ApiRoutes,
     mailer: mail::Mailer,
@@ -276,6 +279,7 @@ impl App {
         let query = Query::parse(uri.query().unwrap_or_default());
         Context::start(
             db::open(&self.db)?,
+            self.orm.clone(),
             params,
             query,
             token,
@@ -332,6 +336,19 @@ pub async fn serve_with_api(
     routes: Routes,
     apis: ApiRoutes,
 ) -> std::io::Result<()> {
+    let orm = Orm::from_env(&db).await.map_err(std::io::Error::other)?;
+    serve_with_orm(site, addr, dev, db, routes, apis, orm).await
+}
+
+pub async fn serve_with_orm(
+    site: LiveSite,
+    addr: &str,
+    dev: bool,
+    db: PathBuf,
+    routes: Routes,
+    apis: ApiRoutes,
+    orm: Orm,
+) -> std::io::Result<()> {
     let secure = std::env::var("ZIDREN_HTTPS").is_ok_and(|s| s == "1");
     let listener = tokio::net::TcpListener::bind(addr).await?;
     if !secure && !listener.local_addr()?.ip().is_loopback() {
@@ -341,6 +358,7 @@ pub async fn serve_with_api(
     }
     let app = Arc::new(App {
         db,
+        orm,
         routes,
         apis,
         mailer: mail::Mailer::configure(dev, listener.local_addr()?.ip().is_loopback())?,
