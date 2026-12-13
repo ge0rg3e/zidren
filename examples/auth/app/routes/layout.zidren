@@ -4,9 +4,17 @@
   {#if auth.signed_in}
     <h1>Welcome back</h1>
     <p>{auth.session.user.email}</p>
+    {#if !auth.session.guest}
+      {#if auth.session.email_verified}
+        <small>Verified address</small>
+      {:else}
+        {#if auth.mail_enabled}<VerifyEmail />{/if}
+      {/if}
+    {/if}
     <form action={auth.sign_out}><button>Sign out</button></form>
   {:else}
     <slot />
-    {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
   {/if}
+  {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+  {#if form.success != ""}<p role="status">{form.success}</p>{/if}
 </main>

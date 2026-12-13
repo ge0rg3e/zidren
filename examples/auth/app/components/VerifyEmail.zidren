@@ -1,0 +1,13 @@
+<section>
+  <h2>Verify your email</h2>
+  <form action={auth.request_verification}>
+    <button>Send verification code</button>
+  </form>
+  <form action={auth.verify_email}>
+    <label>Verification code
+      <input name="code" autocomplete="one-time-code" spellcheck="false" required />
+    </label>
+    <button>Verify email</button>
+  </form>
+  {#if auth.mail_preview}<small>Local inbox · Run <code>zidren mail</code> in the app directory.</small>{/if}
+</section>

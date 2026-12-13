@@ -8,3 +8,4 @@
   <a href={provider.url} data-reload>Continue with {provider.name}</a>
 {/each}
 <a href="/register">Create an account</a>
+{#if auth.mail_enabled}<a href="/recover">Forgot password?</a>{/if}

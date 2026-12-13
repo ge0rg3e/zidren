@@ -58,6 +58,21 @@ match name {
 
 Registration signs the new account in immediately. Signing in and registering require an anonymous session. See [email verification and password recovery](full-stack.md#email-and-recovery) for verification codes and mail setup.
 
+## Verify email and reset passwords
+
+The [verification component](../examples/auth/app/components/VerifyEmail.zidren) and [password recovery page](../examples/auth/app/routes/recover/page.zidren) use the built-in actions below. Each action can also be called directly from a custom Rust handler.
+
+| Form action | Input names | Rust equivalent |
+| --- | --- | --- |
+| `auth.request_verification` | None | `ctx.auth_mut().request_verification()?` |
+| `auth.verify_email` | `code` | `ctx.auth_mut().verify_email(&code)?` |
+| `auth.request_password_reset` | `email` | `ctx.auth_mut().request_password_reset(&email)?` |
+| `auth.reset_password` | `code`, `password`, optional `confirmation` | `ctx.auth_mut().reset_password(&code, &password)?` |
+
+Use the verification forms for a signed-in password account and the reset forms for anonymous users. Read `auth.session.email_verified` inside the signed-in branch. Display `form.success` and `form.error` for feedback. The reset request gives the same confirmation for known and unknown addresses. A successful reset revokes the account's sessions and outstanding codes.
+
+Use `auth.mail_enabled` to decide whether to offer email delivery and `auth.mail_preview` to show a development inbox hint. Run `zidren dev` in `examples/auth` and open the email flow. Run `zidren mail` in a second terminal in that directory. Use the latest code within 15 minutes. Keep codes out of URLs and logs. See [production mail settings](full-stack.md#email-and-recovery) for deployment.
+
 ## Enable social sign-in
 
 Choose providers in the server environment. Studio renders a button for each selection in the order given. Restart the server after changing the environment. Unlisted providers stay disabled even when credentials are present.
@@ -135,6 +150,8 @@ Build the Studio and accounts examples with `zidren build` in each directory, th
 ```sh
 python tests/oauth.py
 python tests/auth.py
+# After starting the accounts demo with zidren dev at least once
+python tests/auth_recovery.py
 cargo test --release --locked -p zidren-actions oauth
 ```
 

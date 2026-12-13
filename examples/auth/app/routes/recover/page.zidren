@@ -1,0 +1,17 @@
+<h1>Reset password</h1>
+{#if auth.mail_enabled}
+  <form action={auth.request_password_reset}>
+    <label>Email <input type="email" name="email" autocomplete="username" required /></label>
+    <button>Send reset code</button>
+  </form>
+  {#if auth.mail_preview}<small>Local inbox · Run <code>zidren mail</code> in the app directory.</small>{/if}
+  <form action={auth.reset_password}>
+    <label>Reset code <input name="code" autocomplete="one-time-code" spellcheck="false" required /></label>
+    <label>New password <input type="password" name="password" minlength="12" autocomplete="new-password" required /></label>
+    <label>Confirm password <input type="password" name="confirmation" minlength="12" autocomplete="new-password" required /></label>
+    <button>Update password</button>
+  </form>
+{:else}
+  <p>Email delivery is disabled.</p>
+{/if}
+<a href="/">Back to sign in</a>

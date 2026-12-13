@@ -1,6 +1,10 @@
 main { margin: 12vh auto; width: min(90%, 24rem); font: 16px/1.5 system-ui; color: #242137 }
 header { color: #6841ca; font-weight: 700 }
 h1 { margin: 1.5rem 0 }
+h2 { font-size: 1.125rem }
+small { display: block; margin: .25rem 0 1rem; color: #49445c }
+section { margin-bottom: 1.5rem; border-block: 1px solid #d5d4de }
+[role="status"] { color: #175838 }
 form, label { display: grid; gap: .5rem }
 input, button { margin-bottom: .75rem; border: 1px solid #d5d4de; border-radius: .6rem; padding: .8rem; font: inherit }
 button { background: #5932bc; color: white; cursor: pointer; border: 0 }
