@@ -6,3 +6,8 @@
 !.env.example
 __pycache__/
 *.pyc
+/editors/zed/target/
+/editors/zed/grammars/
+/editors/zed/extension.wasm
+/editors/vscode/node_modules/
+/editors/vscode/*.vsix
