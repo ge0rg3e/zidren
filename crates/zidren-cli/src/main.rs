@@ -1,17 +1,14 @@
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
-use notify::{RecursiveMode, Watcher};
 use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, RwLock, mpsc},
-    time::Duration,
 };
-use zidren::{LiveSite, config, load};
+use zidren::{Mode, config, load};
 
 #[derive(Parser)]
-#[command(version, about = "Zidren · Rust web framework")]
+#[command(version, about = "Zidren Â· Rust web framework")]
 struct Cli {
     #[command(subcommand)]
     command: Action,
@@ -31,10 +28,20 @@ enum Action {
     Build,
     /// Validate routes, expressions, components and styles.
     Check,
+    /// Manage the SQLite database for server routes.
+    Db {
+        #[command(subcommand)]
+        command: Database,
+    },
     /// Check the local Rust toolchain.
     Doctor,
 }
 
+#[derive(Subcommand)]
+enum Database {
+    /// Apply pending migrations to ZIDREN_DB or .zidren/app.sqlite3.
+    Migrate,
+}
 macro_rules! template {
     ($($file:literal),+ $(,)?)=>{
         &[$(($file,include_str!(concat!("../../../templates/minimal/",$file)))),+]
@@ -88,65 +95,34 @@ fn new(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn compile(root: &Path) -> Result<Arc<zidren::Site>, String> {
-    match load(root) {
-        Ok(site) => {
-            println!("Compiled {} routes", site.routes.len());
-            Ok(Arc::new(site))
-        }
-        Err(e) => {
-            eprintln!("{e:#}");
-            Err(format!("{e:#}"))
-        }
-    }
-}
-fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
-    let (tx, rx) = mpsc::channel();
-    let mut watcher =
-        notify::recommended_watcher(move |result: notify::Result<notify::Event>| match result {
-            Ok(event)
-                if !event.kind.is_access()
-                    && event.paths.iter().any(|p| {
-                        p.ends_with("zidren.toml")
-                            || p.extension().is_some_and(|s| s == "zidren")
-                            || p.components().any(|part| part.as_os_str() == "public")
-                    }) =>
-            {
-                let _ = tx.send(());
-            }
-            Err(e) => eprintln!("File watcher: {e}"),
-            _ => (),
-        })?;
-    watcher.watch(&root, RecursiveMode::NonRecursive)?;
-    for folder in ["app", "public"] {
-        let dir = root.join(folder);
-        if dir.is_dir() {
-            watcher.watch(&dir, RecursiveMode::Recursive)?;
-        }
-    }
-    std::thread::spawn(move || {
-        while rx.recv().is_ok() {
-            std::thread::sleep(Duration::from_millis(100));
-            while rx.try_recv().is_ok() {}
-            let next = compile(&root);
-            *state.write().unwrap() = next;
-        }
-    });
-    Ok(watcher)
-}
-
 #[tokio::main]
 async fn main() -> Result<()> {
     let root = std::env::current_dir()?;
     match Cli::parse().command {
         Action::New { path } => new(&path)?,
+        Action::Db {
+            command: Database::Migrate,
+        } => {
+            ensure!(
+                zidren::has_backend(&root)?,
+                "Add an app/routes/**/server.rs file first"
+            );
+            let path = zidren::backend(&root, Mode::Dev)?;
+            ensure!(
+                Command::new(path).arg("migrate").status()?.success(),
+                "Migration failed"
+            );
+        }
         Action::Check => {
+            if zidren::has_backend(&root)? {
+                zidren::backend(&root, Mode::Check)?;
+            }
             let site = load(&root)?;
             for route in &site.routes {
                 println!("  {route}")
             }
             println!(
-                "OK · {} routes, {} templates",
+                "OK Â· {} routes, {} templates",
                 site.routes.len(),
                 site.templates.len()
             );
@@ -158,8 +134,16 @@ async fn main() -> Result<()> {
         }
         Action::Dev { host, port } => {
             let port = port.unwrap_or(config(&root)?.port);
-            let state = Arc::new(RwLock::new(compile(&root)));
-            let _watcher = watch(root, state.clone())?;
+            if zidren::has_backend(&root)? {
+                let exe = zidren::backend(&root, Mode::Dev)?;
+                let status = Command::new(exe)
+                    .env("HOST", host)
+                    .env("PORT", port.to_string())
+                    .status()?;
+                ensure!(status.success(), "Server stopped: {status}");
+                return Ok(());
+            }
+            let (state, _watcher) = zidren::live(root)?;
             zidren::serve(state, &format!("{host}:{port}"), true).await?;
         }
         Action::Doctor => {

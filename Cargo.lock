@@ -1104,7 +1104,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "mime_guess",
+ "notify",
  "serde",
+ "syn 2.0.119",
  "toml",
  "walkdir",
  "zidren-compiler",
@@ -1137,7 +1139,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
- "notify",
  "tempfile",
  "tokio",
  "zidren",

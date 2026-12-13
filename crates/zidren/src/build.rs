@@ -1,6 +1,11 @@
-use super::*;
+use super::{Site, project::files};
+use anyhow::{Context, Result, ensure};
 use std::fmt::Write;
 use std::process::Command;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 use zidren_compiler::codegen::emit;
 
 const MANIFEST: &str = r#"
@@ -19,6 +24,7 @@ axum = { version = "0.8", default-features = false, features = ["http1","tokio"]
 tokio = { version = "1", features = ["rt-multi-thread","macros","net"] }
 percent-encoding = "2.3"
 serde_json = "1"
+
 
 [package]
 name = "zidren-app"
@@ -42,9 +48,79 @@ fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
     fs::write(path, data)?;
     Ok(())
 }
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum Mode {
+    Release,
+    Check,
+    Dev,
+}
+
+fn handlers(root: &Path) -> Result<Vec<PathBuf>> {
+    Ok(files(&root.join("app/routes"))?
+        .into_iter()
+        .filter(|p| p.ends_with("server.rs"))
+        .collect())
+}
+pub fn has_backend(root: &Path) -> Result<bool> {
+    Ok(!handlers(root)?.is_empty())
+}
+
+pub fn backend(root: &Path, mode: Mode) -> Result<PathBuf> {
+    let site = super::load(root)?;
+    generate(root, &site, super::config(root)?.port, mode)
+}
 pub fn build(root: &Path, site: &Site, port: u16) -> Result<PathBuf> {
-    let dir = root.join(".zidren/build");
-    write(&dir.join("Cargo.toml"), MANIFEST)?;
+    generate(root, site, port, Mode::Release)
+}
+
+fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> {
+    let root = root.canonicalize()?;
+    let servers = handlers(&root)?;
+    let native = !servers.is_empty();
+    let dev = mode != Mode::Release;
+    let dir = root.join(if dev { ".zidren/dev" } else { ".zidren/build" });
+    let mut manifest = String::from(MANIFEST);
+    if native {
+        manifest.push_str(
+            r#"
+[workspace.dependencies.serde]
+version="1"
+features=["derive"]
+[dependencies.zidren-actions]
+path="zidren-actions"
+[dependencies.serde]
+workspace=true
+[dependencies.serde_json]
+workspace=true
+"#,
+        );
+    }
+    if dev {
+        manifest.push_str(
+            r#"
+[workspace.dependencies.syn]
+version="2"
+features=["full"]
+[workspace.dependencies.anyhow]
+version="1"
+[dependencies.zidren-compiler]
+path="zidren-compiler"
+[dependencies.zidren-router]
+path="zidren-router"
+[dependencies.anyhow]
+workspace=true
+[dependencies.notify]
+version="8"
+[dependencies.walkdir]
+version="2"
+[dependencies.toml]
+version="0.8"
+[dependencies.mime_guess]
+version="2"
+"#,
+        );
+    }
+    write(&dir.join("Cargo.toml"), manifest)?;
     if !dir.join("Cargo.lock").exists() {
         write(&dir.join("Cargo.lock"), include_str!("../../../Cargo.lock"))?;
     }
@@ -73,68 +149,173 @@ pub fn build(root: &Path, site: &Site, port: u16) -> Result<PathBuf> {
         &dir.join("zidren-runtime/src/client.rs"),
         include_str!("../../zidren-runtime/src/client.rs"),
     )?;
-    let mut src = String::from(
-        r#"use std::sync::{Arc,RwLock};
-use zidren_server::{serve,Site};
-#[allow(unused_imports)]
-use zidren_runtime::{Op,Expr,Value};
-#[tokio::main]
-async fn main()->std::io::Result<()>{
-let mut site=Site::default();
+    let mut src = String::new();
+    if native {
+        bundle!("zidren-actions");
+        write(
+            &dir.join("zidren-actions/src/auth.rs"),
+            include_str!("../../zidren-actions/src/auth.rs"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/db.rs"),
+            include_str!("../../zidren-actions/src/db.rs"),
+        )?;
+        for (i, path) in servers.iter().enumerate() {
+            writeln!(
+                src,
+                "#[path={:?}] mod page{i};",
+                path.to_str().context("Expected UTF-8 path")?
+            )?;
+        }
+    }
+    if dev {
+        bundle!("zidren-compiler");
+        write(
+            &dir.join("zidren-compiler/src/expression.rs"),
+            include_str!("../../zidren-compiler/src/expression.rs"),
+        )?;
+        write(
+            &dir.join("zidren-compiler/src/style.rs"),
+            include_str!("../../zidren-compiler/src/style.rs"),
+        )?;
+        write(
+            &dir.join("zidren-compiler/src/codegen.rs"),
+            include_str!("../../zidren-compiler/src/codegen.rs"),
+        )?;
+        write(&dir.join("src/project.rs"), include_str!("project.rs"))?;
+        src.push_str("#[allow(dead_code)] mod project;\n");
+    } else {
+        src.push_str("use std::sync::{Arc,RwLock};\nuse zidren_server::Site;\n#[allow(unused_imports)] use zidren_runtime::{Op,Expr,Value};\n");
+    }
+    src.push_str("#[tokio::main]\nasync fn main()->Result<(),Box<dyn std::error::Error>>{\n");
+    if native {
+        src.push_str(r#"
+let db=std::env::var_os("ZIDREN_DB").map(std::path::PathBuf::from).unwrap_or_else(||std::path::PathBuf::from(".zidren/app.sqlite3"));
+let migrations:&[(&str,&str)]=&[
+"#);
+        for migration in files(&root.join("database/migrations"))? {
+            if migration.extension().is_none_or(|s| s != "sql") {
+                continue;
+            }
+            let name = migration
+                .strip_prefix(root.join("database/migrations"))?
+                .to_string_lossy()
+                .replace('\\', "/");
+            writeln!(src, "({name:?},{:?}),", fs::read_to_string(&migration)?)?;
+        }
+        writeln!(src, "];let dev={dev};")?;
+        src.push_str(
+            r#"
+let migrate=std::env::args().nth(1).as_deref()==Some("migrate");
+if dev || migrate{
+    if let Some(parent)=db.parent(){std::fs::create_dir_all(parent)?;}
+    zidren_actions::migrate(&db,migrations)?;
+    if migrate{println!("Migrations applied to {}",db.display());return Ok(())}
+}else if !db.is_file(){return Err("Run this executable with 'migrate' first.".into())}
+let mut routes=zidren_actions::Routes::new();
 "#,
-    );
-    writeln!(
-        src,
-        "site.title={:?}.into(); site.styles={:?}.into();",
-        site.title, site.styles
-    )?;
-    for (key, ops) in &site.templates {
-        writeln!(src, "site.templates.insert({key:?}.into(),{});", emit(ops))?;
+        );
+        for (i, path) in servers.iter().enumerate() {
+            let relative = path
+                .parent()
+                .unwrap()
+                .strip_prefix(root.join("app/routes"))?
+                .to_string_lossy()
+                .replace('\\', "/");
+            let route = format!("/{relative}");
+            ensure!(
+                site.routes.contains(&route),
+                "No page.zidren beside {}",
+                path.display()
+            );
+            let module = syn::parse_file(&fs::read_to_string(path)?)
+                .with_context(|| path.display().to_string())?;
+            let defines = |name: &str| {
+                module
+                    .items
+                    .iter()
+                    .any(|item| matches!(item,syn::Item::Fn(f) if f.sig.ident==name))
+            };
+            ensure!(
+                defines("load"),
+                "{} requires pub fn load(ctx: &Context) -> Result<Data>",
+                path.display()
+            );
+            let action = if defines("action") {
+                format!("Some(page{i}::action)")
+            } else {
+                "None".into()
+            };
+            writeln!(
+                src,
+                "routes.insert({route:?}.into(),(page{i}::load,{action}));"
+            )?;
+        }
     }
-    for route in &site.routes {
-        writeln!(src, "site.routes.push({route:?}.into());")?
-    }
-    for (name, layouts) in &site.layouts {
-        let names = layouts
-            .iter()
-            .map(|s| format!("{s:?}.into()"))
-            .collect::<Vec<_>>()
-            .join(",");
-        writeln!(src, "site.layouts.insert({name:?}.into(),vec![{names}]);")?;
-    }
-    for (i, (path, (mime, content))) in site.assets.iter().enumerate() {
-        let file = format!("asset-{i}");
-        write(&dir.join("src").join(&file), content)?;
+    if dev {
+        src.push_str("let (state,_watcher)=project::live(std::env::current_dir()?)?;\n");
+    } else {
+        src.push_str("let mut site=Site::default();\n");
         writeln!(
             src,
-            "site.assets.insert({path:?}.into(),({mime:?}.into(),include_bytes!({file:?}).to_vec()));"
+            "site.title={:?}.into(); site.styles={:?}.into();",
+            site.title, site.styles
         )?;
+        for (key, ops) in &site.templates {
+            writeln!(src, "site.templates.insert({key:?}.into(),{});", emit(ops))?;
+        }
+        for route in &site.routes {
+            writeln!(src, "site.routes.push({route:?}.into());")?
+        }
+        for (name, layouts) in &site.layouts {
+            let names = layouts
+                .iter()
+                .map(|s| format!("{s:?}.into()"))
+                .collect::<Vec<_>>()
+                .join(",");
+            writeln!(src, "site.layouts.insert({name:?}.into(),vec![{names}]);")?;
+        }
+        for (i, (path, (mime, content))) in site.assets.iter().enumerate() {
+            let file = format!("asset-{i}");
+            write(&dir.join("src").join(&file), content)?;
+            writeln!(
+                src,
+                "site.assets.insert({path:?}.into(),({mime:?}.into(),include_bytes!({file:?}).to_vec()));"
+            )?;
+        }
+        src.push_str("let state=Arc::new(RwLock::new(Ok(Arc::new(site))));\n");
     }
     writeln!(src, "let default_port={port}u16;")?;
     src.push_str(
-        r#"let port=std::env::var("PORT").map_or(default_port,|p|p.parse().expect("Invalid PORT"));
+        r#"let port=std::env::var("PORT").map_or(Ok(default_port),|s|s.parse::<u16>())?;
 let host=std::env::var("HOST").unwrap_or_else(|_|"127.0.0.1".into());
-serve(Arc::new(RwLock::new(Ok(Arc::new(site)))),&format!("{host}:{port}"),false).await
-}
+let addr=format!("{host}:{port}");
 "#,
     );
+    if native {
+        src.push_str("zidren_actions::serve(state,&addr,dev,db,routes).await?;\n")
+    } else {
+        src.push_str("zidren_server::serve(state,&addr,false).await?;\n")
+    }
+    src.push_str("Ok(())\n}\n");
     write(&dir.join("src/main.rs"), src)?;
-    let result = Command::new("cargo")
-        .current_dir(&dir)
-        .args([
-            "build",
-            "--release",
-            "--target-dir",
-            "target",
-            "--bin",
-            "zidren-app",
-        ])
+    let mut cargo = Command::new("cargo");
+    cargo.current_dir(&dir).arg(if mode == Mode::Check {
+        "check"
+    } else {
+        "build"
+    });
+    if !dev {
+        cargo.arg("--release");
+    }
+    let result = cargo
+        .args(["--target-dir", "target", "--bin", "zidren-app"])
         .status()?;
-    ensure!(
-        result.success(),
-        "Cargo failed to build the production binary"
-    );
+    ensure!(result.success(), "Cargo failed to compile the application");
     let name = format!("zidren-app{}", std::env::consts::EXE_SUFFIX);
+    if dev {
+        return Ok(dir.join("target/debug").join(name));
+    }
     let output = root.join("dist").join(&name);
     fs::create_dir_all(root.join("dist"))?;
     fs::copy(dir.join("target/release").join(name), &output)?;

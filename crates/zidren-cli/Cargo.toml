@@ -15,4 +15,3 @@ zidren.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 clap.workspace = true
-notify.workspace = true
