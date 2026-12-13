@@ -1,4 +1,6 @@
 //! Native Rust loaders, form actions, SQLite and session authentication.
+mod api;
+pub use api::{Api, ApiRoutes};
 mod auth;
 mod db;
 mod mail;
@@ -7,10 +9,10 @@ pub use auth::{Context, User};
 use axum::{
     Router,
     body::Bytes,
-    extract::DefaultBodyLimit,
+    extract::{DefaultBodyLimit, rejection::BytesRejection},
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::any,
 };
 pub use db::migrate;
 pub use rusqlite;
@@ -36,6 +38,8 @@ pub type Routes = BTreeMap<String, (Load, Option<Action>)>;
 pub enum Error {
     Invalid(String),
     Forbidden,
+    NotFound,
+    BadJson,
     Internal(String),
 }
 pub fn invalid(msg: impl Into<String>) -> Error {
@@ -85,6 +89,7 @@ fn digest(s: &str) -> String {
 struct App {
     db: PathBuf,
     routes: Routes,
+    apis: ApiRoutes,
     mailer: mail::Mailer,
     secure: bool,
     site: LiveSite,
@@ -96,23 +101,34 @@ impl App {
         site: &Site,
         uri: &Uri,
         headers: &HeaderMap,
-        post: bool,
+        method: &Method,
         body: &[u8],
         dev: bool,
     ) -> Result<Response> {
         let Some(path) = decode(uri.path()) else {
             return Ok(StatusCode::BAD_REQUEST.into_response());
         };
-        let handler = resolve(&site.routes, &path)
-            .and_then(|(route, params)| self.routes.get(route).map(|h| (route, params, h)));
-        if handler.is_none() || site.assets.contains_key(&path) {
+        let matched = resolve(&site.routes, &path).filter(|_| !site.assets.contains_key(&path));
+        if let Some((route, params)) = &matched
+            && let Some(api) = self.apis.get(*route)
+        {
+            return Ok(api.respond(method, headers, body, self.secure, |write| {
+                self.context(params.clone(), uri, headers, write)
+            }));
+        }
+        let post = method == Method::POST;
+        if !post && method != Method::GET && method != Method::HEAD {
+            return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
+        }
+        let Some((route, params, (load, action))) =
+            matched.and_then(|(route, params)| self.routes.get(route).map(|h| (route, params, h)))
+        else {
             return Ok(if post {
                 StatusCode::METHOD_NOT_ALLOWED.into_response()
             } else {
                 site.request(uri, dev, headers)
             });
-        }
-        let (route, params, (load, action)) = handler.unwrap();
+        };
         // A server-only destination needs a document request. Let that request
         // run its loader and consume any one-time notice.
         if !post
@@ -122,36 +138,7 @@ impl App {
         {
             return Ok(site.request(uri, dev, headers));
         }
-        let name = if self.secure {
-            "__Host-zidren"
-        } else {
-            "zidren_session"
-        };
-        let token = headers
-            .get(header::COOKIE)
-            .and_then(|h| h.to_str().ok())
-            .and_then(|h| {
-                h.split(';')
-                    .filter_map(|s| s.trim().split_once('='))
-                    .find(|(k, _)| *k == name)
-            })
-            .map(|(_, v)| v);
-        if post
-            && (token.is_none()
-                || headers
-                    .get("sec-fetch-site")
-                    .is_some_and(|s| s == "cross-site"))
-        {
-            return Err(Error::Forbidden);
-        }
-        let query = Query::parse(uri.query().unwrap_or_default());
-        let mut ctx = Context::start(
-            db::open(&self.db)?,
-            params,
-            query,
-            token,
-            self.mailer.clone(),
-        )?;
+        let mut ctx = self.context(params, uri, headers, post)?;
         let mut validation_error = None;
         if post {
             let Some(action) = action else {
@@ -188,7 +175,7 @@ impl App {
             }
         }
         let enhanced = post && headers.get("x-zidren-action").is_some_and(|v| v == "1");
-        let mut response = if post
+        let response = if post
             && validation_error.is_none()
             && (!enhanced || ctx.redirect.is_some())
         {
@@ -258,25 +245,73 @@ impl App {
             }
             r
         };
-        response
-            .headers_mut()
-            .insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
-        response
-            .headers_mut()
-            .insert(header::X_FRAME_OPTIONS, "DENY".parse().unwrap());
-        if ctx.changed {
-            let secure = if self.secure { "; Secure" } else { "" };
-            let age = if ctx.user.is_some() { 604800 } else { 3600 };
-            let cookie = format!(
-                "{name}={}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax{secure}",
-                ctx.token
-            );
-            response
-                .headers_mut()
-                .insert(header::SET_COOKIE, cookie.parse().unwrap());
-        }
-        Ok(response)
+        Ok(finish(response, &ctx, self.secure))
     }
+
+    fn context(
+        &self,
+        params: Params,
+        uri: &Uri,
+        headers: &HeaderMap,
+        write: bool,
+    ) -> Result<Context> {
+        let name = cookie_name(self.secure);
+        let token = headers
+            .get(header::COOKIE)
+            .and_then(|h| h.to_str().ok())
+            .and_then(|h| {
+                h.split(';')
+                    .filter_map(|s| s.trim().split_once('='))
+                    .find(|(k, _)| *k == name)
+            })
+            .map(|(_, v)| v);
+        if write
+            && (token.is_none()
+                || headers
+                    .get("sec-fetch-site")
+                    .is_some_and(|s| s == "cross-site"))
+        {
+            return Err(Error::Forbidden);
+        }
+        let query = Query::parse(uri.query().unwrap_or_default());
+        Context::start(
+            db::open(&self.db)?,
+            params,
+            query,
+            token,
+            self.mailer.clone(),
+        )
+    }
+}
+
+fn cookie_name(secure: bool) -> &'static str {
+    if secure {
+        "__Host-zidren"
+    } else {
+        "zidren_session"
+    }
+}
+
+fn finish(mut response: Response, ctx: &Context, secure: bool) -> Response {
+    let name = cookie_name(secure);
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
+    response
+        .headers_mut()
+        .insert(header::X_FRAME_OPTIONS, "DENY".parse().unwrap());
+    if ctx.changed {
+        let secure = if secure { "; Secure" } else { "" };
+        let age = if ctx.user.is_some() { 604800 } else { 3600 };
+        let cookie = format!(
+            "{name}={}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax{secure}",
+            ctx.token
+        );
+        response
+            .headers_mut()
+            .insert(header::SET_COOKIE, cookie.parse().unwrap());
+    }
+    response
 }
 
 pub async fn serve(
@@ -285,6 +320,17 @@ pub async fn serve(
     dev: bool,
     db: PathBuf,
     routes: Routes,
+) -> std::io::Result<()> {
+    serve_with_api(site, addr, dev, db, routes, ApiRoutes::new()).await
+}
+
+pub async fn serve_with_api(
+    site: LiveSite,
+    addr: &str,
+    dev: bool,
+    db: PathBuf,
+    routes: Routes,
+    apis: ApiRoutes,
 ) -> std::io::Result<()> {
     let secure = std::env::var("ZIDREN_HTTPS").is_ok_and(|s| s == "1");
     let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -296,12 +342,16 @@ pub async fn serve(
     let app = Arc::new(App {
         db,
         routes,
+        apis,
         mailer: mail::Mailer::configure(dev, listener.local_addr()?.ip().is_loopback())?,
         secure,
         site,
     });
     let limit = Arc::new(tokio::sync::Semaphore::new(8));
-    let handle = move |uri: Uri, method: Method, headers: HeaderMap, body: Bytes| {
+    let handle = move |uri: Uri,
+                       method: Method,
+                       headers: HeaderMap,
+                       body: std::result::Result<Bytes, BytesRejection>| {
         let app = Arc::clone(&app);
         let limit = limit.clone();
         async move {
@@ -312,14 +362,29 @@ pub async fn serve(
                 Ok(s) => s,
                 Err(e) => return zidren_server::compile_failure(&e, dev),
             };
+            let body = match body {
+                Ok(bytes) => bytes,
+                Err(e)
+                    if decode(uri.path()).is_some_and(|path| {
+                        !site.assets.contains_key(&path)
+                            && resolve(&site.routes, &path)
+                                .is_some_and(|(route, _)| app.apis.contains_key(route))
+                    }) =>
+                {
+                    return api::error(e.status(), "Cannot read body. Maximum size is 64 KiB.");
+                }
+                Err(e) => return e.into_response(),
+            };
             let Ok(permit) = limit.try_acquire_owned() else {
                 return StatusCode::SERVICE_UNAVAILABLE.into_response();
             };
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                match app.handle(&site, &uri, &headers, method == Method::POST, &body, dev) {
+                match app.handle(&site, &uri, &headers, &method, &body, dev) {
                     Ok(response) => response,
                     Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
+                    Err(Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
+                    Err(Error::BadJson) => StatusCode::BAD_REQUEST.into_response(),
                     Err(e) => site.page_with(&uri, dev, Err(e.to_string())),
                 }
             })
@@ -328,7 +393,7 @@ pub async fn serve(
         }
     };
     let router = Router::new()
-        .fallback(get(handle.clone()).post(handle))
+        .fallback(any(handle))
         .layer(DefaultBodyLimit::max(64 * 1024));
     println!("Zidren listening on http://{}", listener.local_addr()?);
     axum::serve(listener, router).await

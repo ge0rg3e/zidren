@@ -1,0 +1,160 @@
+use super::*;
+use serde::de::DeserializeOwned;
+
+pub type ApiRoutes = BTreeMap<String, Api>;
+type Handler = Box<dyn Fn(&Context, &[u8]) -> Result<Data> + Send + Sync>;
+
+/// One file's JSON handlers, registered by the application generator.
+#[derive(Default)]
+pub struct Api(BTreeMap<&'static str, Handler>);
+
+impl Api {
+    pub fn get(mut self, handler: Load) -> Self {
+        self.0.insert("GET", Box::new(move |ctx, _| handler(ctx)));
+        self
+    }
+
+    pub fn delete(mut self, handler: Load) -> Self {
+        self.0
+            .insert("DELETE", Box::new(move |ctx, _| handler(ctx)));
+        self
+    }
+
+    pub fn post<T: DeserializeOwned + 'static>(
+        self,
+        handler: fn(&Context, T) -> Result<Data>,
+    ) -> Self {
+        self.write("POST", handler)
+    }
+
+    pub fn put<T: DeserializeOwned + 'static>(
+        self,
+        handler: fn(&Context, T) -> Result<Data>,
+    ) -> Self {
+        self.write("PUT", handler)
+    }
+
+    pub fn patch<T: DeserializeOwned + 'static>(
+        self,
+        handler: fn(&Context, T) -> Result<Data>,
+    ) -> Self {
+        self.write("PATCH", handler)
+    }
+
+    fn write<T: DeserializeOwned + 'static>(
+        mut self,
+        method: &'static str,
+        handler: fn(&Context, T) -> Result<Data>,
+    ) -> Self {
+        self.0.insert(
+            method,
+            Box::new(move |ctx, bytes| {
+                let input = serde_json::from_slice(bytes).map_err(|error| {
+                    if error.is_data() {
+                        invalid("Check the submitted fields.")
+                    } else {
+                        Error::BadJson
+                    }
+                })?;
+                handler(ctx, input)
+            }),
+        );
+        self
+    }
+
+    pub(super) fn respond(
+        &self,
+        method: &Method,
+        headers: &HeaderMap,
+        body: &[u8],
+        secure: bool,
+        start: impl FnOnce(bool) -> Result<Context>,
+    ) -> Response {
+        let verb = if method == Method::HEAD {
+            "GET"
+        } else {
+            method.as_str()
+        };
+        let Some(handler) = self.0.get(verb) else {
+            let mut response = error(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed.");
+            let mut allowed: Vec<_> = self.0.keys().copied().collect();
+            if self.0.contains_key("GET") {
+                allowed.push("HEAD");
+            }
+            response
+                .headers_mut()
+                .insert(header::ALLOW, allowed.join(", ").parse().unwrap());
+            return response;
+        };
+        if matches!(verb, "POST" | "PUT" | "PATCH")
+            && !headers
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| {
+                    v.split(';')
+                        .next()
+                        .unwrap()
+                        .trim()
+                        .eq_ignore_ascii_case("application/json")
+                })
+        {
+            return error(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "Expected application/json.",
+            );
+        }
+        let run = || {
+            let ctx = start(verb != "GET")?;
+            if verb != "GET"
+                && !headers
+                    .get("x-zidren-csrf")
+                    .is_some_and(|v| v == ctx.csrf().as_str())
+            {
+                return Err(Error::Forbidden);
+            }
+            let data = handler(&ctx, body)?;
+            Ok((ctx, data))
+        };
+        match run() {
+            Ok((ctx, data)) => {
+                let status = if verb == "POST" {
+                    StatusCode::CREATED
+                } else {
+                    StatusCode::OK
+                };
+                let mut response = json_response(status, data);
+                if verb == "GET" {
+                    response
+                        .headers_mut()
+                        .insert("x-zidren-csrf", ctx.csrf().parse().unwrap());
+                }
+                super::finish(response, &ctx, secure)
+            }
+            Err(Error::BadJson) => error(StatusCode::BAD_REQUEST, "Invalid JSON."),
+            Err(Error::Invalid(message)) => error(StatusCode::UNPROCESSABLE_ENTITY, &message),
+            Err(Error::Forbidden) => error(StatusCode::FORBIDDEN, "Forbidden."),
+            Err(Error::NotFound) => error(StatusCode::NOT_FOUND, "Not found."),
+            Err(Error::Internal(message)) => {
+                eprintln!("API error: {message}");
+                error(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error.")
+            }
+        }
+    }
+}
+
+pub(super) fn error(status: StatusCode, message: &str) -> Response {
+    json_response(status, json!({"error":message}))
+}
+
+fn json_response(status: StatusCode, data: Data) -> Response {
+    (
+        status,
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        data.to_string(),
+    )
+        .into_response()
+}

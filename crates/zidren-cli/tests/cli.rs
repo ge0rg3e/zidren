@@ -174,6 +174,41 @@ fn generators_create_editable_files_without_overwriting() {
 }
 
 #[test]
+fn api_routes_work_without_pages_and_share_route_validation() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "zidren.toml", "name='Test'");
+    let generate = ["make", "api", "api/items/[id]"];
+    assert!(run(root, &generate).status.success());
+    assert!(zidren::has_backend(root).unwrap());
+    assert!(!run(root, &generate).status.success());
+    assert!(
+        !run(root, &["make", "page", "api/items/[id]"])
+            .status
+            .success()
+    );
+    assert!(!run(root, &["make", "api", "../escape"]).status.success());
+    let site = zidren::load(root).unwrap();
+    assert_eq!(site.routes, ["/api/items/[id]"]);
+    assert!(site.templates.is_empty() && site.layouts.is_empty());
+    write(root, "app/routes/api/items/new/page.zidren", "New");
+    assert_eq!(zidren::load(root).unwrap().routes[0], "/api/items/new");
+    assert!(
+        !run(root, &["make", "api", "api/items/new"])
+            .status
+            .success()
+    );
+    write(root, "app/routes/api/items/[slug]/page.zidren", "Conflict");
+    assert!(
+        zidren::load(root)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("Conflicting")
+    );
+}
+
+#[test]
 fn mail_resolves_the_selected_project_and_distinguishes_an_empty_inbox() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();

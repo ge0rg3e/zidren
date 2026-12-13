@@ -115,6 +115,13 @@ pub fn load(root: &Path) -> Result<Site> {
         sources.insert(name.to_owned(), (file, src));
     }
     for path in files(&routes)? {
+        if path.ends_with("api.rs") {
+            let route = format!("/{}", relative(&routes, path.parent().unwrap())?);
+            validate_pattern(&route)?;
+            ensure!(route != "/_zidren/events", "Reserved API route {route}");
+            site.routes.push(route);
+            continue;
+        }
         if path.extension().is_none_or(|v| v != "zidren") {
             continue;
         }
@@ -141,7 +148,7 @@ pub fn load(root: &Path) -> Result<Site> {
     }
     ensure!(
         !site.routes.is_empty(),
-        "Add app/routes/page.zidren to create your first route"
+        "Add app/routes/page.zidren or app/routes/api.rs to create your first route"
     );
     site.routes
         .sort_by(|a, b| zidren_router::priority(a).cmp(&zidren_router::priority(b)));
@@ -168,11 +175,16 @@ pub fn load(root: &Path) -> Result<Site> {
     for name in graph.keys() {
         check_cycles(name, &graph, &mut vec![], &mut done)?
     }
-    for path in site.routes.iter().chain(
-        site.templates
-            .keys()
-            .filter(|k| matches!(k.as_str(), "404" | "500")),
-    ) {
+    for path in site
+        .routes
+        .iter()
+        .filter(|route| site.templates.contains_key(*route))
+        .chain(
+            site.templates
+                .keys()
+                .filter(|k| matches!(k.as_str(), "404" | "500")),
+        )
+    {
         let mut dir = path.strip_prefix('/').unwrap_or("");
         let mut layouts = vec![];
         loop {

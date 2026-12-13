@@ -58,7 +58,7 @@ pub enum Mode {
 fn handlers(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(files(&root.join("app/routes"))?
         .into_iter()
-        .filter(|p| p.ends_with("server.rs"))
+        .filter(|p| p.ends_with("server.rs") || p.ends_with("api.rs"))
         .collect())
 }
 pub fn has_backend(root: &Path) -> Result<bool> {
@@ -173,6 +173,10 @@ version="2"
     if native {
         bundle!("zidren-actions");
         write(
+            &dir.join("zidren-actions/src/api.rs"),
+            include_str!("../../zidren-actions/src/api.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/auth.rs"),
             include_str!("../../zidren-actions/src/auth.rs"),
         )?;
@@ -188,6 +192,14 @@ version="2"
             &dir.join("zidren-actions/src/recovery.rs"),
             include_str!("../../zidren-actions/src/recovery.rs"),
         )?;
+        let shared = root.join("app/lib.rs");
+        if shared.is_file() {
+            writeln!(
+                src,
+                "#[path={:?}] mod app;",
+                shared.to_str().context("Expected UTF-8 path")?
+            )?;
+        }
         for (i, path) in servers.iter().enumerate() {
             writeln!(
                 src,
@@ -240,7 +252,8 @@ if dev || migrate{
     zidren_actions::migrate(&db,migrations)?;
     if migrate{println!("Migrations applied to {}",db.display());return Ok(())}
 }else if !db.is_file(){return Err("Run this executable with 'migrate' first.".into())}
-let mut routes=zidren_actions::Routes::new();
+#[allow(unused_mut)] let mut routes=zidren_actions::Routes::new();
+#[allow(unused_mut)] let mut apis=zidren_actions::ApiRoutes::new();
 "#,
         );
         for (i, path) in servers.iter().enumerate() {
@@ -251,19 +264,36 @@ let mut routes=zidren_actions::Routes::new();
                 .to_string_lossy()
                 .replace('\\', "/");
             let route = format!("/{relative}");
-            ensure!(
-                site.routes.contains(&route),
-                "No page.zidren beside {}",
-                path.display()
-            );
             let module = syn::parse_file(&fs::read_to_string(path)?)
                 .with_context(|| path.display().to_string())?;
             let defines = |name: &str| {
                 module
                     .items
                     .iter()
-                    .any(|item| matches!(item,syn::Item::Fn(f) if f.sig.ident==name))
+                    .any(|item| matches!(item,syn::Item::Fn(f) if f.sig.ident==name && !matches!(f.vis, syn::Visibility::Inherited)))
             };
+            if path.ends_with("api.rs") {
+                let mut api = String::from("zidren_actions::Api::default()");
+                let mut found = false;
+                for method in ["get", "post", "put", "patch", "delete"] {
+                    if defines(method) {
+                        write!(api, ".{method}(page{i}::{method})")?;
+                        found = true;
+                    }
+                }
+                ensure!(
+                    found,
+                    "{} requires a public get, post, put, patch or delete function",
+                    path.display()
+                );
+                writeln!(src, "apis.insert({route:?}.into(),{api});")?;
+                continue;
+            }
+            ensure!(
+                site.templates.contains_key(&route),
+                "No page.zidren beside {}",
+                path.display()
+            );
             ensure!(
                 defines("load"),
                 "{} requires pub fn load(ctx: &Context) -> Result<Data>",
@@ -286,7 +316,10 @@ let mut routes=zidren_actions::Routes::new();
         src.push_str("let mut site=Site::default();\n");
         writeln!(src, "site.title={:?}.into();", site.title)?;
         writeln!(src, "site.navigation={};", site.navigation)?;
-        crate::optimize::frontend(&dir, site, native, &mut src)?;
+        if !site.templates.is_empty() {
+            let actions = servers.iter().any(|path| path.ends_with("server.rs"));
+            crate::optimize::frontend(&dir, site, actions, &mut src)?;
+        }
         for (key, ops) in &site.templates {
             writeln!(src, "site.templates.insert({key:?}.into(),{});", emit(ops))?;
         }
@@ -339,7 +372,7 @@ let addr=format!("{host}:{port}");
 "#,
     );
     if native {
-        src.push_str("zidren_actions::serve(state,&addr,dev,db,routes).await?;\n")
+        src.push_str("zidren_actions::serve_with_api(state,&addr,dev,db,routes,apis).await?;\n")
     } else {
         src.push_str("zidren_server::serve(state,&addr,false).await?;\n")
     }

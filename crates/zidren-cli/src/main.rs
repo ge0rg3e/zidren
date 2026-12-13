@@ -35,7 +35,7 @@ enum Action {
     Build,
     /// Validate routes, expressions, components and styles.
     Check,
-    /// Generate pages, layouts, components, Rust handlers and migrations.
+    /// Generate pages, layouts, components, APIs, Rust handlers and migrations.
     Make {
         #[command(subcommand)]
         command: make::Make,
@@ -212,7 +212,7 @@ async fn main() -> Result<()> {
         } => {
             ensure!(
                 zidren::has_backend(&root)?,
-                "Add an app/routes/**/server.rs file first"
+                "Add server.rs or api.rs under app/routes first"
             );
             let path = zidren::backend(&root, Mode::Dev)?;
             ensure!(
@@ -226,7 +226,11 @@ async fn main() -> Result<()> {
             }
             let site = load(&root)?;
             for route in &site.routes {
-                println!("  {route}")
+                if site.templates.contains_key(route) {
+                    println!("  {route}")
+                } else {
+                    println!("  {route} (API)")
+                }
             }
             println!(
                 "OK · {} routes, {} templates",

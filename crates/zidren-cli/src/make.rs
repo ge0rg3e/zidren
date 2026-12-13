@@ -14,6 +14,8 @@ pub enum Make {
     Layout { route: String },
     /// Attach a Rust loader and action handler to an existing page.
     Server { route: String },
+    /// Create a JSON endpoint at a path such as api/tasks/[id].
+    Api { route: String },
     /// Add a PascalCase component.
     Component { name: String },
     /// Create a numbered SQL migration.
@@ -109,11 +111,35 @@ fn folder(root: &Path, route: &str) -> Result<PathBuf> {
 pub fn make(root: &Path, cmd: Make) -> Result<()> {
     zidren::config(root)?;
     match cmd {
-        Make::Page { route } => write(
-            root,
-            &folder(root, &route)?.join("page.zidren"),
-            "<main>\n  <h1>New page</h1>\n</main>\n",
-        ),
+        Make::Page { route } => {
+            let dir = folder(root, &route)?;
+            ensure!(
+                !dir.join("api.rs").exists(),
+                "An API already handles this path"
+            );
+            write(
+                root,
+                &dir.join("page.zidren"),
+                "<main>\n  <h1>New page</h1>\n</main>\n",
+            )
+        }
+        Make::Api { route } => {
+            let dir = folder(root, &route)?;
+            ensure!(
+                !dir.join("page.zidren").exists(),
+                "A page already handles this path"
+            );
+            write(
+                root,
+                &dir.join("api.rs"),
+                r#"use zidren_actions::{Context, Data, Result, json};
+
+pub fn get(ctx: &Context) -> Result<Data> {
+    Ok(json!({"ok": true, "params": ctx.params}))
+}
+"#,
+            )
+        }
         Make::Layout { route } => write(
             root,
             &folder(root, &route)?.join("layout.zidren"),
