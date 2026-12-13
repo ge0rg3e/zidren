@@ -5,11 +5,11 @@ One account can belong to several organizations. Each session has its own active
 ## Try it locally
 
 1. Run `zidren dev` in [examples/auth](../examples/auth). Open the URL printed by the server, register and request a verification code. Run `zidren mail examples/auth` from the repository root and enter the code to verify your email.
-2. Open [Organizations](../examples/auth/app/routes/organizations/page.zidren) and choose **Create organization**. Under **Members**, invite a second address. Read the invitation code with the same command.
+2. Open [Organizations](../examples/auth/app/routes/organizations/page.zidren) and choose **Create organization**. Under **Teams**, create a team. Open **Members**, enter a second address and select the team before sending the invitation. Read the invitation code with the same command.
 3. In a private browser window, register with the invited address. Verify the address, then open **Invitation inbox** and choose **Accept invitation**. You can also use **Join with a code** under **Organizations**.
-4. Back in the first window, open **Members** to see the new member. Under **Teams**, create a team and add the member.
+4. Back in the first window, open **Teams** to see the new member on the roster.
 
-Development applies the tables automatically. In production, run the new binary's `migrate` command and configure [SMTP delivery](full-stack.md#email-and-recovery). The local mail preview is available only in development on loopback.
+Development applies the tables automatically. In production, run the new binary's `migrate` command and configure [SMTP delivery](full-stack.md#email-and-recovery). Existing invitations remain organization-only after migration. The local mail preview is available only in development on loopback.
 
 ## Create and switch
 
@@ -52,14 +52,24 @@ Read `ctx.auth().list_organizations()?` for the switcher and `ctx.auth().active_
 
 Owners and admins with verified email addresses can send invitations. The recipient signs in with the invited address and has 15 minutes to accept through the invitation inbox or with the single-use email code. Joining grants the member role. A new invitation to the same address in the same organization replaces the previous code. Revoking the invitation, removing the sender or demoting them to member also invalidates it.
 
+To add a new member to a team on acceptance, include the optional `team_id` in `auth.invite_member`. Leave it empty or omit it for an organization-only invitation. Sending another invitation replaces the code and the team selection. The team must belong to the active organization.
+
 **Client**
 
-```svelte
+```zidren
 {#if auth.has_organization && auth.organization.role != "member"}
   {#if auth.mail_enabled && auth.session.email_verified}
     <form action={auth.invite_member}>
       <input type="hidden" name="organization_id" value={auth.organization.id} />
       <label>Email <input type="email" name="email" required /></label>
+      <label>Team (optional)
+        <select name="team_id">
+          <option value="">Organization only</option>
+          {#each auth.organization.teams as team}
+            <option value={team.id}>{team.name}</option>
+          {/each}
+        </select>
+      </label>
       <button>Invite member</button>
     </form>
   {/if}
@@ -76,7 +86,11 @@ Owners and admins with verified email addresses can send invitations. The recipi
 
 ```rust
 // In the sender's action
-ctx.auth_mut().invite_member(&organization_id, &email)?;
+if team_id.is_empty() {
+    ctx.auth_mut().invite_member(&organization_id, &email)?;
+} else {
+    ctx.auth_mut().invite_to_team(&organization_id, &team_id, &email)?;
+}
 // In the recipient's action
 let joined_id = ctx.auth_mut().accept_invitation(&code)?;
 ```
@@ -93,6 +107,7 @@ Use `auth.pending_invitations` for invitations sent to the signed-in user. Use `
 {#each auth.pending_invitations as invite (invite.id)}
   <article>
     <h2>{invite.organization_name}</h2>
+    {#if invite.team_name != ""}<p>Team &middot; {invite.team_name}</p>{/if}
     <p>Invited by {invite.sender_email}. Expires {invite.expires_at} UTC.</p>
     <form action={auth.accept_pending_invitation}>
       <input type="hidden" name="invitation_id" value={invite.id} />
@@ -119,9 +134,11 @@ ctx.auth_mut().decline_invitation(&invitation_id)?;
 
 Both actions take only `invitation_id`. The server checks the live session, verified recipient, expiry and sender's current permissions before consuming the invitation. Either response also invalidates the email code. Accepting grants the member role and selects that organization for the session. Declining preserves the current selection and records the recipient's email in the organization's audit log.
 
+Both invitation lists expose `team_name`, an empty string for organization-only invitations. Whether the recipient accepts from the inbox or uses a code, the server takes the team from the stored invitation. It creates both memberships and writes the `member.joined` and `team.member_added` audit events in one transaction. If a step fails, the invitation remains usable until it expires.
+
 ## Manage teams
 
-Only existing organization members can join a team. Team names must be unique within the organization. Removing a member from the organization also clears their team memberships and active selections there.
+Use **Add to team** for existing members. To invite someone new, choose the team under **Members**. Team names must be unique within the organization. Removing a member from the organization also clears their team memberships and active selections there.
 
 **Client**
 
@@ -156,7 +173,7 @@ Owners can edit the organization name under **Settings**. Owners and admins can 
 
 Zidren trims the name and accepts 1 to 80 characters without control characters. Team names must remain unique within the organization. Saving the current name leaves the audit log unchanged. A change records the old and new names in the same transaction.
 
-Invitation and ownership emails identify the organization by name. Before renaming an organization, finish or cancel any ownership transfer and resolve pending invitations. You can revoke invitations under **Members** or wait for them to expire.
+Invitation and ownership emails identify the organization by name. Before renaming an organization, finish or cancel any ownership transfer and resolve pending invitations. Before renaming a team, resolve invitations for that team. You can revoke invitations under **Members** or wait for them to expire.
 
 **Client**
 
@@ -199,7 +216,7 @@ Each action below also requires `organization_id`. Call the matching method on `
 | `auth.remove_team_member` | `team_id`, `member_id` | Owner or admin |
 | `auth.delete_team` | `team_id` | Owner or admin |
 
-An owner must transfer ownership before leaving the organization. Team deletion leaves organization memberships intact.
+An owner must transfer ownership before leaving the organization. Deleting a team cancels its pending invitations and leaves existing organization memberships intact.
 
 ## Transfer ownership
 
