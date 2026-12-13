@@ -51,14 +51,38 @@ Use it from any page or component. Component names come from PascalCase filename
 <Notice title="Project created">Open your first page.</Notice>
 ```
 
-## Language in 0.1
+## Language in 0.2
 
-- An optional leading `<script>` accepts one immutable `let name = expression` or `prop name` per line. A trailing semicolon is optional. Line comments start with `//`.
+- An optional leading `<script>` accepts one `let name = expression` or `prop name` per line. A trailing semicolon is optional. Line comments start with `//`.
 - Expressions support double-quoted strings, signed integers, booleans, arrays, local names, `params.name`, parentheses, arithmetic, comparisons, boolean operators and string concatenation. A condition requires a boolean. Iterate arrays with `{#each items as item}`.
 - Interpolation escapes text and attributes. Use `href="/people/{name}"` for interpolation and `hidden={false}` for boolean attributes. Encode URL components separately when composing links. Use trusted templates and styles.
 - Close tags explicitly except HTML void elements. Use `&lt;` to show a literal opening angle bracket in text.
 - An optional trailing `<style>` scopes ordinary selectors to the component. Use `:global(body)` for a global selector. Simple selector lists, media queries and supports rules are supported. Complex selector arguments, nested CSS, keyframes and preprocessors are outside this first subset.
-- The script language is evaluated during SSR. Client state, event handlers, server actions, database access and authentication are future milestones.
+- The server evaluates the initial state. Only templates with interactive state or handlers need generated browser code.
+
+## Client state
+
+```svelte
+<script>
+  let mut count = 0
+  let doubled = derived(count * 2)
+  let mut label = "Total"
+  fn increment() {
+    count += 1
+  }
+</script>
+
+<input aria-label="Label" bind:value={label} />
+<button onclick={increment}>Add</button>
+<button disabled={count == 0} onclick={() => count = 0}>Reset</button>
+<p>{label}: {doubled}</p>
+```
+
+Each component instance owns its mutable state. A handler can assign values to mutable names, including compound assignments. Named functions take no arguments. Supported event attributes are `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus` and `onblur`. This is a restricted expression language. It does not execute arbitrary JavaScript or Rust.
+
+Bind `value` to a string or integer and `checked` to a boolean. Keep reactive arithmetic within the safe integer range of JavaScript. Arrays for `{#each}` must be immutable. For client-side filtering, bind `hidden` on each row to a reactive expression. Both branches of reactive conditions are present in the browser. Always decide what a user may access in the server handler.
+
+See [the calculator](../examples/playground/app/components/Plan.zidren) and [Rust handlers](full-stack.md) for examples.
 
 ## Routing
 
@@ -72,6 +96,6 @@ Use it from any page or component. Component names come from PascalCase filename
 | `404.zidren` | Unmatched requests |
 | `500.zidren` | Rendering failures in production |
 
-Public files take precedence over dynamic routes. Duplicate patterns and static URL collisions fail compilation. The server handles GET and HEAD. The root layout also wraps error pages.
+Public files take precedence over dynamic routes. Duplicate patterns and static URL collisions fail compilation. Pages support GET and HEAD. Routes with an action handler also support form POSTs. The root layout also wraps error pages.
 
 Run `zidren check` to validate templates, references and route patterns. Value-dependent failures such as division by zero occur when the route renders. In development the browser shows the diagnostic. In production the error is logged and a generic or custom error page is returned.

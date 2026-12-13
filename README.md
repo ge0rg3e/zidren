@@ -3,52 +3,86 @@
   <img src="brand/zidren.svg" alt="Zidren" width="270">
 </picture>
 
-# Zidren 0.1.0
+# Zidren 0.2.0
 
-A Rust framework for server-rendered pages. Write markup, expressions and scoped CSS in `.zidren` files. Build one executable containing the HTTP server, page templates and public assets. The starter needs no Node.js or client JavaScript.
+Zidren is an experimental Rust web framework for building server-rendered applications with single-file components. Write the UI in `.zidren`, keep Rust handlers in a neighboring `server.rs`, and ship the server and assets as one executable. Interactive components generate browser JavaScript. Static pages need no client runtime.
 
-## Try it locally
+## Get started
 
-Install stable Rust with Cargo and a native linker. From this checkout run
+Install stable Rust, Cargo and your platform's native build tools. From a checkout of this repository run
 
 ```sh
 cargo install --locked --path crates/zidren-cli
 zidren doctor
-cd examples/playground
-zidren dev
-```
-
-Open [localhost:3000](http://127.0.0.1:3000/). Edit `app/routes/page.zidren`, save and refresh. The dev server recompiles templates and displays diagnostics in the browser. Use `zidren dev --port 3100` to change the port. Keep the development server local.
-
-## Start a project
-
-```sh
 zidren new my-app
 cd my-app
-zidren check
 zidren dev
 ```
 
-The generated project includes an editable guide and a reusable card component. The CLI creates a fresh directory and refuses to overwrite an existing one. The name and default port live in `zidren.toml`.
+Open [localhost:3000](http://127.0.0.1:3000/). Edit `app/routes/page.zidren`, save and refresh. The dev server recompiles templates and displays diagnostics in the browser. Restart it after editing Rust or migrations. To use another port, run `zidren dev --port 3100`.
+
+### A first component
+
+```svelte
+<script>
+  let mut seats = 3
+  let total = derived(seats * 8)
+</script>
+
+<button onclick={() => seats += 1}>Add a seat</button>
+<p>{seats} seats · ${total} per month</p>
+```
+
+## Run the demos
+
+Run `zidren dev` from either of these directories. You can run both in separate terminals.
+
+| Directory | Local page | Try it |
+| --- | --- | --- |
+| [Playground](examples/playground) | [Calculator](http://127.0.0.1:3000/pricing) | Change seat counts and billing cycles independently |
+| [Playground](examples/playground) | [Interface kit](http://127.0.0.1:3000/ui) | Toggle switches, dismiss a notice and inspect component source |
+| [Studio](examples/studio) | [Daymark](http://127.0.0.1:3001/) | Try a private guest workspace or register to save tasks across sessions |
+
+The Studio template includes native Rust handlers, password registration, session cookies, SQLite migrations and a working task manager. The initial Rust build can take a few minutes. In a fresh directory, create your own copy with
+
+```sh
+zidren new dashboard --template studio
+cd dashboard
+zidren dev
+```
+
+New projects default to port 3000. Guest tasks are removed on sign-out. Use sample data and a unique test password. Zidren is pre-release and has not undergone a production security audit.
+
+## Project tools
+
+```sh
+zidren make page projects
+zidren make server projects
+zidren make layout projects
+zidren make component ProjectRow
+zidren make migration create_projects
+zidren ui list
+zidren ui add Panel Button Switch
+zidren check
+zidren build
+```
+
+The generators preserve existing files. Edit the new SQL migration before starting development or applying it with `zidren db migrate`.
 
 ## Build and run
 
-Run `zidren build` inside the project. The CLI generates Rust template definitions in `.zidren/build/` and invokes Cargo in release mode. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. Run the binary directly. It defaults to loopback and the configured port. Set `HOST` and `PORT` in the environment to override them.
+Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. Applications with `server.rs` require persistent SQLite storage. Run the executable with the `migrate` argument against that database before serving, then run it without arguments. Keep the same working directory or specify an absolute `ZIDREN_DB` path. Never put the database or secrets under `public/`.
 
-Treat `public/` as public. Every regular file there is included in the executable and served at its relative URL.
+- [Component syntax, routing and client state](docs/components.md)
+- [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
+- [Brand assets](brand/)
 
-## Documentation
-
-- [Component syntax, routing and limitations](docs/components.md)
-- [Starter project](examples/playground)
-- [Brand assets](brand/preview.html)
-
-## Verify the workspace
+## Verify a checkout
 
 ```sh
 cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
 ```
 
-After installing the current CLI, run `python tests/smoke.py` with Python 3 to create a disposable app, test recompilation, build a release binary and compare development and production responses. This test needs a working Rust toolchain.
+After installing the current CLI, run `python tests/smoke.py` to verify scaffolding, live compilation, recovery and standalone rendering. Build the Studio example with `zidren build` from `examples/studio`, then run `python tests/studio.py` from the repository root to verify migrations, form validation, account isolation and persistence in a temporary directory.
