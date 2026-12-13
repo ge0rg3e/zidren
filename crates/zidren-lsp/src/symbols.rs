@@ -1,0 +1,223 @@
+use super::*;
+
+pub(super) fn ident(c: char) -> bool {
+    c == '_' || c.is_alphanumeric()
+}
+
+struct Symbol<'a> {
+    name: &'a str,
+    detail: &'a str,
+    start: usize,
+    kind: u8,
+}
+
+// Keep declarations available even when the following markup is incomplete.
+fn declarations(text: &str) -> Vec<Symbol<'_>> {
+    let Some(script) = text.trim_start().strip_prefix("<script>") else {
+        return vec![];
+    };
+    let mut start = text.len() - script.len();
+    let mut symbols = vec![];
+    for line in script
+        .split("</script>")
+        .next()
+        .unwrap()
+        .split_inclusive('\n')
+    {
+        let detail = line.trim();
+        let pos = start + line.len() - line.trim_start().len();
+        start += line.len();
+        for (prefix, kind) in [("let mut ", 13), ("let ", 14), ("prop ", 7), ("fn ", 12)] {
+            if let Some(after) = detail.strip_prefix(prefix) {
+                let name = after.trim_start().split(|c| !ident(c)).next().unwrap();
+                if !name.is_empty() {
+                    symbols.push(Symbol {
+                        name,
+                        detail,
+                        start: pos + detail.len() - after.trim_start().len(),
+                        kind,
+                    });
+                }
+                break;
+            }
+        }
+    }
+    symbols
+}
+
+const BUILTINS: &[(&str, &str)] = &[
+    (
+        "params",
+        "Dynamic route parameters, for example params.slug",
+    ),
+    (
+        "query",
+        "First URL query value. Missing keys return empty text.",
+    ),
+    (
+        "query_all",
+        "All values for a URL query key in request order.",
+    ),
+    ("data", "Data returned by the Rust load handler."),
+    ("actions", "Named Rust server actions for forms."),
+    ("form", "Server form state: error, success and csrf."),
+    ("derived", "Compute a value from its reactive dependencies."),
+    (
+        "bind:value",
+        "Bind an input, textarea or select to mutable state.",
+    ),
+    ("bind:checked", "Bind a checkbox to a mutable boolean."),
+    (
+        "zidren:head",
+        "Set title, description and markdown in the document head.",
+    ),
+    (
+        "zidren:options",
+        "Choose server, client or hybrid rendering for this page.",
+    ),
+    (
+        "slot",
+        "Display the content passed to a component or layout.",
+    ),
+];
+
+fn component_detail(project: &Project, name: &str) -> String {
+    let props = project.signatures[name]
+        .iter()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("component {name}({props})")
+}
+
+fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'_>]) -> Json {
+    let mut items = vec![];
+    let prefix = &doc.text[..at];
+    let mut add = |name: &str, kind: u8, detail: &str| {
+        items.push(json!({"label":name,"kind":kind,"detail":detail}));
+    };
+    if prefix.ends_with("params.") {
+        for segment in document_path_parts(doc) {
+            if let Some(param) = segment.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                add(param, 10, "Route parameter");
+            }
+        }
+    } else if prefix.ends_with("form.") {
+        for field in ["success", "error", "csrf"] {
+            add(field, 10, "Form state");
+        }
+    } else if let Some(tag) = prefix.rsplit_once('<').map(|(_, tail)| tail)
+        && !tag.contains('>')
+        && tag.contains(char::is_whitespace)
+        && tag.matches('{').count() == tag.matches('}').count()
+    {
+        let name = tag.split_whitespace().next().unwrap_or_default();
+        if let Some(props) = project.signatures.get(name) {
+            for prop in props {
+                if !tag
+                    .split_whitespace()
+                    .any(|token| token.split('=').next() == Some(prop))
+                {
+                    add(prop, 10, "Required component prop");
+                }
+            }
+        } else {
+            let attrs: &[&str] = match name {
+                "zidren:head" => &["title", "description", "markdown"],
+                "zidren:options" => &["render"],
+                _ => &[
+                    "class",
+                    "id",
+                    "onclick",
+                    "onchange",
+                    "oninput",
+                    "onfocus",
+                    "onblur",
+                    "ondblclick",
+                    "bind:value",
+                    "bind:checked",
+                ],
+            };
+            for attr in attrs {
+                add(attr, 10, "Attribute");
+            }
+        }
+    } else {
+        for symbol in symbols {
+            add(
+                symbol.name,
+                if symbol.kind == 12 { 3 } else { 6 },
+                symbol.detail,
+            );
+        }
+        for (name, detail) in BUILTINS {
+            add(name, 14, detail);
+        }
+        for name in project.components.keys() {
+            add(name, 7, &component_detail(project, name));
+        }
+    }
+    Json::Array(items)
+}
+
+fn document_path_parts(doc: &Document) -> Vec<String> {
+    Url::parse(&doc.uri)
+        .ok()
+        .and_then(|u| u.to_file_path().ok())
+        .and_then(|p| {
+            p.strip_prefix(doc.root.join("app/routes"))
+                .ok()
+                .map(|tail| {
+                    tail.iter()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .collect()
+                })
+        })
+        .unwrap_or_default()
+}
+
+pub(super) fn answer(server: &Server, method: &str, params: &Json) -> Option<Json> {
+    let path = document_path(params)?;
+    let doc = server.open.get(&path)?;
+    let project = server.projects.get(&doc.root)?;
+    let text = &doc.text;
+    let symbols = declarations(text);
+    if method == "textDocument/documentSymbol" {
+        return Some(Json::Array(
+            symbols
+                .iter()
+                .map(|s| {
+                    let area = range(text, s.start, s.start + s.name.len());
+                    json!({"name":s.name,"kind":s.kind,"range":area,"selectionRange":area})
+                })
+                .collect(),
+        ));
+    }
+    let at = offset(text, &params["position"])?;
+    if method == "textDocument/completion" {
+        return Some(completions(doc, project, at, &symbols));
+    }
+    let word = |c| ident(c) || c == ':';
+    let start = text[..at].trim_end_matches(word).len();
+    let end = text.len() - text[at..].trim_start_matches(word).len();
+    let name = &text[start..end];
+    let local = symbols.iter().find(|s| s.name == name);
+    let component = project.components.get(name);
+    if method == "textDocument/definition" {
+        if let Some(local) = local {
+            return Some(
+                json!({"uri":doc.uri,"range":range(text,local.start,local.start+name.len())}),
+            );
+        }
+        let uri = Url::from_file_path(component?).ok()?;
+        return Some(json!({"uri":uri.as_str(),"range":range("",0,0)}));
+    }
+    let detail = if let Some(local) = local {
+        local.detail.to_owned()
+    } else if component.is_some() {
+        component_detail(project, name)
+    } else {
+        BUILTINS.iter().find(|(k, _)| *k == name)?.1.to_string()
+    };
+    Some(json!({"contents":{"kind":"plaintext","value":detail},"range":range(text,start,end)}))
+}

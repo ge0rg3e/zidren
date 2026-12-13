@@ -1,0 +1,81 @@
+"""Talk to the installed CLI using real LSP frames, without launching an editor."""
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def frame(message):
+    payload = json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False).encode()
+    return f"Content-Length: {len(payload)}\r\n\r\n".encode() + payload
+
+
+def main(root):
+    page = root / "app/routes/posts/[slug]/page.zidren"
+    card = root / "app/components/ui/Card.zidren"
+    for path in (page, card):
+        path.parent.mkdir(parents=True)
+    (root / "zidren.toml").write_text('name = "editor"')
+    card.write_text("<script>prop title</script><div>{title}</div>")
+    page.write_text("<p>Saved text</p>")
+    uri = page.as_uri()
+    if os.name == "nt":
+        uri = uri.replace(":", "%3A").replace("file%3A", "file:")
+    source = '<script>\r\n  let name = params.slug\r\n</script>\r\n🎯ă<Card title={name}/>'
+    doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
+
+    def request(i, method, line=3, char=5):
+        return {"id": i, "method": "textDocument/" + method, "params": {
+            "textDocument": {"uri": uri}, "position": {"line": line, "character": char}}}
+
+    def change(version, value):
+        return {"method": "textDocument/didChange", "params": {
+            "textDocument": {"uri": uri, "version": version}, "contentChanges": [{"text": value}]}}
+
+    messages = [
+        {"id": 0, "method": "initialize", "params": {"capabilities": {}}},
+        {"method": "initialized", "params": {}},
+        {"method": "textDocument/didOpen", "params": {"textDocument": doc}},
+        request(1, "hover"), request(2, "definition"), request(3, "completion", char=9),
+        request(4, "documentSymbol"), request(5, "definition", char=17),
+        request(6, "completion", line=1, char=20),
+        change(2, "🎯ă{oops}"), change(3, source),
+        {"method": "textDocument/didOpen", "params": {"textDocument": {
+            "uri": card.as_uri(), "version": 1, "text": "<script>prop other</script>"}}},
+        {"method": "textDocument/didClose", "params": {"textDocument": {"uri": card.as_uri()}}},
+        {"method": "textDocument/didClose", "params": {"textDocument": {"uri": uri}}},
+        {"method": "unknown", "id": 7}, {"method": "shutdown", "id": 8}, {"method": "exit"}
+    ]
+    output = subprocess.run(["zidren", "lsp"], input=b"".join(map(frame, messages)),
+                            stdout=subprocess.PIPE, timeout=15, check=True).stdout
+    replies, diagnostics = {}, []
+    while output:
+        header, payload = output.split(b"\r\n\r\n", 1)
+        length = int(header.split(b":", 1)[1])
+        msg = json.loads(payload[:length])
+        output = payload[length:]
+        if "id" in msg:
+            replies[msg["id"]] = msg
+        elif msg["params"]["uri"] == uri:
+            diagnostics.append(msg["params"])
+    assert replies[0]["result"]["capabilities"]["textDocumentSync"]["change"] == 1
+    assert "Card(title)" in replies[1]["result"]["contents"]["value"], replies
+    assert replies[2]["result"]["uri"].endswith("/ui/Card.zidren")
+    assert replies[3]["result"][0]["label"] == "title"
+    assert replies[4]["result"][0]["name"] == "name"
+    assert replies[5]["result"]["range"]["start"] == {"line": 1, "character": 6}
+    assert replies[6]["result"][0]["label"] == "slug"
+    assert replies[7]["error"]["code"] == -32601 and replies[8]["result"] is None
+    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 1, 0, 1, 0, 0], diagnostics
+    error = diagnostics[1]["diagnostics"][0]
+    assert error["range"]["start"] == {"line": 0, "character": 4}, error
+    assert "oops" in error["message"] and diagnostics[1]["version"] == 2
+    assert "other" in diagnostics[3]["diagnostics"][0]["message"]
+    assert page.read_text() == "<p>Saved text</p>"
+    print("Zidren LSP diagnostics, UTF-16 ranges, unsaved props, definitions and completion passed.")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="zidren editor ") as directory:
+        main(Path(directory))

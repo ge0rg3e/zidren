@@ -6,6 +6,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use zidren_runtime::{Bindings, Expr, Op, Value};
 
 pub type Signatures = BTreeMap<String, BTreeSet<String>>;
+
+/// Keep source offsets for editors without parsing the CLI's formatted error.
+#[derive(Debug)]
+pub struct Diagnostic {
+    pub offset: usize,
+    pub message: String,
+    location: String,
+}
+
+impl std::fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.location, self.message)
+    }
+}
+
+impl std::error::Error for Diagnostic {}
 pub struct Unit {
     pub render: Option<zidren_runtime::RenderMode>,
     pub ops: Vec<Op>,
@@ -93,7 +109,11 @@ impl<'s> Parser<'s> {
         let prefix = &self.src[..self.pos];
         let row = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
         let col = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
-        anyhow!("{}:{row}:{col}: {e}", self.file)
+        anyhow!(Diagnostic {
+            offset: self.pos,
+            message: e.to_string(),
+            location: format!("{}:{row}:{col}", self.file),
+        })
     }
     fn until(&mut self, stop: &str) -> Result<&'s str> {
         let Some((before, _)) = self.rest().split_once(stop) else {

@@ -16,6 +16,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Run the Zidren language server over standard input and output.
+    Lsp,
     /// Create a new application in a fresh directory.
     New {
         path: PathBuf,
@@ -168,6 +170,7 @@ fn mail(root: &Path) -> Result<()> {
 async fn main() -> Result<()> {
     let root = std::env::current_dir()?;
     match Cli::parse().command {
+        Action::Lsp => zidren_lsp::serve()?,
         Action::New { path, template } => new(&path, template)?,
         Action::Make { command } => make::make(&root, command)?,
         Action::Ui { command } => make::ui(&root, command)?,

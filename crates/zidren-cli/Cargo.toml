@@ -11,6 +11,7 @@ path = "src/main.rs"
 tempfile = "3"
 
 [dependencies]
+zidren-lsp = { path = "../zidren-lsp" }
 zidren.workspace = true
 anyhow.workspace = true
 tokio.workspace = true

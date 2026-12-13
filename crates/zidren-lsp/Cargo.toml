@@ -1,0 +1,12 @@
+[package]
+name = "zidren-lsp"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+walkdir.workspace = true
+zidren-compiler.workspace = true
+url = "2"
+lsp-server = "0.7"
