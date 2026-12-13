@@ -220,15 +220,32 @@ impl Auth<'_> {
         tx.commit()?;
         Ok(result)
     }
+
+    /// The latest 100 events for the active organization, newest first.
+    /// Only owners and admins receive entries.
+    pub fn organization_audit_log(&self) -> Result<Vec<AuditEvent>> {
+        let tx = self.0.db.unchecked_transaction()?;
+        let events = audit::list(&tx, self.active_organization()?.as_ref())?;
+        tx.commit()?;
+        Ok(events)
+    }
 }
 
-pub(super) fn render(ctx: &Context, public: &mut Data, details: bool) -> Result<()> {
+pub(super) fn render(
+    ctx: &Context,
+    public: &mut Data,
+    details: bool,
+    include_audit: bool,
+) -> Result<()> {
     let tx = ctx.db.unchecked_transaction()?;
     let list = ctx.auth().list_organizations()?;
     public["organizations"] = json!(list);
-    public["has_organization"] = json!(list.iter().any(|o| o.active));
+    let current = list.into_iter().find(|o| o.active);
+    public["has_organization"] = json!(current.is_some());
+    if include_audit {
+        public["organization_audit_log"] = json!(audit::list(&tx, current.as_ref())?);
+    }
     if details {
-        let current = list.into_iter().find(|o| o.active);
         public["organization"] = json!(current.map(|org| directory(&tx, org)).transpose()?);
     }
     tx.commit()?;
@@ -279,6 +296,7 @@ impl AuthMut<'_> {
             "INSERT INTO zidren_memberships(organization_id,user_id,role) VALUES(?1,?2,'owner')",
             params![id, user],
         )?;
+        audit::record(&tx, &id, user, "organization.created", name)?;
         choose(&tx, &session, user, &id)?;
         tx.commit()?;
         self.0.organization_changed = true;
@@ -314,7 +332,8 @@ impl AuthMut<'_> {
         self.0.limit(&format!("org-invite:{}", user.id))?;
         let code = auth::random_token()[..32].to_owned();
         let hash = digest(&code);
-        let org_name = self.0.with_organization(id, Role::Admin, |tx, org| {
+        let mailer = self.0.mailer.clone();
+        self.0.with_organization(id, Role::Admin, |tx, org| {
             if tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM zidren_memberships m
                 JOIN zidren_users u ON u.id=m.user_id
@@ -331,24 +350,19 @@ impl AuthMut<'_> {
                 code_hash=excluded.code_hash,expires=excluded.expires",
                 params![id, user.id, email, hash],
             )?;
-            Ok(org.name.clone())
-        })?;
-        let mail = mail::Mail {
-            to,
-            subject: "Organization invitation",
-            code,
-            invitation: Some(format!(
-                "{} invited you to join \"{}\" as a member. Sign in with the invited address to accept.",
-                user.email, org_name
-            )),
-        };
-        if self.0.mailer.send(mail).is_err() {
-            self.0
-                .db
-                .execute("DELETE FROM zidren_invitations WHERE code_hash=?1", [hash])?;
-            return Err(invalid("Could not send invitation. Try again later."));
-        }
-        Ok(())
+            audit::record(tx, id, user.id, "member.invited", &email)?;
+            // A failed enqueue rolls back the invitation and its event together,
+            // including any previous invitation that this one would replace.
+            mailer.send(mail::Mail {
+                to,
+                subject: "Organization invitation",
+                code,
+                invitation: Some(format!(
+                    "{} invited you to join \"{}\" as a member. Sign in with the invited address to accept.",
+                    user.email, org.name
+                )),
+            }).map_err(|_| invalid("Could not send invitation. Try again later."))
+        })
     }
 
     pub fn accept_invitation(&mut self, code: &str) -> Result<String> {
@@ -374,6 +388,7 @@ impl AuthMut<'_> {
             VALUES(?1,?2,'member') ON CONFLICT DO NOTHING",
             params![id, user.id],
         )?;
+        audit::record(&tx, &id, user.id, "member.joined", &user.email)?;
         choose(&tx, &session, user.id, &id)?;
         tx.commit()?;
         self.0.organization_changed = true;
@@ -381,11 +396,18 @@ impl AuthMut<'_> {
     }
 
     pub fn revoke_invitation(&mut self, id: &str, invite: &str) -> Result<()> {
+        let actor = self.0.require_user()?.id;
         self.0.with_organization(id, Role::Admin, |tx, _| {
-            one(tx.execute(
-                "DELETE FROM zidren_invitations WHERE organization_id=?1 AND id=?2",
-                params![id, invite],
-            )?)
+            let target: String = tx
+                .query_row(
+                    "DELETE FROM zidren_invitations WHERE organization_id=?1 AND id=?2 RETURNING email",
+                    params![id, invite],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or(Error::Forbidden)?;
+            audit::record(tx, id, actor, "invitation.revoked", &target)?;
+            Ok(())
         })
     }
 
@@ -395,7 +417,20 @@ impl AuthMut<'_> {
             Role::Member => "member",
             Role::Owner => return Err(Error::Forbidden),
         };
+        let actor = self.0.require_user()?.id;
         self.0.with_organization(id, Role::Owner, |tx, _| {
+            let (target, previous): (String, String) = tx
+                .query_row(
+                    "SELECT u.email,m.role FROM zidren_memberships m JOIN zidren_users u ON u.id=m.user_id
+                     WHERE m.organization_id=?1 AND m.user_id=?2 AND m.role<>'owner'",
+                    params![id, member],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?
+                .ok_or(Error::Forbidden)?;
+            if previous == value {
+                return Ok(());
+            }
             one(tx.execute(
                 "UPDATE zidren_memberships SET role=?1
                  WHERE organization_id=?2 AND user_id=?3 AND role<>'owner'",
@@ -407,27 +442,48 @@ impl AuthMut<'_> {
                     params![id, member],
                 )?;
             }
+            audit::record(
+                tx,
+                id,
+                actor,
+                "member.role_changed",
+                &format!("{target} ({previous} to {value})"),
+            )?;
             Ok(())
         })
     }
 
     pub fn remove_member(&mut self, id: &str, member: i64) -> Result<()> {
+        let actor = self.0.require_user()?.id;
         self.0.with_organization(id, Role::Admin, |tx, org| {
+            let target: String = tx
+                .query_row(
+                    "SELECT u.email FROM zidren_memberships m JOIN zidren_users u ON u.id=m.user_id
+                     WHERE m.organization_id=?1 AND m.user_id=?2",
+                    params![id, member],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or(Error::Forbidden)?;
             one(tx.execute(
                 "DELETE FROM zidren_memberships WHERE organization_id=?1 AND user_id=?2
                 AND (role='member' OR (role='admin' AND ?3))",
                 params![id, member, org.role == Role::Owner],
-            )?)
+            )?)?;
+            audit::record(tx, id, actor, "member.removed", &target)?;
+            Ok(())
         })
     }
 
     pub fn leave_organization(&mut self, id: &str) -> Result<()> {
-        let user = self.0.require_user()?.id;
+        let actor = self.0.require_user()?.clone();
         self.0.with_organization(id, Role::Member, |tx, _| {
             one(tx.execute(
                 "DELETE FROM zidren_memberships WHERE organization_id=?1 AND user_id=?2 AND role<>'owner'",
-                params![id, user],
-            )?)
+                params![id, actor.id],
+            )?)?;
+            audit::record(tx, id, actor.id, "member.left", &actor.email)?;
+            Ok(())
         })?;
         self.0.organization_changed = true;
         Ok(())
@@ -435,6 +491,7 @@ impl AuthMut<'_> {
 
     pub fn create_team(&mut self, id: &str, name: &str) -> Result<String> {
         let name = label(name)?;
+        let actor = self.0.require_user()?.id;
         self.0.with_organization(id, Role::Admin, |tx, _| {
             let team = auth::random_token()[..32].to_string();
             if tx.execute(
@@ -445,11 +502,13 @@ impl AuthMut<'_> {
             {
                 return Err(invalid("Choose a different team name."));
             }
+            audit::record(tx, id, actor, "team.created", name)?;
             Ok(team)
         })
     }
 
     pub fn add_team_member(&mut self, id: &str, team: &str, member: i64) -> Result<()> {
+        let actor = self.0.require_user()?.id;
         self.0.with_organization(id, Role::Admin, |tx, _| {
             if tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM zidren_team_members
@@ -465,28 +524,54 @@ impl AuthMut<'_> {
                 JOIN zidren_memberships m ON m.organization_id=t.organization_id
                 WHERE t.organization_id=?1 AND t.id=?2 AND m.user_id=?3",
                 params![id, team, member],
-            )?)
+            )?)?;
+            let target = team_member_label(tx, id, team, member)?;
+            audit::record(tx, id, actor, "team.member_added", &target)?;
+            Ok(())
         })
     }
 
     pub fn remove_team_member(&mut self, id: &str, team: &str, member: i64) -> Result<()> {
+        let actor = self.0.require_user()?.id;
         self.0.with_organization(id, Role::Admin, |tx, _| {
             one(tx.execute(
                 "DELETE FROM zidren_team_members
                  WHERE organization_id=?1 AND team_id=?2 AND user_id=?3",
                 params![id, team, member],
-            )?)
+            )?)?;
+            let target = team_member_label(tx, id, team, member)?;
+            audit::record(tx, id, actor, "team.member_removed", &target)?;
+            Ok(())
         })
     }
 
     pub fn delete_team(&mut self, id: &str, team: &str) -> Result<()> {
+        let actor = self.0.require_user()?.id;
         self.0.with_organization(id, Role::Admin, |tx, _| {
-            one(tx.execute(
-                "DELETE FROM zidren_teams WHERE organization_id=?1 AND id=?2",
-                params![id, team],
-            )?)
+            let name: String = tx
+                .query_row(
+                    "DELETE FROM zidren_teams WHERE organization_id=?1 AND id=?2 RETURNING name",
+                    params![id, team],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or(Error::Forbidden)?;
+            audit::record(tx, id, actor, "team.deleted", &name)?;
+            Ok(())
         })
     }
+}
+
+fn team_member_label(tx: &Transaction<'_>, id: &str, team: &str, member: i64) -> Result<String> {
+    let (email, name): (String, String) = tx.query_row(
+        "SELECT u.email,t.name FROM zidren_teams t
+         JOIN zidren_memberships m ON m.organization_id=t.organization_id
+         JOIN zidren_users u ON u.id=m.user_id
+         WHERE t.organization_id=?1 AND t.id=?2 AND m.user_id=?3",
+        params![id, team, member],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(format!("{email} ({name})"))
 }
 
 fn one(rows: usize) -> Result<()> {

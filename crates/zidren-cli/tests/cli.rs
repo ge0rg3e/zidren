@@ -80,10 +80,22 @@ fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
         "app/routes/switch/page.zidren",
         "{#if auth.has_organization}Choose another organization{/if}",
     );
+    write(
+        root,
+        "app/components/Events.zidren",
+        "{#each auth.organization_audit_log as event (event.id)}{event.action}{/each}",
+    );
+    write(root, "app/routes/audit/page.zidren", "<Events />");
     let updated = zidren::load(root).unwrap();
+    assert_eq!(updated.organization_audit_routes, ["/audit".into()].into());
     assert_eq!(
         updated.organization_routes,
-        [("/organizations".into(), true), ("/switch".into(), false)].into()
+        [
+            ("/organizations".into(), true),
+            ("/switch".into(), false),
+            ("/audit".into(), false)
+        ]
+        .into()
     );
     assert_eq!(updated.passkey_routes, ["/keys".into()].into());
     assert_eq!(

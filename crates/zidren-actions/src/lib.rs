@@ -1,8 +1,10 @@
 //! Native Rust loaders, form actions, SQLite and session authentication.
 mod api;
 pub use api::{Api, ApiRoutes};
+mod audit;
 mod auth;
 mod auth_api;
+pub use audit::Event as AuditEvent;
 pub use auth_api::{Auth, AuthMut, Session};
 mod db;
 mod mail;
@@ -300,7 +302,12 @@ impl App {
                     "mail_preview": ctx.mail_preview()
                 });
                 if let Some(details) = site.organization_routes.get(route) {
-                    organizations::render(&ctx, &mut public, *details)?;
+                    organizations::render(
+                        &ctx,
+                        &mut public,
+                        *details,
+                        site.organization_audit_routes.contains(route),
+                    )?;
                 }
                 if site.passkey_routes.contains(route) {
                     public["passkeys"] = json!(ctx.auth().list_passkeys()?);

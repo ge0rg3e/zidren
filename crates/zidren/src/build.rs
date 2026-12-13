@@ -178,6 +178,10 @@ version="2"
     if native {
         bundle!("zidren-actions");
         write(
+            &dir.join("zidren-actions/src/audit.rs"),
+            include_str!("../../zidren-actions/src/audit.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/organizations.rs"),
             include_str!("../../zidren-actions/src/organizations.rs"),
         )?;
@@ -392,6 +396,12 @@ if dev || migrate{
                 writeln!(
                     src,
                     "site.organization_routes.insert({route:?}.into(),{details});"
+                )?;
+            }
+            if site.organization_audit_routes.contains(route) {
+                writeln!(
+                    src,
+                    "site.organization_audit_routes.insert({route:?}.into());"
                 )?;
             }
             if site.passkey_routes.contains(route) {
