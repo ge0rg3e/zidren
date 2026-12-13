@@ -84,7 +84,9 @@ A `:global(...)` selector can affect the whole document while its template is in
 <p>{label}: {doubled}</p>
 ```
 
-Each component instance owns its mutable state. A handler can assign values to mutable names, including compound assignments. Named functions take no arguments. Supported event attributes are `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus` and `onblur`. This is a restricted expression language. It does not execute arbitrary JavaScript or Rust.
+Each component instance owns its mutable state. A change updates expressions that read the changed binding, including through derived values. Assignments in the same handler run in order and the browser applies their UI changes together. For a condition like `enabled && ready`, changing `ready` has no effect while `enabled` is false.
+
+A handler can assign values to mutable names, including compound assignments. Named functions take no arguments. Supported event attributes are `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus` and `onblur`. This is a restricted expression language. It does not execute arbitrary JavaScript or Rust.
 
 Bind `value` to a string or integer and `checked` to a boolean. Keep reactive arithmetic within the safe integer range of JavaScript. Arrays for `{#each}` must be immutable. For client-side filtering, bind `hidden` on each row to a reactive expression. Both branches of reactive conditions are present in the browser. Always decide what a user may access in the server handler.
 

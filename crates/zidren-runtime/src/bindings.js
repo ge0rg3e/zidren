@@ -31,15 +31,44 @@ function mount(program, reset = false) {
   const { signal } = listeners;
   const previous = state;
   state = new Map();
-  const effects = [];
-  const refresh = () => effects.forEach(run => run());
+  const subscribers = [];
+  const dirty = new Set();
+  let active;
+  function observe(effect) {
+    const run = () => {
+      // Short-circuit expressions can read a different set of bindings each time.
+      for (const group of run.groups) group.delete(run);
+      run.groups.length = 0;
+      active = run;
+      try { effect(); } finally { active = null; }
+    };
+    run.groups = [];
+    run();
+  }
+  function get(id) {
+    if (active) {
+      const group = subscribers[id] ??= new Set();
+      if (!group.has(active)) active.groups.push(group);
+      group.add(active);
+    }
+    return state.get(program[id][1]);
+  }
+  function set(id, next) {
+    if (get(id) === next) return;
+    state.set(program[id][1], next);
+    subscribers[id]?.forEach(effect => dirty.add(effect));
+  }
+  function flush() {
+    dirty.forEach(effect => effect());
+    dirty.clear();
+  }
   function read([op, a, b]) {
     switch (op) {
       case "lit": return a;
       case "list": return a.map(read);
       case "ref": {
         const [kind, value] = program[a];
-        return kind === "state" ? state.get(value) : read(value);
+        return kind === "state" ? get(a) : read(value);
       }
       case "!": return !read(a);
       case "&&": return read(a) && read(b);
@@ -57,29 +86,28 @@ function mount(program, reset = false) {
       case "%": return read(a) % read(b);
     }
   }
-  program.forEach(([kind, key, value], id) => {
-    if (kind === "derive") return;
-    if (kind === "state") {
-      const old = previous.get(key);
-      state.set(key, !reset && typeof old === typeof value ? old : value);
-      return;
-    }
-    const node = document.querySelector("[data-zidren-" + id + "]");
-    if (!node) return;
-    if (kind === "watch") effects.push(() => update(node, key, read(value)));
-    if (kind === "event") node.addEventListener(key, () => {
-      for (const [index, expr] of value) state.set(program[index][1], read(expr));
-      refresh();
-    }, { signal });
-    if (kind === "bind") {
-      const name = program[value][1];
-      effects.push(() => update(node, key, state.get(name)));
-      node.addEventListener("input", () => {
-        const next = typeof state.get(name) === "number" ? Math.trunc(Number(node[key]) || 0) : node[key];
-        state.set(name, next);
-        refresh();
+  for (const [kind, key, value] of program) {
+    if (kind !== "state") continue;
+    const old = previous.get(key);
+    state.set(key, !reset && typeof old === typeof value ? old : value);
+  }
+  // Resolve every target in one DOM traversal, even for long lists.
+  for (const node of document.querySelectorAll("[data-zidren-b]")) {
+    for (const id of node.getAttribute("data-zidren-b").split(" ")) {
+      const [kind, key, value] = program[id];
+      if (kind === "watch") observe(() => update(node, key, read(value)));
+      if (kind === "event") node.addEventListener(key, () => {
+        for (const [index, expr] of value) set(index, read(expr));
+        flush();
       }, { signal });
+      if (kind === "bind") {
+        observe(() => update(node, key, get(value)));
+        node.addEventListener("input", () => {
+          const next = typeof get(value) === "number" ? Math.trunc(Number(node[key]) || 0) : node[key];
+          set(value, next);
+          flush();
+        }, { signal });
+      }
     }
-  });
-  refresh();
+  }
 }

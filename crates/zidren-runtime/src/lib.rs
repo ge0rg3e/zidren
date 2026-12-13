@@ -302,14 +302,15 @@ impl Frame<'_, '_> {
         let params = self.renderer.params;
         for op in ops {
             match op {
+                Op::Html(s) if s == ">" => self.client.close_tag(out),
                 Op::Html(s) => out.push_str(s),
                 Op::Slot => out.push_str(self.slot),
                 Op::Print(e) => {
                     let value = escape(&e.eval(&scope.values, params)?.text()?);
                     if e.reactive(scope) {
                         out.push_str("<z-text");
-                        self.client.watch(out, "#text", e, scope, params)?;
-                        out.push('>');
+                        self.client.watch("#text", e, scope, params)?;
+                        self.client.close_tag(out);
                         out.push_str(&value);
                         out.push_str("</z-text>");
                     } else {
@@ -320,7 +321,7 @@ impl Frame<'_, '_> {
                     self.client.fragment.actions |= name == "data-zidren-action";
                     out.push_str(&attribute(name, e.eval(&scope.values, params)?)?);
                     if e.reactive(scope) {
-                        self.client.watch(out, name, e, scope, params)?
+                        self.client.watch(name, e, scope, params)?
                     }
                 }
                 Op::Let(k, e) | Op::State(k, e) => {
@@ -335,10 +336,10 @@ impl Frame<'_, '_> {
                     }
                     scope.values.insert(k.clone(), value);
                 }
-                Op::Event(name, body) => self.client.event(out, name, body, scope, params)?,
+                Op::Event(name, body) => self.client.event(name, body, scope, params)?,
                 Op::Bind(attr, k) => {
                     out.push_str(&attribute(attr, scope.values[k].clone())?);
-                    self.client.bind(out, attr, k, scope)?;
+                    self.client.bind(attr, k, scope)?;
                 }
                 Op::If(test, yes, no) => {
                     let show = test.eval(&scope.values, params)?.boolean()?;
@@ -354,8 +355,8 @@ impl Frame<'_, '_> {
                             if hidden {
                                 out.push_str(" hidden")
                             }
-                            self.client.watch(out, "hidden", &cond, scope, params)?;
-                            out.push('>');
+                            self.client.watch("hidden", &cond, scope, params)?;
+                            self.client.close_tag(out);
                             self.run(body, &mut scope.clone(), out)?;
                             out.push_str("</z-when>");
                         }

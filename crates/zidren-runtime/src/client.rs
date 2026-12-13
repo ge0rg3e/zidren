@@ -50,6 +50,7 @@ impl Fragment {
 #[derive(Default)]
 pub(super) struct Client {
     pub fragment: Fragment,
+    targets: Vec<usize>,
     occurrences: BTreeMap<(String, String), usize>,
 }
 
@@ -109,26 +110,30 @@ impl Client {
     pub fn derive(&mut self, expr: &Expr, scope: &Scope, params: &Params) -> Result<usize> {
         Ok(self.push(json!(["derive", expr.instruction(scope, params)?])))
     }
-    fn target(&mut self, html: &mut String, op: Json) {
-        write!(html, " data-zidren-{}", self.push(op)).unwrap();
+    fn target(&mut self, op: Json) {
+        let id = self.push(op);
+        self.targets.push(id);
     }
-    pub fn watch(
-        &mut self,
-        out: &mut String,
-        attr: &str,
-        expr: &Expr,
-        scope: &Scope,
-        params: &Params,
-    ) -> Result<()> {
-        self.target(
-            out,
-            json!(["watch", attr, expr.instruction(scope, params)?]),
-        );
+    // Multiple attributes, handlers and bindings can share the same element.
+    pub fn close_tag(&mut self, html: &mut String) {
+        if !self.targets.is_empty() {
+            html.push_str(" data-zidren-b=\"");
+            for (index, id) in self.targets.drain(..).enumerate() {
+                if index > 0 {
+                    html.push(' ');
+                }
+                write!(html, "{id}").unwrap();
+            }
+            html.push('"');
+        }
+        html.push('>');
+    }
+    pub fn watch(&mut self, attr: &str, expr: &Expr, scope: &Scope, params: &Params) -> Result<()> {
+        self.target(json!(["watch", attr, expr.instruction(scope, params)?]));
         Ok(())
     }
     pub fn event(
         &mut self,
-        out: &mut String,
         event: &str,
         body: &Bindings,
         scope: &Scope,
@@ -138,17 +143,17 @@ impl Client {
         for (k, v) in body {
             assignments.push(json!([scope.refs[k], v.instruction(scope, params)?]));
         }
-        self.target(out, json!(["event", event, assignments]));
+        self.target(json!(["event", event, assignments]));
         Ok(())
     }
-    pub fn bind(&mut self, out: &mut String, attr: &str, key: &str, scope: &Scope) -> Result<()> {
+    pub fn bind(&mut self, attr: &str, key: &str, scope: &Scope) -> Result<()> {
         if !matches!(
             (&scope.values[key], attr),
             (Value::Bool(_), "checked") | (Value::Num(_) | Value::Text(_), "value")
         ) {
             return Err(format!("Invalid binding bind:{attr} on {key}"));
         }
-        self.target(out, json!(["bind", attr, scope.refs[key]]));
+        self.target(json!(["bind", attr, scope.refs[key]]));
         Ok(())
     }
 }
