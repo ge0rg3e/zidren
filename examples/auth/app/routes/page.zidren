@@ -5,6 +5,11 @@
   <form action={auth.sign_in_email}>
     <label>Email <input type="email" name="email" autocomplete="username" required /></label>
     <label>Password <input type="password" name="password" autocomplete="current-password" required /></label>
+    {#if auth.two_factor_available}
+      <label>Authenticator or recovery code
+        <input name="code" autocomplete="one-time-code" spellcheck="false" placeholder="Only if you enabled 2FA" />
+      </label>
+    {/if}
     <button>Sign in</button>
   </form>
   {#each auth.providers as provider}

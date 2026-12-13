@@ -1,0 +1,58 @@
+<h1>Two-factor authentication</h1>
+{#if auth.signed_in}
+  {#if auth.session.has_password && auth.two_factor_available}
+    {#if auth.session.two_factor_enabled}
+      <p>Two-factor authentication is on.</p>
+      <ul class="recovery">
+        {#each auth.recovery_codes as code}
+          <li><code>{code}</code></li>
+        {/each}
+      </ul>
+      <p class="save">Save these eight codes somewhere private before leaving. Each works once in place of an authenticator code. They will not appear again.</p>
+      <details>
+        <summary>Replace recovery codes</summary>
+        <p>This invalidates the old set and signs you out on other devices.</p>
+        <form action={auth.regenerate_recovery_codes}>
+          <FactorFields />
+          <button>Replace codes</button>
+        </form>
+      </details>
+      <details>
+        <summary>Turn off two-factor authentication</summary>
+        <p>This removes the second sign-in step and signs you out on other devices.</p>
+        <form action={auth.disable_two_factor}>
+          <FactorFields />
+          <button>Turn off 2FA</button>
+        </form>
+      </details>
+    {:else}
+      {#if auth.two_factor_setup.pending}
+        <h2>Connect your authenticator</h2>
+        <p>Scan the QR code or enter this key manually. Setup expires in 10 minutes.</p>
+        <svg role="img" aria-label="Authenticator setup QR code" viewBox={auth.two_factor_setup.view_box}>
+          <path d={auth.two_factor_setup.qr_path} />
+        </svg>
+        <code class="secret">{auth.two_factor_setup.secret}</code>
+        <form action={auth.confirm_two_factor}>
+          <label>Authenticator code
+            <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required />
+          </label>
+          <button>Turn on 2FA</button>
+        </form>
+      {:else}
+        <p>Use an authenticator app to generate a six-digit code at sign-in. Enabling this signs you out on other devices.</p>
+        <form action={auth.begin_two_factor}>
+          <label>Current password
+            <input type="password" name="current_password" autocomplete="current-password" required />
+          </label>
+          <button>Set up authenticator</button>
+        </form>
+      {/if}
+    {/if}
+  {:else}
+    <p>Authenticator setup is unavailable for this account.</p>
+  {/if}
+  <a href="/">Back to account</a>
+{:else}
+  <a href="/">Sign in to manage authentication</a>
+{/if}

@@ -64,7 +64,7 @@ def check(app, port, browser):
     assert "Verified address" in other.request("auth.sign_in_email", 303, email=email, password=new)
 
 
-def run_accounts_test(test, *, release=False):
+def run_accounts_test(test, *, release=False, settings=None):
     source = Path("examples/auth")
     name = "zidren-app.exe" if os.name == "nt" else "zidren-app"
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
@@ -74,6 +74,7 @@ def run_accounts_test(test, *, release=False):
         shutil.copy2(source / ("dist" if release else ".zidren/dev/target/debug") / name, binary)
         env = {k: v for k, v in os.environ.items() if not k.startswith("ZIDREN_")}
         env.update(PORT="0", HOST="127.0.0.1", ZIDREN_DB=str(app / "test.sqlite3"))
+        env.update(settings or {})
         if release:
             subprocess.run([binary, "migrate"], env=env, cwd=app, check=True)
         with serve(binary, env) as port:

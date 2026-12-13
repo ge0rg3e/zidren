@@ -6,6 +6,8 @@ use zidren_actions::{Context, Data, Error, Form, Result, json, rusqlite::params}
 struct Credentials {
     email: String,
     password: String,
+    #[serde(default)]
+    code: String,
 }
 
 #[derive(Deserialize)]
@@ -48,7 +50,7 @@ pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
         "login" | "register" if ctx.user.is_none() => {
             let input: Credentials = form.parse()?;
             if name == "login" {
-                ctx.auth_mut().sign_in_email(&input.email, &input.password)
+                ctx.auth_mut().sign_in_email_with_code(&input.email, &input.password, &input.code)
             } else {
                 ctx.auth_mut().sign_up_email(&input.email, &input.password)
             }

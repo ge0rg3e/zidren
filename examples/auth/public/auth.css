@@ -15,3 +15,9 @@ a { color: #5932bc; display: block; margin-top: 1rem }
 .sessions article button { padding: .4rem .8rem; color: #a42524; background: #fff1f2; justify-self: start }
 main > a { margin-bottom: 1rem }
 main > p { overflow-wrap: anywhere }
+svg { display: block; width: min(100%, 17rem); margin: 0 auto; background: white; fill: black; shape-rendering: crispEdges }
+.secret { display: block; text-align: center; overflow-wrap: anywhere; margin: 1rem 0 }
+.recovery { list-style: none; padding: 1rem; text-align: center; background: #f5f2ff; border-radius: .75rem; line-height: 1.8 }
+.recovery:not(:has(li)), .recovery:not(:has(li)) + .save { display: none }
+details { border-top: 1px solid #d5d4de; padding: 1rem 0 }
+summary { cursor: pointer; font-weight: 600 }
