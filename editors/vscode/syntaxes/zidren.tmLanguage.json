@@ -27,7 +27,7 @@
       "endCaptures": { "0": { "name": "punctuation.definition.tag.end.html" } },
       "patterns": [
         { "include": "#expression" },
-        { "match": "\\b(?:bind:\\w+|on\\w+)\\b", "name": "support.function.zidren" },
+        { "match": "\\b(?:class:[\\w-]+|bind:\\w+|on\\w+)\\b", "name": "support.function.zidren" },
         { "match": "[a-zA-Z][\\w:-]*", "name": "entity.other.attribute-name.html" },
         { "begin": "(['\"])", "end": "\\1", "name": "string.quoted.html", "patterns": [{ "include": "#expression" }] }
       ]

@@ -32,6 +32,7 @@ def main():
   let mut count = 0
 </script>
 <zidren:head title={label} />
+<div class:open class:is-active={count == 1}></div>
 {#if count > 0}<Card title={label} />{:else if count == 0}Zero{:else}Negative{/if}
 {#each items as item, i (item.id)}<p>{i + 1}</p>{:else}Empty{/each}
 <style>p { color: red }</style>"""
@@ -44,6 +45,7 @@ def main():
         captures[path.stem] = {key: {node.text.strip() for node in nodes}
                                for key, nodes in groups.items()}
     assert b"Card" in captures["highlights"]["type"]
+    assert b"count == 1" in captures["injections"]["content"]
     assert {b"if", b"each", b"else", b"zidren:head"} <= captures["highlights"]["keyword"]
     assert {b"Card", b"script", b"style"} <= captures["outline"]["name"]
     assert {b"count > 0", b"count == 0", b"label", b"p { color: red }",

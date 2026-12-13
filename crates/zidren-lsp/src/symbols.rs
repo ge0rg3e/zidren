@@ -191,12 +191,17 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                     add(prop, 10, "Required component prop");
                 }
             }
+        } else if tag.ends_with("class:") {
+            for symbol in symbols.iter().filter(|s| s.kind != 12) {
+                add(symbol.name, 6, "Toggle this class using a boolean binding");
+            }
         } else {
             let attrs: &[&str] = match name {
                 "zidren:head" => &["title", "description", "markdown"],
                 "zidren:options" => &["render"],
                 _ => &[
                     "class",
+                    "class:",
                     "id",
                     "onclick",
                     "onchange",
@@ -285,6 +290,14 @@ pub(super) fn answer(server: &Server, method: &str, params: &Json) -> Option<Jso
     let word = |c| ident(c) || c == ':';
     let start = text[..at].trim_end_matches(word).len();
     let end = text.len() - text[at..].trim_start_matches(word).len();
+    let start = if text[start..end].starts_with("class:")
+        && at >= start + "class:".len()
+        && !text[end..].trim_start().starts_with(['=', '-'])
+    {
+        start + "class:".len()
+    } else {
+        start
+    };
     let name = &text[start..end];
     let local = symbols.iter().find(|s| s.name == name);
     let component = project.components.get(name);

@@ -3,6 +3,10 @@
     "prefix": "zstate",
     "body": "let mut $1 = $2"
   },
+  "Conditional CSS class": {
+    "prefix": "zclass",
+    "body": "class:${1:active}={${2:condition}}"
+  },
   "Conditional": {
     "prefix": "zif",
     "body": ["{#if $1}", "  $2", "{:else}", "  $3", "{/if}"]

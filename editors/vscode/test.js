@@ -20,6 +20,8 @@ async function main() {
     ["</script>", "script", "entity.name.tag.zidren"],
     ['<Card title="Count {count}"/>', "Card", "entity.name.type.component.zidren"],
     ['<input bind:value={count} />', "bind:value", "support.function.zidren"],
+    ['<div class:is-active={count > 0} class:open>', "class:is-active", "support.function.zidren"],
+    ['<div class:open>', "class:open", "support.function.zidren"],
     ['{#if count > 0}', "#if", "keyword.control.zidren"],
     ['<p>{query.q}</p>', "query", "variable.language.zidren"],
     ['{:else if count == 0}', "if", "keyword.control.zidren"],
