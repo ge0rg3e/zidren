@@ -84,31 +84,28 @@ pub fn gzip(dir: &Path, src: &mut String, path: &str, bytes: &[u8]) -> Result<us
     Ok(compressed.len())
 }
 
+fn asset_path(field: &str, content: &str, ext: &str) -> String {
+    let digest = format!("{:x}", Sha256::digest(content));
+    format!("/_zidren/{}-{}.{}", field, &digest[..20], ext)
+}
+
 fn asset(
     dir: &Path,
     site: &Site,
     src: &mut String,
-    field: &str,
+    path: &str,
     content: &str,
-    ext: &str,
+    mime: &str,
 ) -> Result<usize> {
-    let digest = format!("{:x}", Sha256::digest(content));
-    let path = format!("/_zidren/{}-{}.{}", field, &digest[..20], ext);
     ensure!(
-        !site.assets.contains_key(&path) && !site.routes.contains(&path),
+        !site.assets.contains_key(path) && !site.routes.iter().any(|route| route == path),
         "Generated asset conflicts with {path}"
     );
-    let mime = if ext == "js" {
-        "text/javascript"
-    } else {
-        "text/css"
-    };
-    writeln!(src, "site.{field}=Some({path:?}.into());")?;
     writeln!(
         src,
         "site.assets.insert({path:?}.into(),({mime:?}.into(),{content:?}.as_bytes().to_vec()));"
     )?;
-    gzip(dir, src, &path, content.as_bytes())
+    gzip(dir, src, path, content.as_bytes())
 }
 
 pub fn frontend(dir: &Path, site: &Site, src: &mut String) -> Result<()> {
@@ -117,16 +114,23 @@ pub fn frontend(dir: &Path, site: &Site, src: &mut String) -> Result<()> {
     for (field, extra) in [("runtime", ""), ("actions_runtime", actions)] {
         let source = format!("{bindings}\n{extra}\nexport {{mount}};");
         let output = javascript(&source, true).context("Cannot optimize Zidren runtime")?;
-        let sent = asset(dir, site, src, field, &output, "js")?;
+        let path = asset_path(field, &output, "js");
+        let sent = asset(dir, site, src, &path, &output, "text/javascript")?;
+        writeln!(src, "site.{field}=Some({path:?}.into());")?;
         println!(
             "  {field}  {} -> {} bytes ({sent} over gzip)",
             source.len(),
             output.len()
         );
     }
-    if !site.styles.is_empty() {
-        let output = css(&site.styles).context("Cannot optimize component styles")?;
-        println!("  styles  {} -> {} bytes", site.styles.len(), output.len());
+    let mut emitted = std::collections::BTreeSet::new();
+    let global = String::new();
+    let fallback = (!site.styles.is_empty()).then_some((&global, &site.styles));
+    for (route, styles) in site.route_styles.iter().chain(fallback) {
+        let output = css(styles).with_context(|| format!("Cannot optimize styles for {route}"))?;
+        if output.is_empty() {
+            continue;
+        }
         // Relative URLs in inline styles resolve against the document path.
         let relative = output.to_ascii_lowercase().split("url(").skip(1).any(|s| {
             let url = s.trim_start_matches(['\'', '"']);
@@ -137,10 +141,34 @@ pub fn frontend(dir: &Path, site: &Site, src: &mut String) -> Result<()> {
                 !output.to_ascii_lowercase().contains("</style"),
                 "Unsafe inline style"
             );
-            writeln!(src, "site.styles={output:?}.into();")?;
+            if route.is_empty() {
+                writeln!(src, "site.styles={output:?}.into();")?;
+            } else {
+                writeln!(
+                    src,
+                    "site.route_styles.insert({route:?}.into(),{output:?}.into());"
+                )?;
+            }
+            println!("  styles {route}  {} bytes inline", output.len());
+            continue;
+        }
+        let path = asset_path("stylesheet", &output, "css");
+        if emitted.insert(path.clone()) {
+            let sent = asset(dir, site, src, &path, &output, "text/css")?;
+            writeln!(src, "site.immutable_assets.insert({path:?}.into());")?;
+            println!(
+                "  styles {route}  {} -> {} bytes ({sent} over gzip)",
+                styles.len(),
+                output.len()
+            );
+        }
+        if route.is_empty() {
+            writeln!(src, "site.stylesheet=Some({path:?}.into());")?;
         } else {
-            let sent = asset(dir, site, src, "stylesheet", &output, "css")?;
-            println!("  styles  {sent} bytes over gzip");
+            writeln!(
+                src,
+                "site.route_stylesheets.insert({route:?}.into(),{path:?}.into());"
+            )?;
         }
     }
     Ok(())

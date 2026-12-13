@@ -79,7 +79,7 @@ Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `d
 
 ### Production assets
 
-`zidren build` minifies the runtime and component styles, compacts template indentation and optimizes JavaScript and CSS in `public/`. Static pages load no client runtime. Interactive pages load the smaller bindings module or the version with form actions. Generated assets use content hashes and a one-year immutable cache. Component CSS with relative URLs stays inline to preserve the base path.
+`zidren build` minifies the runtime and component styles, compacts template indentation and optimizes JavaScript and CSS in `public/`. Static pages load no client runtime. Interactive pages load the smaller bindings module or the version with form actions. Each route includes styles from its own template, its layouts and their component dependencies. Identical stylesheets share a URL. Generated assets use content hashes and a one-year immutable cache. Component CSS with relative URLs stays inline to preserve the base path.
 
 The executable serves precompressed static assets to clients that accept gzip when compression reduces the size. `zidren dev` keeps sources readable. The optimizers are part of the CLI and run at build time.
 

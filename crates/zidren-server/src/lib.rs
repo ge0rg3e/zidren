@@ -22,6 +22,9 @@ pub struct Site {
     pub assets: BTreeMap<String, (String, Vec<u8>)>,
     pub gzip: BTreeMap<String, &'static [u8]>,
     pub styles: String,
+    pub route_styles: BTreeMap<String, String>,
+    pub route_stylesheets: BTreeMap<String, String>,
+    pub immutable_assets: std::collections::BTreeSet<String>,
     pub runtime: Option<String>,
     pub actions_runtime: Option<String>,
     pub stylesheet: Option<String>,
@@ -106,10 +109,11 @@ impl Site {
     }
 
     fn asset(&self, path: &str, mime: &str, body: Body) -> Response {
-        let immutable = [&self.runtime, &self.actions_runtime, &self.stylesheet]
-            .into_iter()
-            .flatten()
-            .any(|url| url == path);
+        let immutable = self.immutable_assets.contains(path)
+            || [&self.runtime, &self.actions_runtime, &self.stylesheet]
+                .into_iter()
+                .flatten()
+                .any(|url| url == path);
         let cache = if immutable {
             "public, max-age=31536000, immutable"
         } else {
@@ -133,13 +137,15 @@ impl Site {
         if let Some((mime, bytes)) = self.assets.get(&path) {
             return self.asset(&path, mime, Body::from(bytes.clone()));
         }
-        let (mut status, page) = match resolve(&self.routes, &path) {
+        let (mut status, mut template, page) = match resolve(&self.routes, &path) {
             Some((route, params)) => (
                 StatusCode::OK,
+                route,
                 data.and_then(|data| self.render_with(route, &params, data)),
             ),
             None => (
                 StatusCode::NOT_FOUND,
+                "404",
                 self.error_page("404", "404 · Page not found"),
             ),
         };
@@ -148,6 +154,7 @@ impl Site {
             Err(e) => {
                 eprintln!("Render error: {e}");
                 status = StatusCode::INTERNAL_SERVER_ERROR;
+                template = "500";
                 if dev {
                     diagnostic(&e)
                 } else {
@@ -162,12 +169,17 @@ impl Site {
         } else {
             ""
         };
-        let styles = if let Some(path) = &self.stylesheet {
+        let inline = self.route_styles.get(template).unwrap_or(&self.styles);
+        let stylesheet = self
+            .route_stylesheets
+            .get(template)
+            .or(self.stylesheet.as_ref());
+        let styles = if let Some(path) = stylesheet {
             format!(r#"<link rel="stylesheet" href="{}">"#, escape(path))
-        } else if self.styles.is_empty() {
+        } else if inline.is_empty() {
             String::new()
         } else {
-            format!("<style>{}</style>", self.styles)
+            format!("<style>{inline}</style>")
         };
         let body = format!(
             r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>{icon}{styles}</head><body>{html}</body></html>"#

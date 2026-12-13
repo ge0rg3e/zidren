@@ -60,6 +60,12 @@ Use it from any page or component. Component names come from PascalCase filename
 - An optional trailing `<style>` scopes ordinary selectors to the component. Use `:global(body)` for a global selector. Simple selector lists, media queries and supports rules are supported. Complex selector arguments, nested CSS, keyframes and preprocessors are outside this first subset.
 - The server evaluates the initial state. Only templates with interactive state or handlers need generated browser code.
 
+## Styles across routes
+
+Zidren collects the CSS of the current route, its layouts and every component they reference, including nested components, slots and conditional branches. Each template contributes its rules once. This works the same way in development and production. A form action can reveal another branch without downloading more CSS.
+
+A `:global(...)` selector can affect the whole document while its template is in use. Put application-wide rules in `app/routes/layout.zidren`. The custom `404.zidren` and `500.zidren` pages use their own CSS and the root layout.
+
 ## Client state
 
 ```svelte

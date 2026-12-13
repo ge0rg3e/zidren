@@ -84,6 +84,56 @@ fn cycles_and_ambiguous_routes_are_rejected() {
     );
 }
 #[test]
+fn route_styles_follow_layouts_and_transitive_component_references() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "zidren.toml", "name='Test'");
+    for (name, source) in [
+        (
+            "routes/layout",
+            "<Nav/><slot/><style>:global(body){margin:0}</style>",
+        ),
+        ("routes/page", "<p>Home</p><style>.home{color:blue}</style>"),
+        (
+            "routes/posts/layout",
+            "<slot/><style>.posts{color:red}</style>",
+        ),
+        ("routes/posts/[id]/page", "{#if false}<Card/>{/if}<Card/>"),
+        (
+            "routes/404",
+            "<p>Oops</p><style>.missing{color:gray}</style>",
+        ),
+        ("components/Nav", "<nav/><style>.nav{color:black}</style>"),
+        (
+            "components/Card",
+            "<Badge/><style>.card{color:purple}</style>",
+        ),
+        (
+            "components/Badge",
+            "<span/><style>.badge{color:gold}</style>",
+        ),
+        (
+            "components/Unused",
+            "<p/><style>:global(body){margin:200px}</style>",
+        ),
+    ] {
+        write(root, &format!("app/{name}.zidren"), source);
+    }
+    let site = zidren::load(root).unwrap();
+    for css in site.route_styles.values() {
+        assert!(css.contains("margin:0") && css.contains(".nav"));
+        assert!(!css.contains("200px"));
+    }
+    let post = &site.route_styles["/posts/[id]"];
+    for selector in [".badge", ".posts", ".card"] {
+        assert_eq!(post.matches(selector).count(), 1);
+    }
+    assert!(!post.contains(".missing") && !post.contains(".home"));
+    assert!(site.route_styles["404"].contains(".missing"));
+    assert!(!site.route_styles["/"].contains(".posts"));
+}
+
+#[test]
 fn runtime_errors_use_custom_error_template() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();

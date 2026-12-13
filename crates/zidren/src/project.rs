@@ -141,10 +141,11 @@ pub fn load(root: &Path) -> Result<Site> {
             pair[1]
         )
     }
+    let mut css = BTreeMap::new();
     for (name, (file, source)) in sources {
         let unit = compile_template(&file, &source, &signatures)?;
         graph.insert(name.clone(), unit.refs);
-        site.styles.push_str(&unit.css);
+        css.insert(name.clone(), unit.css);
         site.templates.insert(name, unit.ops);
     }
     let mut done = BTreeSet::new();
@@ -167,6 +168,20 @@ pub fn load(root: &Path) -> Result<Site> {
                 break;
             }
             dir = dir.rsplit_once('/').map_or("", |(parent, _)| parent);
+        }
+        // Collect both branches of conditionals, including components that
+        // only become visible after a form action. Preserve CSS source order.
+        let mut pending = vec![path];
+        pending.extend(&layouts);
+        let mut used = BTreeSet::new();
+        while let Some(template) = pending.pop() {
+            if used.insert(template) {
+                pending.extend(&graph[template]);
+            }
+        }
+        let styles: String = used.into_iter().map(|name| css[name].as_str()).collect();
+        if !styles.is_empty() {
+            site.route_styles.insert(path.clone(), styles);
         }
         site.layouts.insert(path.clone(), layouts);
     }

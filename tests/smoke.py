@@ -68,12 +68,26 @@ def main():
         source = page.read_bytes()
         with serve(["zidren", "dev", "--port", "0"], app) as port:
             expected = snapshot(port)
+            assert b".counter[" not in expected[0]
+            assert b".counter[" in read(port, "/pricing")
             page.write_text("<p>{oops}</p>", encoding="utf-8")
             read(port, "/", 500, b"page.zidren:1:5")
             page.write_text("<p>Updated</p>", encoding="utf-8")
             read(port, "/", contains=b"Updated")
             page.write_bytes(source)
             read(port, "/", contains=b"Hello, Zidren")
+        for name in ("alpha", "beta", "relative", "failed"):
+            folder = app / "app/routes" / name
+            folder.mkdir()
+            source = "<main>Shared</main>"
+            if name == "relative":
+                source += "<style>main { background: url(../image.svg) }</style>"
+            elif name == "failed":
+                source = "{1/0}<style>.broken { color:red }</style>"
+            (folder / "page.zidren").write_text(source)
+        (app / "app/routes/500.zidren").write_text(
+            "<main>Oops</main><style>.failure { color:red }</style>"
+        )
         subprocess.run(["zidren", "build"], cwd=app, check=True)
         isolated = base / "standalone"
         isolated.mkdir()
@@ -88,6 +102,20 @@ def main():
             assert pages[-1] == expected[-1]
             assert b"<script" not in pages[0]
             pricing = read(port, "/pricing", contains=b"import{mount as m}")
+            def stylesheet(html):
+                return re.search(rb'href="(/_zidren/stylesheet-[a-f0-9]+\.css)"', html)[1].decode()
+
+            assert stylesheet(read(port, "/alpha")) == stylesheet(read(port, "/beta"))
+            assert stylesheet(pages[1]) == stylesheet(pages[2])
+            assert stylesheet(pages[0]) != stylesheet(pricing)
+            assert b".counter[" in read(port, stylesheet(pricing))
+            assert b".counter[" not in read(port, stylesheet(pages[0]))
+            assert b"padding:80px 0" in read(port, stylesheet(pages[3]))
+            failed = read(port, "/failed", 500, b"Oops")
+            error_css = read(port, stylesheet(failed))
+            assert b".failure[" in error_css and b".broken[" not in error_css
+            relative = read(port, "/relative")
+            assert b"<style>" in relative and b"../image.svg" in relative
             assets = re.findall(rb'"/_zidren/[^"]+"', pricing)
             assert len(assets) == 2
             for path in assets:
