@@ -1,6 +1,31 @@
-# Authentication in Rust
+# Authentication
 
-Zidren uses the same session for page loaders, form actions, JSON handlers and the Rust browser client. Start with `zidren new demo --template studio` or use an app with a Rust handler. Run the new binary's `migrate` command before serving an existing production database. Development applies the authentication tables automatically.
+Use the built-in `auth` binding in a page, layout or component. Zidren includes the backend automatically. Development applies authentication migrations on startup. If you add the first backend feature to a running frontend-only project, restart `zidren dev`. In production, run the new binary's `migrate` command before serving requests.
+
+## Built-in client
+
+Place this in `app/routes/page.zidren`. No imports, packages or `server.rs` are required. Run the [accounts demo](../examples/auth) to try it with registration and social buttons.
+
+```svelte
+{#if auth.signed_in}
+  <p>{auth.session.user.email}</p>
+  <form action={auth.sign_out}><button>Sign out</button></form>
+{:else}
+  <form action={auth.sign_in_email}>
+    <label>Email <input type="email" name="email" autocomplete="username" required /></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required /></label>
+    <button>Sign in</button>
+  </form>
+  {#each auth.providers as provider}
+    <a href={provider.url} data-reload>Continue with {provider.name}</a>
+  {/each}
+  {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+{/if}
+```
+
+Zidren submits the form to the current page with a CSRF token. Hybrid and client pages update in place. Native submissions use a redirect after success. Read `auth.session` only when `auth.signed_in` is true. Session data comes from the current request and is refreshed after navigation or a form action.
+
+For public registration, use [a signup form](../examples/auth/app/routes/register/page.zidren) with `action={auth.sign_up_email}` and the same field names. Every page that includes the form accepts registration, even inside a conditional, layout or component. For invitation-only signup, use a custom action that verifies the invitation on the server before creating an account. Always enforce access to private data in Rust.
 
 ## Server API
 
@@ -87,7 +112,7 @@ $env:ZIDREN_WORK_CLIENT_SECRET = $env:WORK_CLIENT_SECRET
 
 Only configure issuers trusted by your application. At startup Zidren reads the issuer's discovery document and requires an exact issuer match, S256 support and same-origin HTTPS authorization, token and UserInfo endpoints. The token endpoint must accept client secret POST or Basic authentication. The UserInfo response must include a string `sub`, an email and boolean `email_verified: true`. The identity namespace includes the alias and issuer. Renaming either changes that identity namespace.
 
-## Rust client
+## Optional JSON endpoints
 
 Set `ZIDREN_AUTH_API` on the server to expose the first-party JSON API. It is disabled by default. This setting is independent of form actions and the provider list.
 
@@ -99,50 +124,18 @@ Set `ZIDREN_AUTH_API` on the server to expose the first-party JSON API. It is di
 
 Only enable public registration when it fits your app. These endpoints use the built-in authentication rules directly. Custom form checks, invitation requirements and onboarding actions do not run for JSON requests. Enabling a social provider also permits new social accounts.
 
-Add the [client crate](../crates/zidren-auth-client) from your local checkout to a Rust client project.
-
-```toml
-[dependencies]
-zidren-auth-client = { path = "../zidren/crates/zidren-auth-client" }
-```
-
-Use a Tokio runtime for native clients. Keep one client instance per user so the cookie jar follows that user's session.
-
-```rust
-use zidren_auth_client::{AuthClient, Error};
-
-async fn login(email: &str, password: &str) -> Result<(), Error> {
-    let mut auth = AuthClient::new("http://127.0.0.1:3000")?;
-    let session = auth.sign_in_email(email, password).await?;
-    assert_eq!(auth.get_session().await?, Some(session));
-    auth.sign_out().await?;
-    Ok(())
-}
-```
-
-Use `auth.sign_up_email(email, password).await?` to register. Handle `Error::Rejected { status, message }` for server validation errors. The client obtains a CSRF token automatically. After an expired session, read the session again before retrying a user operation.
-
-For a Rust application targeting `wasm32-unknown-unknown`, initialize the client in the browser.
-
-```rust
-let mut auth = zidren_auth_client::AuthClient::browser()?;
-let providers = auth.providers().await?;
-auth.sign_in_social("github").await?;
-```
-
-The browser client uses the page's origin and HTTP-only cookie. Social sign-in leaves the page. Read the session again after the redirect. In a native app, `auth.social_url("github").await?` returns a URL that signs in the browser opening it. The native cookie jar remains separate. The WebAssembly client is a Rust library for a separate frontend build. A standard Studio page uses Zidren form actions and links directly.
+The `auth` binding works with the JSON endpoints disabled. If enabled, `GET /_zidren/auth/session` and `GET /_zidren/auth/providers` return the session or public provider list. Send the returned `X-Zidren-CSRF` header and the session cookie with JSON POST requests to `/_zidren/auth/sign-in/email`, `/_zidren/auth/sign-up/email` or `/_zidren/auth/sign-out`. Email requests accept `email` and `password`. Use the latest CSRF header after a session change.
 
 ## Deployment and tests
 
 Use `ZIDREN_HTTPS=1` behind a trusted TLS proxy, set `ZIDREN_AUTH_URL` to your public HTTPS origin and preserve its Host header. Restrict direct access to the application port. Redact callback query strings, cookies, CSRF headers and request bodies from logs. Apply request limits at the edge for authentication endpoints. Keep the SQLite database on persistent private storage.
 
-Build Studio, then run these checks from the repository root.
+Build the Studio and accounts examples with `zidren build` in each directory, then run these checks from the repository root.
 
 ```sh
 python tests/oauth.py
-cargo test --release --locked --workspace --test studio -- --ignored
+python tests/auth.py
 cargo test --release --locked -p zidren-actions oauth
-cargo check --release --locked -p zidren-auth-client --target wasm32-unknown-unknown
 ```
 
 These checks use disposable databases and simulated provider responses. Before launch, exercise each actual provider with your registered callback, including denied consent and accounts with a missing or unverified email.

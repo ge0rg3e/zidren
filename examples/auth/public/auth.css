@@ -1,0 +1,8 @@
+main { margin: 12vh auto; width: min(90%, 24rem); font: 16px/1.5 system-ui; color: #242137 }
+header { color: #6841ca; font-weight: 700 }
+h1 { margin: 1.5rem 0 }
+form, label { display: grid; gap: .5rem }
+input, button { margin-bottom: .75rem; border: 1px solid #d5d4de; border-radius: .6rem; padding: .8rem; font: inherit }
+button { background: #5932bc; color: white; cursor: pointer; border: 0 }
+a { color: #5932bc; display: block; margin-top: 1rem }
+[role="alert"] { color: #a42524 }

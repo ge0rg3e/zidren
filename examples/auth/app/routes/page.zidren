@@ -1,0 +1,10 @@
+<h1>Sign in</h1>
+<form action={auth.sign_in_email}>
+  <label>Email <input type="email" name="email" autocomplete="username" required /></label>
+  <label>Password <input type="password" name="password" autocomplete="current-password" required /></label>
+  <button>Sign in</button>
+</form>
+{#each auth.providers as provider}
+  <a href={provider.url} data-reload>Continue with {provider.name}</a>
+{/each}
+<a href="/register">Create an account</a>

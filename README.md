@@ -51,6 +51,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 
 | Directory | Local page | Try it |
 | --- | --- | --- |
+| [Accounts](examples/auth) | [Sign in](http://127.0.0.1:3007/) | Register and sign in using only built-in Zidren forms |
 | [Catalog](examples/catalog) | [App directory](http://127.0.0.1:3005/) | Search for a team tool, select multiple categories and share the resulting URL |
 | [Rendering](examples/rendering) | [Rendering modes](http://127.0.0.1:3003/) | Compare the same estimate in hybrid, client and server modes |
 | [Playground](examples/playground) | [Navigation](http://127.0.0.1:3000/guide/routing) | Open the calculator, then go back to restore the scroll position |
@@ -93,7 +94,7 @@ Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `d
 
 - [Component syntax, routing and client state](docs/components.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
-- [Authentication in Rust, social providers and the native and WebAssembly clients](docs/auth.md)
+- [Built-in authentication, social providers and Rust server API](docs/auth.md)
 - [Zidren ORM and remote databases](docs/orm.md)
 - [Brand assets](brand/)
 
