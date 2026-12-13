@@ -12,6 +12,7 @@
         {#each auth.pending_invitations as invite (invite.id)}
           <article>
             <h2>{invite.organization_name}</h2>
+            {#if invite.team_name != ""}<p>You will also join the <strong>{invite.team_name}</strong> team.</p>{/if}
             <span>Invited by {invite.sender_email}</span>
             <small>Expires {invite.expires_at} UTC</small>
             <div class="responses">

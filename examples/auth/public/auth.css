@@ -106,6 +106,9 @@ svg[role="img"] { display: block; width: min(100%, 17rem); margin: 0 auto; backg
 .organizations section h2 { margin-bottom: .85rem }
 .organizations section > :last-child { margin-bottom: 0 }
 .inline { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .75rem }
+@media (min-width: 39rem) {
+  .send-invite:has(select) { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto }
+}
 .member, .invite, .switch { padding: .85rem 0; margin: 0; border-top: 1px solid var(--line); font-size: .94rem }
 .member strong, .switch strong, .invite strong { font-weight: 550 }
 .events article:first-child { border: none }

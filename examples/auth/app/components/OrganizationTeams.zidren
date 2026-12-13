@@ -56,7 +56,7 @@
         </form>
         <details>
           <summary>Delete team</summary>
-          <p>Deleting {team.name} cannot be undone. Everyone keeps their organization access.</p>
+          <p>Deleting {team.name} also cancels its pending invitations. Existing members keep their organization access. This cannot be undone.</p>
           <form action={auth.delete_team}>
             <OrganizationId />
             <input type="hidden" name="team_id" value={team.id} />

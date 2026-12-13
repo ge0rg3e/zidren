@@ -1,9 +1,19 @@
 {#if auth.organization.role != "member"}
   {#if auth.mail_enabled}
     {#if auth.session.email_verified}
-      <form class="inline" action={auth.invite_member}>
+      <form class="inline send-invite" action={auth.invite_member}>
         <OrganizationId />
         <label>Member email <input name="email" placeholder="name@example.com" type="email" required /></label>
+        {#if auth.organization.teams != []}
+          <label>Team (optional)
+            <select name="team_id">
+              <option value="">Organization only</option>
+              {#each auth.organization.teams as team}
+                <option value={team.id}>{team.name}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
         <button>Invite member</button>
       </form>
     {:else}
@@ -58,7 +68,11 @@
     <h2>Pending invitations</h2>
     {#each auth.organization.invitations as invite (invite.id)}
       <article class="invite row">
-        <div><strong>{invite.email}</strong><small>Expires {invite.expires_at} UTC</small></div>
+        <div>
+          <strong>{invite.email}</strong>
+          {#if invite.team_name != ""}<small>Team &middot; {invite.team_name}</small>{/if}
+          <small>Expires {invite.expires_at} UTC</small>
+        </div>
         <details class="manage">
           <summary>Revoke invitation</summary>
           <p>The code sent to {invite.email} will stop working.</p>

@@ -133,7 +133,8 @@ def check(app, port, browser):
             db.commit()
         action(admin, "accept_invitation", 422, code=expired)
         token = invite()
-        joined = action(admin, "accept_invitation", code=token, role="owner")
+        joined = action(admin, "accept_invitation", code=token, role="owner", team_id=team)
+        assert scalar("SELECT count(*) FROM zidren_team_members") == 0
         assert "North" in joined and "South" not in joined
         assert "Engineering" in admin.request(path=TEAMS)
         assert "/organizations/audit" not in joined
