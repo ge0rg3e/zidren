@@ -169,6 +169,13 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         for field in ["success", "error", "csrf"] {
             add(field, 10, "Form state");
         }
+    } else if prefix.ends_with('.')
+        && (prefix.rfind('{') > prefix.rfind('}')
+            || prefix.rfind("<script>") > prefix.rfind("</script>"))
+    {
+        for &(name, _, signature) in zidren_compiler::TEXT_METHODS {
+            add(name, 2, signature);
+        }
     } else if let Some(tag) = prefix.rsplit_once('<').map(|(_, tail)| tail)
         && !tag.contains('>')
         && tag.contains(char::is_whitespace)
@@ -275,7 +282,14 @@ pub(super) fn answer(server: &Server, method: &str, params: &Json) -> Option<Jso
         let uri = Url::from_file_path(component?).ok()?;
         return Some(json!({"uri":uri.as_str(),"range":range("",0,0)}));
     }
-    let detail = if let Some(local) = local {
+    let detail = if text[..start].ends_with('.')
+        && text[end..].trim_start().starts_with('(')
+        && let Some((_, _, signature)) = zidren_compiler::TEXT_METHODS
+            .iter()
+            .find(|(method, _, _)| *method == name)
+    {
+        signature.to_string()
+    } else if let Some(local) = local {
         local.detail.to_owned()
     } else if component.is_some() {
         component_detail(project, name)

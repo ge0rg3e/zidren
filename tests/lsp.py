@@ -26,6 +26,7 @@ def main(root):
     source += '\r\n<form action={auth.reset_password}></form>\r\n{auth.mail_enabled}'
     source += '\r\n{auth.organization.name}'
     source += '\r\n{auth.organization.transfer.status}'
+    source += '\r\n{name.trim().contains("z")}'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -47,6 +48,8 @@ def main(root):
         request(10, "completion", line=5, char=len("{auth.")),
         request(12, "completion", line=6, char=len("{auth.organization.")),
         request(13, "completion", line=7, char=len("{auth.organization.transfer.")),
+        request(14, "completion", line=8, char=len("{name.trim().")),
+        request(15, "hover", line=8, char=len("{name.trim().con")),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source),
@@ -75,6 +78,9 @@ def main(root):
     assert replies[4]["result"][0]["name"] == "name"
     assert replies[5]["result"]["range"]["start"] == {"line": 1, "character": 6}
     assert replies[6]["result"][0]["label"] == "slug"
+    assert {item["label"] for item in replies[14]["result"]} == {
+        "trim", "is_empty", "contains", "starts_with", "ends_with", "to_uppercase", "to_lowercase"}
+    assert "contains(text)" in replies[15]["result"]["contents"]["value"]
     actions = {entry["label"] for entry in replies[9]["result"]}
     fields = {entry["label"] for entry in replies[10]["result"]}
     assert {"request_verification", "verify_email", "request_password_reset", "reset_password"} <= actions
