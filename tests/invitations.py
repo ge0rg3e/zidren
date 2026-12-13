@@ -98,12 +98,21 @@ def check(app, port, browser):
         before = set(codes(app))
         manager.get_by_role("button", name="Invite member").click()
         expect(manager.locator(".invite")).to_contain_text("Product")
+        search = manager.get_by_role("searchbox", name="Search members and invitations")
+        search.fill("owner@")
+        expect(manager.locator(".invite")).to_be_hidden()
+        expect(manager.get_by_text("No invitations match your search.")).to_be_visible()
+        search.fill(" RECIPIENT ")
+        expect(manager.locator(".invite")).to_be_visible()
+        expect(manager.locator(".member")).to_be_hidden()
         assert manager.evaluate("window.original === document && document.documentElement.scrollWidth <= innerWidth")
         old_code, = set(codes(app)) - before
         old_id = sql("SELECT id FROM zidren_invitations WHERE organization_id=?", north)[0][0]
         before = set(codes(app))
         manager.get_by_role("button", name="Resend invitation").click()
         expect(manager.get_by_role("status")).to_contain_text("Invitation resent")
+        expect(search).to_have_value(" RECIPIENT ")
+        expect(manager.locator(".member")).to_be_hidden()
         expect(manager.locator(".invite")).to_have_count(1)
         token, = set(codes(app)) - before
         (invitation, email, team_id), = sql(

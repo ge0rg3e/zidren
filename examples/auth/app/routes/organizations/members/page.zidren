@@ -4,5 +4,7 @@
 </OrganizationHeader>
 {#if auth.has_organization}
   <h1>Members</h1>
-  <OrganizationMembers />
+  {#each auth.organizations as current (current.id)}
+    {#if current.active}<OrganizationMembers />{/if}
+  {/each}
 {/if}

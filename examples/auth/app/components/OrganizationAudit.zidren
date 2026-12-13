@@ -1,7 +1,12 @@
 <script>
   let mut category = "all"
+  let mut search = ""
+  let term = derived(search.trim().to_lowercase())
 </script>
 
+<label>Search audit log
+  <input type="search" bind:value={search} placeholder="Filter by email, team or organization" />
+</label>
 <nav aria-label="Filter audit log">
   <button aria-pressed={category == "all"} onclick={() => category = "all"}>All</button>
   <button aria-pressed={category == "organization"} onclick={() => category = "organization"}>Organization</button>
@@ -10,7 +15,8 @@
 </nav>
 <div class="events">
   {#each auth.organization_audit_log as event (event.id)}
-    <article hidden={category != "all" && category != event.category}>
+    <article hidden={(category != "all" && category != event.category) ||
+      (!event.actor.to_lowercase().contains(term) && !event.target.to_lowercase().contains(term))}>
       <small>#{event.id} · {event.created_at}</small>
       <strong>
         {#if event.action == "organization.created"}Organization created{/if}
@@ -38,5 +44,5 @@
       <small>By {event.actor}</small>
     </article>
   {/each}
-  <p>No changes to show.</p>
+  <p aria-live="polite">{#if term.is_empty()}No changes to show.{:else}No changes match your search.{/if}</p>
 </div>

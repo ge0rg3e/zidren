@@ -112,7 +112,9 @@ svg[role="img"] { display: block; width: min(100%, 17rem); margin: 0 auto; backg
 .member, .invite, .switch { padding: .85rem 0; margin: 0; border-top: 1px solid var(--line); font-size: .94rem }
 .member strong, .switch strong, .invite strong { font-weight: 550 }
 .events article:first-child { border: none }
-.member:last-child, .invite:last-of-type { padding-bottom: 0 }
+.directory-search { margin-top: 1.35rem }
+.row[hidden] { display: none }
+.member:last-child, .directory .member:last-of-type, .invite:last-of-type { padding-bottom: 0 }
 .manage { padding: 0; border: none }
 .manage[open] { flex-basis: 100% }
 .manage form { justify-items: start; gap: .6rem }
@@ -120,8 +122,8 @@ svg[role="img"] { display: block; width: min(100%, 17rem); margin: 0 auto; backg
 .manage details, .team details { margin-top: .85rem; padding-bottom: 0 }
 .team .inline { margin-top: 1rem }
 .team details.rename { border: 0; margin: -.55rem 0 .75rem; padding: 0 }
-:is(.member, .invite, .team) ~ .empty, .events:has(article:not([hidden])) > p { display: none }
-.audit nav { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1rem }
+:is(.member, .invite, .team):not([hidden]) ~ .empty, .events:has(article:not([hidden])) > p { display: none }
+.audit nav { display: flex; gap: .4rem; flex-wrap: wrap; margin: .85rem 0 1rem }
 .audit button { padding: .5rem .75rem; font-size: .9rem }
 .audit button[aria-pressed=false] { color: var(--accent); background: var(--soft) }
 .events article { padding: .8rem 0 }
@@ -138,6 +140,8 @@ svg[role="img"] { display: block; width: min(100%, 17rem); margin: 0 auto; backg
   .tabs a { font-size: clamp(.78rem, 3.65vw, .89rem) }
   .links a, .organizations section:not(#add), .events { padding: 1rem }
   .member, .invite { gap: .4rem }
+  .audit nav { display: grid; grid-template-columns: 1fr 1fr }
+  .audit button { padding: .5rem .3rem }
   .invite > div, .manage { flex-basis: 100% }
   .entry details { padding: .6rem 1rem }
   .profile { gap: .4rem }

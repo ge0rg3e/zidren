@@ -1,3 +1,8 @@
+<script>
+  let mut search = ""
+  let term = derived(search.trim().to_lowercase())
+</script>
+
 {#if auth.organization.role != "member"}
   {#if auth.mail_enabled}
     {#if auth.session.email_verified}
@@ -23,10 +28,14 @@
     <p>Configure email delivery to send invitations.</p>
   {/if}
 {/if}
-<section>
+<label class="directory-search">
+  {#if auth.organization.role == "member"}Search members{:else}Search members and invitations{/if}
+  <input type="search" bind:value={search} placeholder="Filter by email" />
+</label>
+<section class="directory">
   <h2>People with access</h2>
   {#each auth.organization.members as member (member.id)}
-    <article class="member row">
+    <article class="member row" hidden={!member.email.to_lowercase().contains(term)}>
       <strong>{member.email}{#if member.id == auth.session.user.id} <span class="you">(you)</span>{/if}</strong>
       <span class="badge">{member.role}</span>
       {#if member.id != auth.session.user.id && member.role != "owner"}
@@ -62,6 +71,7 @@
       {/if}
     </article>
   {/each}
+  <p class="empty" aria-live="polite">No members match your search.</p>
 </section>
 {#if auth.organization.role != "member"}
   <section class="invitations">
@@ -70,7 +80,7 @@
       <small>Resending replaces the previous code and gives the recipient another 15 minutes to join.</small>
     {/if}
     {#each auth.organization.invitations as invite (invite.id)}
-      <article class="invite row">
+      <article class="invite row" hidden={!invite.email.to_lowercase().contains(term)}>
         <div>
           <strong>{invite.email}</strong>
           {#if invite.team_name != ""}<small>Team &middot; {invite.team_name}</small>{/if}
@@ -94,6 +104,8 @@
         </details>
       </article>
     {/each}
-    <p class="empty">No pending invitations.</p>
+    <p class="empty" aria-live="polite">
+      {#if auth.organization.invitations == []}No pending invitations.{:else}No invitations match your search.{/if}
+    </p>
   </section>
 {/if}
