@@ -129,7 +129,8 @@ svg[role="img"] { display: block; width: min(100%, 17rem); margin: 0 auto; backg
 .no-events button { margin-top: .75rem }
 .audit nav { display: flex; gap: .4rem; flex-wrap: wrap; margin: .85rem 0 1rem }
 .audit button { padding: .5rem .75rem; font-size: .9rem }
-.audit button[aria-pressed=false] { color: var(--accent); background: var(--soft) }
+.audit .filter { color: var(--accent); background: var(--soft) }
+.audit .filter.active { color: white; background: var(--accent) }
 .events article { padding: .8rem 0 }
 .events article:first-child { padding-top: 0 }
 

@@ -2,6 +2,10 @@
   let mut category = "all"
   let mut search = ""
   let term = derived(search.trim().to_lowercase())
+  let all = derived(category == "all")
+  let organization = derived(category == "organization")
+  let people = derived(category == "people")
+  let teams = derived(category == "teams")
   fn clear_filters() {
     search = ""
     category = "all"
@@ -12,10 +16,10 @@
   <input type="search" bind:value={search} placeholder="Filter by email, team or organization" />
 </label>
 <nav aria-label="Filter audit log">
-  <button aria-pressed={category == "all"} onclick={() => category = "all"}>All</button>
-  <button aria-pressed={category == "organization"} onclick={() => category = "organization"}>Organization</button>
-  <button aria-pressed={category == "people"} onclick={() => category = "people"}>Members &amp; invites</button>
-  <button aria-pressed={category == "teams"} onclick={() => category = "teams"}>Teams</button>
+  <button class="filter" class:active={all} aria-pressed={all} onclick={() => category = "all"}>All</button>
+  <button class="filter" class:active={organization} aria-pressed={organization} onclick={() => category = "organization"}>Organization</button>
+  <button class="filter" class:active={people} aria-pressed={people} onclick={() => category = "people"}>Members &amp; invites</button>
+  <button class="filter" class:active={teams} aria-pressed={teams} onclick={() => category = "teams"}>Teams</button>
 </nav>
 <div class="events">
   {#each auth.organization_audit_log as event (event.id)}
