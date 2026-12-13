@@ -1,0 +1,10 @@
+[package]
+name = "zidren-server"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+zidren-router.workspace = true
+zidren-runtime.workspace = true
+tokio.workspace = true
+axum.workspace = true
