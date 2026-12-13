@@ -10,6 +10,7 @@ pub type Signatures = BTreeMap<String, BTreeSet<String>>;
 
 pub const AUTH_ACTIONS: &[&str] = &[
     "create_organization",
+    "rename_organization",
     "switch_organization",
     "invite_member",
     "accept_invitation",
@@ -23,6 +24,7 @@ pub const AUTH_ACTIONS: &[&str] = &[
     "remove_member",
     "leave_organization",
     "create_team",
+    "rename_team",
     "add_team_member",
     "remove_team_member",
     "delete_team",

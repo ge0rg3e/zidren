@@ -309,6 +309,45 @@ impl AuthMut<'_> {
         Ok(id)
     }
 
+    /// Change the active organization's display name without changing its ID.
+    pub fn rename_organization(&mut self, id: &str, name: &str) -> Result<()> {
+        let actor = self.0.require_user()?.id;
+        self.0.with_organization(id, Role::Owner, |tx, org| {
+            let name = label(name)?;
+            if org.name == name {
+                return Ok(());
+            }
+            // Both emails identify the organization by the name at issue time.
+            if !ownership::visible(tx, id, actor)?.id.is_empty() {
+                return Err(invalid(
+                    "Finish or cancel the ownership transfer before renaming.",
+                ));
+            }
+            if tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM zidren_invitations
+                 WHERE organization_id=?1 AND expires>unixepoch())",
+                [id],
+                |row| row.get::<_, bool>(0),
+            )? {
+                return Err(invalid(
+                    "Revoke pending invitations or wait for them to expire before renaming.",
+                ));
+            }
+            one(tx.execute(
+                "UPDATE zidren_organizations SET name=?1 WHERE id=?2",
+                params![name, id],
+            )?)?;
+            audit::record(
+                tx,
+                id,
+                actor,
+                "organization.renamed",
+                &format!("{} → {name}", org.name),
+            )?;
+            Ok(())
+        })
+    }
+
     pub fn switch_organization(&mut self, id: &str) -> Result<()> {
         let user = self.0.require_user()?.id;
         let session = digest(&self.0.token);
@@ -517,6 +556,40 @@ impl AuthMut<'_> {
         })
     }
 
+    /// Rename an existing team in the active organization, preserving its roster.
+    pub fn rename_team(&mut self, id: &str, team: &str, name: &str) -> Result<()> {
+        let actor = self.0.require_user()?.id;
+        self.0.with_organization(id, Role::Admin, |tx, _| {
+            let previous: String = tx
+                .query_row(
+                    "SELECT name FROM zidren_teams WHERE organization_id=?1 AND id=?2",
+                    params![id, team],
+                    |row| row.get(0),
+                )
+                .optional()?
+                .ok_or(Error::Forbidden)?;
+            let name = label(name)?;
+            if previous == name {
+                return Ok(());
+            }
+            if tx.execute(
+                "UPDATE OR IGNORE zidren_teams SET name=?1 WHERE organization_id=?2 AND id=?3",
+                params![name, id, team],
+            )? != 1
+            {
+                return Err(invalid("Choose a different team name."));
+            }
+            audit::record(
+                tx,
+                id,
+                actor,
+                "team.renamed",
+                &format!("{previous} → {name}"),
+            )?;
+            Ok(())
+        })
+    }
+
     pub fn add_team_member(&mut self, id: &str, team: &str, member: i64) -> Result<()> {
         let actor = self.0.require_user()?.id;
         self.0.with_organization(id, Role::Admin, |tx, _| {
@@ -643,6 +716,10 @@ pub(super) fn submit(ctx: &mut Context, action: &str, form: &Form) -> Result<()>
             auth.create_organization(&input.name)?;
             "Organization created."
         }
+        "auth.rename_organization" => {
+            auth.rename_organization(id, &input.name)?;
+            "Organization name saved."
+        }
         "auth.switch_organization" => {
             auth.switch_organization(id)?;
             "Organization switched."
@@ -679,6 +756,10 @@ pub(super) fn submit(ctx: &mut Context, action: &str, form: &Form) -> Result<()>
             auth.create_team(id, &input.name)?;
             "Team created."
         }
+        "auth.rename_team" => {
+            auth.rename_team(id, team, &input.name)?;
+            "Team name saved."
+        }
         "auth.add_team_member" => {
             auth.add_team_member(id, team, member()?)?;
             "Team member added."
@@ -700,6 +781,70 @@ pub(super) fn submit(ctx: &mut Context, action: &str, form: &Form) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn renames_preserve_ids_and_roll_back_with_the_audit_event() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        db::migrate(file.path(), &[]).unwrap();
+        let mut ctx = Context::start(
+            db::open(file.path()).unwrap(),
+            Orm::test_pool(),
+            Params::new(),
+            Query::default(),
+            None,
+            mail::Mailer::Off,
+            Arc::from([]),
+        )
+        .unwrap();
+        ctx.register("owner@example.invalid", "original passphrase")
+            .unwrap();
+        let actor = ctx.require_user().unwrap().id;
+        let org = ctx.auth_mut().create_organization("North").unwrap();
+        let team = ctx.auth_mut().create_team(&org, "Build").unwrap();
+        ctx.auth_mut().create_team(&org, "Sales").unwrap();
+        ctx.auth_mut().add_team_member(&org, &team, actor).unwrap();
+        for name in ["  ", "Bad\nname", &"x".repeat(81)] {
+            assert!(matches!(
+                ctx.auth_mut().rename_organization(&org, name),
+                Err(Error::Invalid(_))
+            ));
+            assert!(matches!(
+                ctx.auth_mut().rename_team(&org, &team, name),
+                Err(Error::Invalid(_))
+            ));
+        }
+        assert!(matches!(
+            ctx.auth_mut().rename_team(&org, &team, "SALES"),
+            Err(Error::Invalid(_))
+        ));
+        ctx.auth_mut().rename_organization(&org, " North ").unwrap();
+        ctx.auth_mut().rename_team(&org, &team, "Build").unwrap();
+        assert_eq!(ctx.auth().organization_audit_log().unwrap().len(), 4);
+
+        ctx.db
+            .execute_batch(
+                "CREATE TEMP TRIGGER fail_log BEFORE INSERT ON zidren_audit_log
+             BEGIN SELECT RAISE(ABORT, 'log unavailable'); END;",
+            )
+            .unwrap();
+        assert!(ctx.auth_mut().rename_organization(&org, "Other").is_err());
+        assert!(ctx.auth_mut().rename_team(&org, &team, "Other").is_err());
+        ctx.db.execute_batch("DROP TRIGGER fail_log").unwrap();
+        ctx.auth_mut()
+            .rename_organization(&org, " North Labs ")
+            .unwrap();
+        ctx.auth_mut().rename_team(&org, &team, " BUILD ").unwrap();
+        let directory = ctx.auth().organization_directory().unwrap().unwrap();
+        assert_eq!(directory.organization.id, org);
+        assert_eq!(directory.organization.name, "North Labs");
+        let renamed = directory.teams.iter().find(|t| t.id == team).unwrap();
+        assert_eq!(renamed.name, "BUILD");
+        assert_eq!(renamed.members[0].id, actor);
+        let events = ctx.auth().organization_audit_log().unwrap();
+        assert_eq!(events.len(), 6);
+        assert_eq!(events[0].target, "Build → BUILD");
+        assert_eq!(events[1].target, "North → North Labs");
+    }
 
     #[tokio::test]
     async fn scoped_work_rechecks_sessions_and_rolls_back() {
