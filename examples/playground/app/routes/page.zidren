@@ -1,6 +1,6 @@
 <script>
   let framework = "Zidren"
-  let version = "0.1.0"
+  let version = "0.2.0"
 </script>
 
 <main>
