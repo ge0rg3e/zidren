@@ -1,0 +1,55 @@
+use super::*;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
+
+pub fn open(path: &Path) -> Result<Connection> {
+    let db = Connection::open(path)?;
+    db.busy_timeout(std::time::Duration::from_secs(5))?;
+    db.pragma_update(None, "foreign_keys", true)?;
+    Ok(db)
+}
+
+pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
+    let mut db = open(path)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    tx.execute_batch("
+        CREATE TABLE IF NOT EXISTS zidren_users(
+            id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS zidren_sessions(
+            token_hash TEXT PRIMARY KEY, user_id INTEGER REFERENCES zidren_users(id) ON DELETE CASCADE,
+            expires INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS zidren_expiry ON zidren_sessions(expires);
+        CREATE TABLE IF NOT EXISTS zidren_attempts(
+            account TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS zidren_migrations(name TEXT PRIMARY KEY, checksum TEXT NOT NULL);
+    ")?;
+    for (name, sql) in migrations {
+        let hash = digest(&sql.replace("\r\n", "\n"));
+        let previous: Option<String> = tx
+            .query_row(
+                "SELECT checksum FROM zidren_migrations WHERE name=?1",
+                [name],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match previous {
+            Some(old) if old != hash => {
+                return Err(Error::Internal(format!(
+                    "Applied migration {name} has changed. Add a new migration."
+                )));
+            }
+            Some(_) => continue,
+            None => {
+                tx.execute_batch(sql)?;
+                tx.execute(
+                    "INSERT INTO zidren_migrations VALUES (?1,?2)",
+                    [*name, &hash],
+                )?;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}

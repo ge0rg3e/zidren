@@ -1,0 +1,251 @@
+//! Native Rust loaders, form actions, SQLite and session authentication.
+mod auth;
+mod db;
+pub use auth::{Context, User};
+use axum::{
+    Router,
+    body::Bytes,
+    extract::DefaultBodyLimit,
+    http::{HeaderMap, Method, StatusCode, Uri, header},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+pub use db::migrate;
+pub use rusqlite;
+pub use serde_json::{Value as Data, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use zidren_router::{Params, decode, resolve};
+use zidren_runtime::{ParamsData, Value};
+use zidren_server::{LiveSite, Site};
+
+pub type Result<T> = std::result::Result<T, Error>;
+pub type Load = fn(&Context) -> Result<Data>;
+pub type Action = fn(&mut Context, &str, &Form) -> Result<()>;
+pub type Routes = BTreeMap<String, (Load, Option<Action>)>;
+
+#[derive(Debug)]
+pub enum Error {
+    Invalid(String),
+    Forbidden,
+    Internal(String),
+}
+pub fn invalid(msg: impl Into<String>) -> Error {
+    Error::Invalid(msg.into())
+}
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for Error {}
+impl From<rusqlite::Error> for Error {
+    fn from(e: rusqlite::Error) -> Self {
+        Self::Internal(e.to_string())
+    }
+}
+
+pub struct Form(Vec<u8>);
+impl Form {
+    pub fn parse<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
+        serde_urlencoded::from_bytes(&self.0).map_err(|_| invalid("Check the submitted fields."))
+    }
+}
+fn digest(s: &str) -> String {
+    format!("{:x}", Sha256::digest(s.as_bytes()))
+}
+
+struct App {
+    db: PathBuf,
+    routes: Routes,
+    secure: bool,
+    site: LiveSite,
+}
+
+impl App {
+    fn handle(
+        &self,
+        site: &Site,
+        uri: &Uri,
+        headers: &HeaderMap,
+        post: bool,
+        body: &[u8],
+        dev: bool,
+    ) -> Result<Response> {
+        let Some(path) = decode(uri.path()) else {
+            return Ok(StatusCode::BAD_REQUEST.into_response());
+        };
+        let handler = resolve(&site.routes, &path)
+            .and_then(|(route, params)| self.routes.get(route).map(|h| (params, h)));
+        if handler.is_none() || site.assets.contains_key(&path) {
+            return Ok(if post {
+                StatusCode::METHOD_NOT_ALLOWED.into_response()
+            } else {
+                site.page(uri, dev)
+            });
+        }
+        let (params, (load, action)) = handler.unwrap();
+        let name = if self.secure {
+            "__Host-zidren"
+        } else {
+            "zidren_session"
+        };
+        let token = headers
+            .get(header::COOKIE)
+            .and_then(|h| h.to_str().ok())
+            .and_then(|h| {
+                h.split(';')
+                    .filter_map(|s| s.trim().split_once('='))
+                    .find(|(k, _)| *k == name)
+            })
+            .map(|(_, v)| v);
+        if post
+            && (token.is_none()
+                || headers
+                    .get("sec-fetch-site")
+                    .is_some_and(|s| s == "cross-site"))
+        {
+            return Err(Error::Forbidden);
+        }
+        let mut ctx = Context::start(db::open(&self.db)?, params, token)?;
+        let mut message = String::new();
+        if post {
+            let Some(action) = action else {
+                return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
+            };
+            if !headers
+                .get(header::CONTENT_TYPE)
+                .and_then(|s| s.to_str().ok())
+                .is_some_and(|v| v.split(';').next() == Some("application/x-www-form-urlencoded"))
+            {
+                return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
+            }
+            let fields: Vec<(String, String)> =
+                serde_urlencoded::from_bytes(body).map_err(|_| Error::Forbidden)?;
+            let mut input = Params::new();
+            for (k, v) in fields {
+                if input.insert(k, v).is_some() {
+                    return Ok(StatusCode::BAD_REQUEST.into_response());
+                }
+            }
+            if input.remove("_csrf") != Some(ctx.csrf()) {
+                return Err(Error::Forbidden);
+            }
+            let action_name = input.remove("_action").ok_or(Error::Forbidden)?;
+            let form = Form(
+                serde_urlencoded::to_string(input)
+                    .map_err(|e| Error::Internal(e.to_string()))?
+                    .into_bytes(),
+            );
+            match action(&mut ctx, &action_name, &form) {
+                Ok(()) => (),
+                Err(Error::Invalid(s)) => message = s,
+                Err(e) => return Err(e),
+            }
+        }
+        let mut response = if post && message.is_empty() {
+            let dest = format!("/{}", uri.path().trim_start_matches('/'));
+            (StatusCode::SEE_OTHER, [(header::LOCATION, dest)]).into_response()
+        } else {
+            let mut data = ParamsData::new();
+            data.insert(
+                "data".into(),
+                Value::try_from(load(&ctx)?).map_err(Error::Internal)?,
+            );
+            data.insert(
+                "form".into(),
+                Value::try_from(json!({"error":message,"csrf":ctx.csrf()}))
+                    .map_err(Error::Internal)?,
+            );
+            let mut r = site.page_with(uri, dev, Ok(data));
+            if post && r.status().is_success() {
+                *r.status_mut() = StatusCode::UNPROCESSABLE_ENTITY
+            }
+            r
+        };
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
+        response
+            .headers_mut()
+            .insert(header::X_FRAME_OPTIONS, "DENY".parse().unwrap());
+        if ctx.changed {
+            let secure = if self.secure { "; Secure" } else { "" };
+            let age = if ctx.user.is_some() { 604800 } else { 3600 };
+            let cookie = format!(
+                "{name}={}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax{secure}",
+                ctx.token
+            );
+            response
+                .headers_mut()
+                .insert(header::SET_COOKIE, cookie.parse().unwrap());
+        }
+        Ok(response)
+    }
+}
+
+pub async fn serve(
+    site: LiveSite,
+    addr: &str,
+    dev: bool,
+    db: PathBuf,
+    routes: Routes,
+) -> std::io::Result<()> {
+    let secure = std::env::var("ZIDREN_HTTPS").is_ok_and(|s| s == "1");
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    if !secure && !listener.local_addr()?.ip().is_loopback() {
+        return Err(std::io::Error::other(
+            "Bind to loopback or configure HTTPS and set ZIDREN_HTTPS=1",
+        ));
+    }
+    let app = Arc::new(App {
+        db,
+        routes,
+        secure,
+        site,
+    });
+    let limit = Arc::new(tokio::sync::Semaphore::new(8));
+    let handle = move |uri: Uri, method: Method, headers: HeaderMap, body: Bytes| {
+        let app = Arc::clone(&app);
+        let limit = limit.clone();
+        async move {
+            let site = app.site.read().unwrap().clone();
+            let site = match site {
+                Ok(s) => s,
+                Err(e) => {
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        if dev {
+                            e
+                        } else {
+                            "Internal server error".into()
+                        },
+                    )
+                        .into_response();
+                }
+            };
+            let Ok(permit) = limit.try_acquire_owned() else {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            };
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                match app.handle(&site, &uri, &headers, method == Method::POST, &body, dev) {
+                    Ok(response) => response,
+                    Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
+                    Err(e) => site.page_with(&uri, dev, Err(e.to_string())),
+                }
+            })
+            .await
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
+    };
+    let router = Router::new()
+        .fallback(get(handle.clone()).post(handle))
+        .layer(DefaultBodyLimit::max(64 * 1024));
+    println!("Zidren listening on http://{}", listener.local_addr()?);
+    axum::serve(listener, router).await
+}

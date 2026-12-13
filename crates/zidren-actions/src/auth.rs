@@ -1,0 +1,157 @@
+use super::*;
+use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
+use rand_core::{OsRng, RngCore};
+use rusqlite::{Connection, OptionalExtension, params};
+
+#[derive(Debug, Clone)]
+pub struct User {
+    pub id: i64,
+    pub email: String,
+}
+pub struct Context {
+    pub db: Connection,
+    pub params: Params,
+    pub user: Option<User>,
+    pub(super) token: String,
+    pub(super) changed: bool,
+}
+fn random_token() -> String {
+    let mut bytes = [0u8; 32];
+    OsRng.fill_bytes(&mut bytes);
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+impl Context {
+    pub(super) fn start(db: Connection, params: Params, token: Option<&str>) -> Result<Self> {
+        let mut ctx = Self {
+            db,
+            params,
+            user: None,
+            token: String::new(),
+            changed: false,
+        };
+        if let Some(token) =
+            token.filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
+        {
+            let found=ctx.db.query_row("SELECT u.id,u.email FROM zidren_sessions s LEFT JOIN zidren_users u ON u.id=s.user_id WHERE token_hash=?1 AND expires>unixepoch()",[digest(token)],|r|{
+                Ok(match r.get::<_,Option<i64>>(0)?{
+                    Some(id)=>Some(User{id,email:r.get(1)?}),
+                    None=>None
+                })
+            }).optional()?;
+            if let Some(user) = found {
+                ctx.user = user;
+                ctx.token = token.into();
+                return Ok(ctx);
+            }
+        }
+        ctx.rotate(None)?;
+        Ok(ctx)
+    }
+    fn rotate(&mut self, user: Option<User>) -> Result<()> {
+        let token = random_token();
+        let tx = self.db.transaction()?;
+        tx.execute(
+            "DELETE FROM zidren_sessions WHERE token_hash=?1 OR expires<=unixepoch()",
+            [digest(&self.token)],
+        )?;
+        let ttl = if user.is_some() { 604800 } else { 3600 };
+        tx.execute(
+            "INSERT INTO zidren_sessions VALUES(?1,?2,unixepoch()+?3)",
+            params![digest(&token), user.as_ref().map(|u| u.id), ttl],
+        )?;
+        tx.commit()?;
+        self.user = user;
+        self.token = token;
+        self.changed = true;
+        Ok(())
+    }
+    pub(super) fn csrf(&self) -> String {
+        digest(&format!("csrf:{}", self.token))
+    }
+    pub fn require_user(&self) -> Result<&User> {
+        self.user.as_ref().ok_or(Error::Forbidden)
+    }
+    pub fn logout(&mut self) -> Result<()> {
+        self.rotate(None)
+    }
+    fn limit(&self, email: &str) -> Result<()> {
+        self.db
+            .execute("DELETE FROM zidren_attempts WHERE expires<=unixepoch()", [])?;
+        let changes = self.db.execute(
+            "INSERT INTO zidren_attempts VALUES(?1,1,unixepoch()+300)
+            ON CONFLICT(account) DO UPDATE SET attempts=attempts+1 WHERE attempts<8",
+            [digest(email)],
+        )?;
+        if changes == 0 {
+            return Err(invalid("Too many attempts. Try again in five minutes."));
+        }
+        Ok(())
+    }
+    pub fn register(&mut self, email: &str, password: &str) -> Result<()> {
+        let email = normalize(email)?;
+        if password.chars().count() < 12 || password.len() > 512 {
+            return Err(invalid("Use at least 12 characters and at most 512 bytes."));
+        }
+        self.limit(&email)?;
+        let salt = SaltString::generate(&mut OsRng);
+        let hash = Argon2::default()
+            .hash_password(password.as_bytes(), &salt)
+            .map_err(|_| Error::Internal("Password hash failed".into()))?
+            .to_string();
+        let changes=self.db.execute("INSERT INTO zidren_users(email,password_hash) VALUES(?1,?2) ON CONFLICT(email) DO NOTHING",params![email,hash])?;
+        if changes == 0 {
+            return Err(invalid("Unable to create account. Try signing in."));
+        }
+        let id = self.db.last_insert_rowid();
+        self.rotate(Some(User { id, email }))
+    }
+    pub fn login(&mut self, email: &str, password: &str) -> Result<()> {
+        let email = normalize(email)?;
+        self.limit(&email)?;
+        if password.len() > 512 {
+            return Err(invalid("Invalid email or password."));
+        }
+        let found: Option<(i64, String)> = self
+            .db
+            .query_row(
+                "SELECT id,password_hash FROM zidren_users WHERE email=?1",
+                [&email],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((id, hash)) = found else {
+            // Spend the same password hashing work for unregistered accounts.
+            let _ = Argon2::default()
+                .hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng));
+            return Err(invalid("Invalid email or password."));
+        };
+        let parsed = PasswordHash::new(&hash)
+            .map_err(|_| Error::Internal("Invalid stored password hash".into()))?;
+        Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .map_err(|_| invalid("Invalid email or password."))?;
+        self.db.execute(
+            "DELETE FROM zidren_attempts WHERE account=?1",
+            [digest(&email)],
+        )?;
+        self.rotate(Some(User { id, email }))
+    }
+}
+
+fn normalize(email: &str) -> Result<String> {
+    let email = email.trim().to_ascii_lowercase();
+    if email.len() > 254
+        || email.chars().any(char::is_whitespace)
+        || !email.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty()
+                && !domain.contains('@')
+                && domain.contains('.')
+                && !domain.starts_with('.')
+                && !domain.ends_with('.')
+        })
+    {
+        return Err(invalid("Enter a valid email address."));
+    }
+    Ok(email)
+}
