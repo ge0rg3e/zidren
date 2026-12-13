@@ -29,9 +29,9 @@ def check(app, port, browser):
         route = PATH
         if operation in {"invite_member", "revoke_invitation", "change_member_role", "remove_member"}:
             route = MEMBERS
-        elif operation in {"create_team", "delete_team", "add_team_member", "remove_team_member"}:
+        elif operation in {"create_team", "rename_team", "delete_team", "add_team_member", "remove_team_member"}:
             route = TEAMS
-        elif operation == "leave_organization":
+        elif operation in {"leave_organization", "rename_organization"}:
             route = SETTINGS
         return client.request("auth." + operation, status, route, **fields)
 
@@ -84,10 +84,15 @@ def check(app, port, browser):
     action(owner, "create_organization", name="South")
     south = scalar("SELECT id FROM zidren_organizations WHERE name='South'")
     action(owner, "create_team", 403, organization_id=north, name="Stale form")
+    action(owner, "rename_organization", 403, organization_id=north, name="Stale form")
+    action(owner, "rename_organization", 403, organization_id=south, name="Forged", _csrf=visitor.csrf)
+    owner.request("auth.rename_organization", 403, TEAMS, organization_id=south, name="Off route")
     action(peer, "create_team", organization_id=north, name="Engineering")
     action(peer, "create_team", 422, organization_id=north, name="engineering")
     team = scalar("SELECT id FROM zidren_teams WHERE organization_id=?", north)
     action(owner, "delete_team", 403, organization_id=south, team_id=team)
+    action(owner, "rename_team", 403, organization_id=south, team_id=team, name="Cross organization")
+    action(peer, "rename_team", 422, organization_id=north, team_id=team, name=" ")
     action(owner, "add_team_member", 403, organization_id=south, team_id=team, member_id=uid)
     action(peer, "add_team_member", 403, organization_id=north, team_id=team, member_id=member)
     action(peer, "remove_team_member", 403, organization_id=north, team_id=team, member_id=999999)
@@ -112,6 +117,8 @@ def check(app, port, browser):
 
         stale = invite()
         token = invite(address=recipient.upper())
+        action(owner, "rename_organization", 422, organization_id=north, name="Renamed")
+        assert "Review pending invitations" in owner.request(path=SETTINGS)
         assert scalar("SELECT code_hash FROM zidren_invitations") == hashlib.sha256(token.encode()).hexdigest()
         assert token not in owner.request(path=MEMBERS)
         action(admin, "accept_invitation", 422, code=stale)
@@ -134,6 +141,8 @@ def check(app, port, browser):
         assert scalar("SELECT role FROM zidren_memberships WHERE user_id=?", member) == "member"
         action(admin, "accept_invitation", 422, code=token)
         action(admin, "create_team", 403, organization_id=north, name="Unauthorized")
+        action(admin, "rename_team", 403, organization_id=north, team_id=team, name="Unauthorized")
+        assert "Rename team" not in admin.request(path=TEAMS)
         action(admin, "change_member_role", 403, organization_id=north, member_id=member, role="admin")
         action(owner, "change_member_role", 403, organization_id=north, member_id=member, role="owner")
         hidden = "pending@example.invalid"
@@ -148,6 +157,10 @@ def check(app, port, browser):
         assert history(north) == events
         assert hidden in admin.request(path=AUDIT)
         assert hidden in admin.request(path=MEMBERS)
+        action(admin, "rename_organization", 403, organization_id=north, name="Unauthorized")
+        action(admin, "rename_team", organization_id=north, team_id=team, name="Platform")
+        assert history(north)[-1] == ("team.renamed", recipient, "Engineering → Platform")
+        action(admin, "rename_team", organization_id=north, team_id=team, name="Engineering")
         action(admin, "remove_member", 403, organization_id=north, member_id=uid)
         action(admin, "add_team_member", organization_id=north, team_id=team, member_id=member)
         action(admin, "add_team_member", 422, organization_id=north, team_id=team, member_id=member)
@@ -233,9 +246,20 @@ def check(app, port, browser):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("button", name="All", exact=True).click()
     expect(events.last).to_contain_text("Organization created")
+    visit("Teams")
+    page.get_by_text("Rename team", exact=True).click()
+    rename = page.get_by_label("New team name")
+    expect(rename).to_have_value("Product")
+    rename.fill("Product & Design")
+    page.get_by_role("button", name="Save name").click()
+    expect(page.locator(".team h2")).to_have_text("Product & Design")
+    expect(page.locator(".team .member")).to_contain_text(email)
+    visit("Audit log")
+    expect(events.first).to_contain_text("Team renamed")
+    expect(events.first).to_contain_text("Product → Product & Design")
     page.set_viewport_size({"width": 1280, "height": 850})
     visit("Teams")
-    page.get_by_label("Team name").fill("Unsaved private team")
+    page.get_by_label("Team name", exact=True).fill("Unsaved private team")
     page.get_by_text("Switch organization", exact=True).click()
     page.get_by_role("button", name="Switch to South").click()
     expect(page.locator(".workspace")).to_contain_text("South")
@@ -252,6 +276,16 @@ def check(app, port, browser):
     page.get_by_label("Organization name").fill("Test Workspace")
     page.get_by_role("button", name="Create organization").click()
     expect(page.locator(".workspace")).to_contain_text("Test Workspace")
+    visit("Settings")
+    display = page.get_by_label("Display name")
+    expect(display).to_have_value("Test Workspace")
+    display.fill("  New Workspace  ")
+    page.get_by_role("button", name="Save name").click()
+    expect(page.locator(".workspace")).to_contain_text("New Workspace")
+    expect(display).to_have_value("New Workspace")
+    visit("Audit log")
+    expect(events.first).to_contain_text("Organization renamed")
+    expect(events.first).to_contain_text("Test Workspace → New Workspace")
     assert page.evaluate("document === window.original")
     assert not errors, errors
     page.close()

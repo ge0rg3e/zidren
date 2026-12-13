@@ -20,7 +20,7 @@
     </a>
     <a href="/organizations/settings">
       <Glyph name="settings" />
-      <span>Settings<small>{#if auth.organization.role == "owner"}Transfer ownership to an administrator.{:else}Review your role or leave the organization.{/if}</small></span>
+      <span>Settings<small>{#if auth.organization.role == "owner"}Rename the organization or transfer ownership.{:else}Review your role or leave the organization.{/if}</small></span>
     </a>
     {#if auth.organization.role != "member"}
       <a href="/organizations/audit">

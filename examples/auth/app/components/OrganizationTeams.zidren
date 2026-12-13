@@ -9,6 +9,19 @@
   {#each auth.organization.teams as team (team.id)}
     <section class="team">
       <h2>{team.name}</h2>
+      {#if auth.organization.role != "member"}
+        <details class="rename">
+          <summary>Rename team</summary>
+          <form class="inline" action={auth.rename_team}>
+            <OrganizationId />
+            <input type="hidden" name="team_id" value={team.id} />
+            <label>New team name
+              <input name="name" value={team.name} maxlength="80" required />
+            </label>
+            <button>Save name</button>
+          </form>
+        </details>
+      {/if}
       {#each team.members as person (person.id)}
         <div class="member row">
           <strong>{person.email}</strong>

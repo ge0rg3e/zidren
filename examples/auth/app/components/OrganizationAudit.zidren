@@ -14,6 +14,7 @@
       <small>#{event.id} · {event.created_at}</small>
       <strong>
         {#if event.action == "organization.created"}Organization created{/if}
+        {#if event.action == "organization.renamed"}Organization renamed{/if}
         {#if event.action == "ownership.requested"}Transfer requested{/if}
         {#if event.action == "ownership.offered"}Ownership offered{/if}
         {#if event.action == "ownership.cancelled"}Transfer cancelled{/if}
@@ -26,6 +27,7 @@
         {#if event.action == "member.removed"}Member removed{/if}
         {#if event.action == "member.left"}Member left{/if}
         {#if event.action == "team.created"}Team created{/if}
+        {#if event.action == "team.renamed"}Team renamed{/if}
         {#if event.action == "team.deleted"}Team deleted{/if}
         {#if event.action == "team.member_added"}Added to team{/if}
         {#if event.action == "team.member_removed"}Removed from team{/if}
