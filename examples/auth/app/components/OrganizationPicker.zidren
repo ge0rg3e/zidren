@@ -1,0 +1,9 @@
+{#if auth.has_organization}
+  <details class="picker">
+    <summary>Switch organization</summary>
+    <OrganizationChoices />
+    <a href="/organizations#add">Create or join an organization</a>
+  </details>
+{:else}
+  <OrganizationChoices />
+{/if}

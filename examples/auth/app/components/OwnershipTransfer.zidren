@@ -1,5 +1,5 @@
 {#if auth.organization.role == "owner"}
-  <h3>Transfer ownership</h3>
+  <h2>Transfer ownership</h2>
   {#if auth.organization.transfer.status == ""}
     {#if !auth.session.email_verified}
       <a href="/">Verify your email to transfer ownership</a>
@@ -7,7 +7,7 @@
       {#if auth.mail_enabled}
         <details>
           <summary>Choose a new owner</summary>
-          <p>Choose an admin with a verified email. After they accept, you become an admin and they can remove you.</p>
+          <p>Choose an admin with a verified email. You can promote a member under Members. After they accept, you become an admin and they can remove you.</p>
           <form action={auth.request_ownership_transfer}>
             <OrganizationId />
             <label>New owner
@@ -37,6 +37,7 @@
         <label>Transfer code <input name="code" autocomplete="one-time-code" spellcheck="false" required /></label>
         <small>Use the session that requested the code. Keep the code private.</small>
         <TransferFactor />
+        {#if auth.mail_preview}<small>Local inbox &middot; Run <code>zidren mail examples/auth</code> from the framework directory.</small>{/if}
         <button>Confirm transfer offer</button>
       </form>
     {:else}
@@ -50,7 +51,7 @@
   {/if}
 {:else}
   {#if auth.organization.transfer.status == "offered"}
-    <h3>Ownership offer</h3>
+    <h2>Ownership offer</h2>
     <p>{auth.organization.transfer.owner_email} offered you ownership of <strong>{auth.organization.name}</strong>. They will become an admin.</p>
     <small>Expires {auth.organization.transfer.expires_at} UTC</small>
     <form action={auth.accept_ownership_transfer}>

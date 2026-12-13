@@ -1,0 +1,9 @@
+<zidren:head title="Teams | Zidren Accounts" />
+<OrganizationHeader section="Teams">
+  <OrganizationPicker />
+</OrganizationHeader>
+{#if auth.has_organization}
+  <h1>Teams</h1>
+  <p>Teams group people within the organization. Joining a team does not change anyone's role.</p>
+  <OrganizationTeams />
+{/if}

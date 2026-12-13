@@ -16,6 +16,7 @@ from two_factor import otp
 def check(app, port, browser):
     root = f"http://127.0.0.1:{port}"
     path = "/organizations"
+    settings = path + "/settings"
     password = secrets.token_hex(18)
     owner, admin, other, peer = [Browser(port) for _ in range(4)]
     source = "original@example.invalid"
@@ -59,7 +60,12 @@ def check(app, port, browser):
     member = sql("SELECT id FROM zidren_users WHERE email=?", target)[0][0]
 
     def post(client, action, status=303, **fields):
-        return client.request("auth." + action, status, path, organization_id=org, **fields)
+        route = settings
+        if action in {"invite_member", "change_member_role"}:
+            route = path + "/members"
+        elif action == "switch_organization":
+            route = path
+        return client.request("auth." + action, status, route, organization_id=org, **fields)
 
     def request():
         return post(owner, "request_ownership_transfer", member_id=member)
@@ -71,7 +77,7 @@ def check(app, port, browser):
         code = get_code(request)
         transfer, hashed = pending()
         assert hashlib.sha256(code.encode()).hexdigest() == hashed
-        assert transfer not in admin.request(path=path)
+        assert transfer not in admin.request(path=settings)
         post(owner, "confirm_ownership_transfer", transfer_id=transfer, code=code, factor_code=owner_codes.pop())
         assert pending() == (transfer, None)
         return transfer
@@ -96,7 +102,7 @@ def check(app, port, browser):
     post(owner, "cancel_ownership_transfer", transfer_id=transfer)
     post(owner, "confirm_ownership_transfer", 403, transfer_id=transfer, code=code)
     transfer = offer()
-    assert transfer not in other.request(path=path)
+    assert transfer not in other.request(path=settings)
     post(other, "accept_ownership_transfer", 403, transfer_id=transfer)
     post(admin, "decline_ownership_transfer", transfer_id=transfer)
     post(admin, "accept_ownership_transfer", 403, transfer_id=transfer)
@@ -118,6 +124,7 @@ def check(app, port, browser):
         return page
 
     first = window(owner)
+    first.get_by_role("link", name="Settings", exact=True).click()
     first.get_by_text("Choose a new owner").click()
     first.get_by_role("combobox", name="New owner").select_option(label=target)
     before = set(codes(app))
@@ -132,6 +139,7 @@ def check(app, port, browser):
     expect(first.get_by_text("Waiting for the administrator", exact=False)).to_be_visible()
     post(admin, "accept_ownership_transfer", 422, transfer_id=transfer)
     second = window(admin)
+    second.get_by_role("link", name="Review your ownership offer").click()
     second.get_by_label("Authenticator or recovery code").fill(admin_codes.pop())
     second.get_by_role("button", name="Accept ownership").click()
     expect(second.get_by_role("status")).to_contain_text("Ownership transferred")

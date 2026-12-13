@@ -1,0 +1,26 @@
+<section id="add">
+  <h2>Create or join an organization</h2>
+  <div class="entry">
+    <details>
+      <summary>Create organization</summary>
+      <p>You will be the owner and can invite others.</p>
+      <form action={auth.create_organization}>
+        <label>Organization name
+          <input name="name" maxlength="80" placeholder="Acme Studio" required />
+        </label>
+        <button>Create organization</button>
+      </form>
+    </details>
+    <details>
+      <summary>Join with a code</summary>
+      <p>Enter the code sent to {auth.session.user.email} within 15 minutes.</p>
+      <form action={auth.accept_invitation}>
+        <label>Invitation code
+          <input name="code" autocomplete="one-time-code" spellcheck="false" required />
+        </label>
+        <button>Join organization</button>
+      </form>
+      {#if auth.mail_preview}<small>Local inbox &middot; Run <code>zidren mail examples/auth</code> from the framework directory.</small>{/if}
+    </details>
+  </div>
+</section>

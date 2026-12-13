@@ -1,54 +1,75 @@
-<h3>Members</h3>
-{#each auth.organization.members as member (member.id)}
-  <article class="member">
-    <strong>{member.email}</strong>
-    <span>{member.role}</span>
-    {#if member.id != auth.session.user.id && member.role != "owner"}
-      {#if auth.organization.role == "owner"}
-        <form action={auth.change_member_role}>
-          <OrganizationId />
-          <input type="hidden" name="member_id" value={member.id} />
-          {#if member.role == "member"}
-            <input type="hidden" name="role" value="admin" />
-            <button>Make admin</button>
-          {:else}
-            <input type="hidden" name="role" value="member" />
-            <button>Make member</button>
-          {/if}
-        </form>
-      {/if}
-      {#if auth.organization.role == "owner" || (auth.organization.role == "admin" && member.role == "member")}
-        <form action={auth.remove_member}>
-          <OrganizationId />
-          <input type="hidden" name="member_id" value={member.id} />
-          <button class="danger">Remove member</button>
-        </form>
-      {/if}
-    {/if}
-  </article>
-{/each}
 {#if auth.organization.role != "member"}
-  <h3>Invitations</h3>
   {#if auth.mail_enabled}
     {#if auth.session.email_verified}
-      <form action={auth.invite_member}>
+      <form class="inline" action={auth.invite_member}>
         <OrganizationId />
-        <label>Member email <input name="email" type="email" required /></label>
+        <label>Member email <input name="email" placeholder="name@example.com" type="email" required /></label>
         <button>Invite member</button>
       </form>
     {:else}
-      <a href="/">Verify your email to invite members</a>
+      <a class="notice" href="/">Verify your email to invite members &rarr;</a>
     {/if}
   {:else}
     <p>Configure email delivery to send invitations.</p>
   {/if}
-  {#each auth.organization.invitations as invite (invite.id)}
-    <form class="invite" action={auth.revoke_invitation}>
-      <OrganizationId />
-      <input type="hidden" name="invitation_id" value={invite.id} />
-      <strong>{invite.email}</strong>
-      <small>Expires {invite.expires_at} UTC</small>
-      <button class="danger">Revoke invitation</button>
-    </form>
+{/if}
+<section>
+  <h2>People with access</h2>
+  {#each auth.organization.members as member (member.id)}
+    <article class="member row">
+      <strong>{member.email}{#if member.id == auth.session.user.id} <span class="you">(you)</span>{/if}</strong>
+      <span class="badge">{member.role}</span>
+      {#if member.id != auth.session.user.id && member.role != "owner"}
+        {#if auth.organization.role == "owner" || (auth.organization.role == "admin" && member.role == "member")}
+          <details class="manage">
+            <summary aria-label="Manage {member.email}">Manage</summary>
+            {#if auth.organization.role == "owner"}
+              <form action={auth.change_member_role}>
+                <OrganizationId />
+                <input type="hidden" name="member_id" value={member.id} />
+                {#if member.role == "member"}
+                  <input type="hidden" name="role" value="admin" />
+                  <p>Admins can invite and remove members, manage teams and view the audit log.</p>
+                  <button class="secondary">Make admin</button>
+                {:else}
+                  <input type="hidden" name="role" value="member" />
+                  <p>This person will lose admin permissions.</p>
+                  <button class="secondary">Make member</button>
+                {/if}
+              </form>
+            {/if}
+            <details>
+              <summary>Remove member</summary>
+              <p>{member.email} will lose access to {auth.organization.name} and all its teams.</p>
+              <form action={auth.remove_member}>
+                <OrganizationId />
+                <input type="hidden" name="member_id" value={member.id} />
+                <button class="danger">Confirm removal</button>
+              </form>
+            </details>
+          </details>
+        {/if}
+      {/if}
+    </article>
   {/each}
+</section>
+{#if auth.organization.role != "member"}
+  <section class="invitations">
+    <h2>Pending invitations</h2>
+    {#each auth.organization.invitations as invite (invite.id)}
+      <article class="invite row">
+        <div><strong>{invite.email}</strong><small>Expires {invite.expires_at} UTC</small></div>
+        <details class="manage">
+          <summary>Revoke invitation</summary>
+          <p>The code sent to {invite.email} will stop working.</p>
+          <form action={auth.revoke_invitation}>
+            <OrganizationId />
+            <input type="hidden" name="invitation_id" value={invite.id} />
+            <button class="danger">Confirm revocation</button>
+          </form>
+        </details>
+      </article>
+    {/each}
+    <p class="empty">No pending invitations.</p>
+  </section>
 {/if}

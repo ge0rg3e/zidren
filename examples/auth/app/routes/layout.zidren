@@ -1,7 +1,10 @@
 <link rel="stylesheet" href="/auth.css" />
+<header class="masthead">
+  <a href="/"><img src="/zidren.svg" width="26" height="26" alt="" />Zidren <span>Accounts</span></a>
+  {#if auth.signed_in}<span class="identity">{auth.session.user.email}</span>{/if}
+</header>
 <main>
-  <header>Zidren Accounts</header>
-  <slot />
   {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
   {#if form.success != ""}<p role="status">{form.success}</p>{/if}
+  <slot />
 </main>

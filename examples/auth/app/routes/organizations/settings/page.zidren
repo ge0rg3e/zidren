@@ -1,0 +1,31 @@
+<zidren:head title="Settings | Zidren Accounts" />
+<OrganizationHeader section="Settings">
+  <OrganizationPicker />
+</OrganizationHeader>
+{#if auth.has_organization}
+  <h1>Settings</h1>
+  {#if auth.organization.role == "owner"}
+    <p>As owner, you can change roles and manage teams. Transfer ownership before leaving the organization.</p>
+  {:else}
+    {#if auth.organization.role == "admin"}
+      <p>As an admin, you can invite members, manage teams and view the audit log.</p>
+    {:else}
+      <p>As a member, you can view the member list and teams. Contact an admin to change your access.</p>
+    {/if}
+  {/if}
+  {#if auth.organization.role == "owner" || auth.organization.transfer.status == "offered"}
+    <section><OwnershipTransfer /></section>
+  {/if}
+  {#if auth.organization.role != "owner"}
+    <section>
+      <details>
+        <summary>Leave organization</summary>
+        <p>You will lose access to {auth.organization.name} and its teams. You will need a new invitation to return.</p>
+        <form action={auth.leave_organization}>
+          <OrganizationId />
+          <button class="danger">Confirm leaving</button>
+        </form>
+      </details>
+    </section>
+  {/if}
+{/if}

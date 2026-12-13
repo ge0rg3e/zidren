@@ -1,47 +1,134 @@
-main { margin: 12vh auto; width: min(90%, 24rem); font: 16px/1.5 system-ui; color: #242137 }
-header { color: #6841ca; font-weight: 700 }
-h1 { margin: 1.5rem 0 }
-h2 { font-size: 1.125rem }
-small { display: block; margin: .25rem 0 1rem; color: #49445c }
-section { margin-bottom: 1.5rem; border-block: 1px solid #d5d4de }
-[role="status"] { color: #175838 }
-form, label { display: grid; gap: .5rem }
-input, button { margin-bottom: .75rem; border: 1px solid #d5d4de; border-radius: .6rem; padding: .8rem; font: inherit }
-button { background: #5932bc; color: white; cursor: pointer; border: 0 }
-a { color: #5932bc; display: block; margin-top: 1rem }
-[role="alert"] { color: #a42524 }
-.sessions article { border-top: 1px solid #e6e5ec; padding: 1rem 0 }
-.sessions strong { overflow-wrap: anywhere }
-details > form, details > label { margin-top: 1rem }
+* { box-sizing: border-box }
+:root {
+  --ink: #1d2032;
+  --muted: #596078;
+  --line: #e1e3ec;
+  --accent: #5535be;
+  --soft: #f1eefe;
+  font: 16px/1.5 system-ui, sans-serif;
+  color: var(--ink);
+  background: #f7f8fb;
+}
+body { margin: 0 }
+.masthead, .masthead a, .row, .workspace, .profile, .links a { display: flex; align-items: center; gap: .75rem }
+.masthead { padding: .95rem max(5%, (100% - 64rem)/2); background: white; border-bottom: 1px solid var(--line); justify-content: space-between }
+.masthead a { gap: .45rem; color: var(--ink); font-size: 1.1rem; text-decoration: none; font-weight: 720; letter-spacing: -.03em }
+.masthead span { font-weight: 450; color: var(--muted) }
+.identity { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem }
+main { width: min(91%, 28rem); overflow-wrap: anywhere; margin: clamp(1.5rem,5vh,4rem) auto 4rem }
+main:not(:has(.organizations, .account)) { background: white; border: 1px solid var(--line); padding: clamp(1.2rem,4vw,2rem); border-radius: 1rem }
+main:has(.organizations) { width: min(92%, 47rem); margin-top: 1.6rem }
+main:has(.account) { width: min(91%, 37rem) }
+h1, h2 { line-height: 1.25; letter-spacing: -.03em; margin: 0 0 1rem }
+h1 { font-size: clamp(1.55rem,4vw,1.9rem) }
+h2 { font-size: 1.1rem; margin-top: 1.6rem }
+p, small, .you { color: var(--muted); font-weight: 400 }
+p { margin: .6rem 0 1rem }
+small { display: block; font-size: .85rem; margin: .25rem 0 .65rem }
+a, summary { color: var(--accent); font-weight: 550; text-underline-offset: .2rem }
+a { display: block; margin-top: 1rem }
+.masthead a, .tabs a, .links a, .back { margin: 0; text-decoration: none }
+.back { display: inline-block; font-size: .9rem; margin-bottom: 1.25rem }
+.back:hover, summary:hover { text-decoration: underline }
+section { margin: 1.35rem 0 }
+form, label { display: grid; gap: .45rem; min-width: 0 }
+form { gap: .95rem }
+form + form { margin-top: 1rem }
+label { font-size: .9rem; font-weight: 580 }
+input, button, select { font: inherit; font-size: 1rem; padding: .65rem .85rem; border-radius: .6rem; border: 1px solid #c9cdda; min-width: 0; min-height: 2.75rem }
+input, select { color: var(--ink); width: 100%; background: white; font-weight: 400 }
+button { cursor: pointer; color: white; font-weight: 600; background: var(--accent); border-color: transparent; font-size: .925rem }
+button.secondary { color: var(--accent); background: white; border-color: #d3ceec }
+button.danger, .sessions article button { color: #a12036; background: #fff1f3; border-color: #f7cbd4; justify-self: start }
+button:hover { filter: brightness(.94) }
+:focus-visible { outline: 3px solid #8870e8; outline-offset: 3px }
 form[aria-busy=true] button { opacity: .65; cursor: progress }
-.sessions span { display: inline-block; font-size: .8rem; color: #175838; background: #e4f7ed; padding: .2rem .5rem; border-radius: 1rem; margin-left: .4rem }
-.sessions article button { padding: .4rem .8rem; color: #a42524; background: #fff1f2; justify-self: start }
-main > a { margin-bottom: 1rem }
-main > p { overflow-wrap: anywhere }
-svg { display: block; width: min(100%, 17rem); margin: 0 auto; background: white; fill: black; shape-rendering: crispEdges }
+details { border-top: 1px solid var(--line); padding: .85rem 0 }
+summary { cursor: pointer; padding: .35rem 0; font-size: .95rem }
+details > form, details > label { margin-top: .75rem }
+[role="status"], [role="alert"], .notice { margin: 0 0 1rem; padding: .8rem 1rem; border-radius: .65rem; font-weight: 520 }
+[role="alert"] { color: #961831; background: #ffeaf0 }
+[role="status"], .verified, .sessions span { color: #116043; background: #ddf6eb }
+.notice { color: var(--accent); background: var(--soft) }
+.sessions article, .events article { border-top: 1px solid var(--line); padding: 1rem 0 }
+.sessions span, .badge { display: inline-block; font-size: .8rem; font-weight: 600; padding: .22rem .6rem; border-radius: 1rem }
+.sessions span { margin-left: .4rem }
+svg[role="img"] { display: block; width: min(100%, 17rem); margin: 0 auto; background: white; fill: black; shape-rendering: crispEdges }
 .secret { display: block; text-align: center; overflow-wrap: anywhere; margin: 1rem 0 }
-.recovery { list-style: none; padding: 1rem; text-align: center; background: #f5f2ff; border-radius: .75rem; line-height: 1.8 }
+.recovery { list-style: none; padding: 1rem; text-align: center; background: var(--soft); border-radius: .75rem; line-height: 1.8 }
 .recovery:not(:has(li)), .recovery:not(:has(li)) + .save { display: none }
-details { border-top: 1px solid #d5d4de; padding: 1rem 0 }
-summary { cursor: pointer; font-weight: 600 }
-.organizations { overflow-wrap: anywhere }
-.organizations section { border-top: 0 }
-.organizations h3 { margin: 1.5rem 0 .75rem; color: #564f70; font-size: .95rem }
-.organizations :is(select, input, label, form) { box-sizing: border-box; min-width: 0; max-width: 100% }
-.organizations select { width: 100%; padding: .7rem; font: inherit; border-radius: .6rem; border: 1px solid #d5d4de }
-.organizations :is(.switch, .member) { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; border-top: 1px solid #e6e5ec; padding: .65rem 0 }
-.organizations .switch span, .organizations .member > strong { flex: 1 }
-.organizations .switch strong { color: #175838 }
-.organizations :is(.switch, .member) :is(button, small) { margin: 0 }
-.organizations .member button { font-size: .85rem; padding: .5rem }
-.organizations .member > strong { min-width: 65% }
-.organizations :is(.team, .invite) { margin-bottom: 1rem; padding: 1rem; background: #f6f5fb; border-radius: .8rem }
-.organizations h4 { margin: 0 0 .75rem }
-.organizations .danger { color: #a42524; background: #fff1f2 }
-.audit { overflow-wrap: anywhere }
-.audit nav { display: flex; gap: .4rem; flex-wrap: wrap }
+
+/* Account and organization navigation */
+.row, .profile, .workspace { flex-wrap: wrap }
+.row { justify-content: space-between }
+.row h1, .links small, .row small, .workspace small, .organizations section h2 { margin: 0 }
+.profile { margin-top: .5rem; color: var(--muted) }
+.profile .badge { font-size: .78rem }
+.glyph { width: 1.4rem; height: 1.4rem; flex: none; color: var(--accent) }
+.links, .organizations section:not(#add), .entry details, .choices:has(.switch), .events {
+  border-radius: .9rem;
+  border: 1px solid var(--line);
+  background: white;
+  box-shadow: 0 2px 4px #20234604;
+}
+.links a { padding: 1.05rem 1.25rem; gap: 1rem; font-weight: 600; color: var(--ink); border-radius: inherit }
+.links a + a { border-top: 1px solid var(--line); border-top-left-radius: 0; border-top-right-radius: 0 }
+.links a:hover { background: #f5f3ff; color: var(--accent) }
+.links a::after { content: ""; flex: none; width: .43rem; height: .43rem; border-top: 2px solid #878ca0; border-right: 2px solid #878ca0; transform: rotate(45deg); margin-left: auto }
+.links small { margin-top: .15rem }
+.workspace > div, .row > strong, .invite > div { flex: 1; min-width: 0 }
+.workspace strong { font-size: 1.25rem; letter-spacing: -.03em }
+.workspace .glyph { width: 2.85rem; height: 2.85rem; padding: .62rem; border-radius: .8rem; background: var(--soft) }
+.badge:not(.verified) { color: var(--accent); background: var(--soft); text-transform: capitalize }
+.context { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.25rem; align-items: center }
+.workspace > div { flex: initial }
+.picker, .organizations section > details:first-child { padding: 0; border: 0 }
+.picker[open] { grid-column: 1 / -1 }
+.picker a { font-size: .9rem }
+.choices:has(.switch) { margin-top: .65rem; padding: 1rem 1rem .25rem }
+.choices h2 { margin: 0 0 .75rem; font-size: 1rem }
+.choices:not(:has(.switch)), .picker:not(:has(.switch)) { display: none }
+.overview-link { margin: 0; font-size: .95rem }
+.tabs { display: flex; gap: 1.65rem; margin: 1.25rem 0 1.65rem; border-bottom: 1px solid #d6d9e3; flex-wrap: wrap; row-gap: .25rem }
+.tabs a { padding: .7rem 0; color: var(--muted); border-bottom: 3px solid transparent; font-size: .94rem }
+.tabs a[aria-current], .tabs a:hover { color: var(--accent); border-color: currentColor }
+
+/* Forms, directories and history */
+.entry { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; align-items: start }
+.entry details { padding: .75rem 1rem; min-width: 0 }
+.organizations section:not(#add), .events { padding: 1.2rem }
+.organizations section h2 { margin-bottom: .85rem }
+.organizations section > :last-child { margin-bottom: 0 }
+.inline { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .75rem }
+.member, .invite, .switch { padding: .85rem 0; margin: 0; border-top: 1px solid var(--line); font-size: .94rem }
+.member strong, .switch strong, .invite strong { font-weight: 550 }
+.events article:first-child { border: none }
+.member:last-child, .invite:last-of-type { padding-bottom: 0 }
+.manage { padding: 0; border: none }
+.manage[open] { flex-basis: 100% }
+.manage form { justify-items: start; gap: .6rem }
+.manage form p, .events small, .empty { margin: .25rem 0 }
+.manage details, .team details { margin-top: .85rem; padding-bottom: 0 }
+.team .inline { margin-top: 1rem }
+:is(.member, .invite, .team) ~ .empty, .events:has(article:not([hidden])) > p { display: none }
+.audit nav { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1rem }
 .audit button { padding: .5rem .75rem; font-size: .9rem }
-.audit button[aria-pressed=false] { color: #5431a6; background: #f2effb }
-.events article { border-top: 1px solid #d5d4de; padding: .7rem 0 }
-.events small { margin: .25rem 0 }
-.events:has(article:not([hidden])) > p { display: none }
+.audit button[aria-pressed=false] { color: var(--accent); background: var(--soft) }
+.events article { padding: .8rem 0 }
+.events article:first-child { padding-top: 0 }
+
+@media (max-width: 38rem) {
+  .masthead { padding: .85rem 4% }
+  .identity { display: none }
+  main:has(.organizations) { margin-top: 1rem }
+  .context, .entry, .inline { grid-template-columns: minmax(0, 1fr); gap: .65rem }
+  .workspace > div { flex: 1 }
+  .picker { margin-left: .15rem }
+  .tabs { gap: .25rem .4rem; justify-content: space-between; margin: .5rem 0 1.3rem }
+  .tabs a { font-size: clamp(.78rem, 3.65vw, .89rem) }
+  .links a, .organizations section:not(#add), .events { padding: 1rem }
+  .member, .invite { gap: .4rem }
+  .manage { flex-basis: 100% }
+  .entry details { padding: .6rem 1rem }
+  .profile { gap: .4rem }
+}

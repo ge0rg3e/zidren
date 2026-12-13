@@ -1,19 +1,17 @@
-<div class="audit">
-  <a href="/organizations">Back to organizations</a>
+<zidren:head title="Audit log | Zidren Accounts" />
+<OrganizationHeader section="Audit log">
+  {#if auth.has_organization}<a class="overview-link" href="/organizations">All organizations</a>{/if}
+</OrganizationHeader>
+{#if auth.has_organization}
   <h1>Audit log</h1>
-  {#if auth.has_organization}
-    {#each auth.organizations as org (org.id)}
-      {#if org.active}
-        <h2>{org.name}</h2>
-        {#if org.role == "member"}
-          <p>Only owners and admins can view this log.</p>
-        {:else}
-          <p>Latest 100 changes, newest first. Times are in UTC.</p>
-          <OrganizationAudit />
-        {/if}
+  {#each auth.organizations as current (current.id)}
+    {#if current.active}
+      {#if current.role == "member"}
+        <p>Only owners and admins can view this log.</p>
+      {:else}
+        <p>Latest 100 changes, newest first. Times are in UTC.</p>
+        <div class="audit"><OrganizationAudit /></div>
       {/if}
-    {/each}
-  {:else}
-    <p>Choose an organization to view its audit log.</p>
-  {/if}
-</div>
+    {/if}
+  {/each}
+{/if}

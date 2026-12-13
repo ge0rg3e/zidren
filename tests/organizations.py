@@ -12,6 +12,9 @@ from studio import Browser
 
 PATH = "/organizations"
 AUDIT = PATH + "/audit"
+MEMBERS = PATH + "/members"
+TEAMS = PATH + "/teams"
+SETTINGS = PATH + "/settings"
 
 
 def check(app, port, browser):
@@ -23,7 +26,14 @@ def check(app, port, browser):
     recipient = "team@example.invalid"
 
     def action(client, operation, status=303, **fields):
-        return client.request("auth." + operation, status, PATH, **fields)
+        route = PATH
+        if operation in {"invite_member", "revoke_invitation", "change_member_role", "remove_member"}:
+            route = MEMBERS
+        elif operation in {"create_team", "delete_team", "add_team_member", "remove_team_member"}:
+            route = TEAMS
+        elif operation == "leave_organization":
+            route = SETTINGS
+        return client.request("auth." + operation, status, route, **fields)
 
     def scalar(sql, *args):
         with closing(sqlite3.connect(app / "test.sqlite3")) as db:
@@ -46,6 +56,8 @@ def check(app, port, browser):
         token = email_code(lambda: client.request("auth.request_verification", 303))
         client.request("auth.verify_email", 303, code=token)
 
+    for route in [PATH, MEMBERS, TEAMS, SETTINGS, AUDIT]:
+        assert "Sign in to manage organizations" in visitor.request(path=route)
     action(visitor, "create_organization", 403, name="No account")
     for client, address in [(owner, email), (admin, recipient), (stranger, "other@example.invalid")]:
         client.request("auth.sign_up_email", 303, "/register", email=address, password=password)
@@ -55,8 +67,11 @@ def check(app, port, browser):
     action(owner, "create_organization", 422, name="  ")
     action(owner, "create_organization", name="North")
     north = scalar("SELECT id FROM zidren_organizations WHERE name='North'")
+    owner.request("auth.create_team", 403, PATH, organization_id=north, name="Off route")
+    owner.request("auth.create_organization", 403, TEAMS, name="Off route")
     uid = scalar("SELECT id FROM zidren_users WHERE email=?", email)
     member = scalar("SELECT id FROM zidren_users WHERE email=?", recipient)
+    assert "<form" not in owner.request(path=AUDIT)
     action(owner, "leave_organization", 403, organization_id=north)
     action(owner, "change_member_role", 403, organization_id=north, member_id=uid, role="member")
     action(owner, "remove_member", 403, organization_id=north, member_id=uid)
@@ -85,8 +100,8 @@ def check(app, port, browser):
     assert "Engineering" in peer.request(path=AUDIT)
     for outsider in visitor, stranger:
         assert email not in outsider.request(path=AUDIT)
-    assert "Engineering" not in owner.request(path=PATH)
-    assert "Engineering" in peer.request(path=PATH)
+    assert "Engineering" not in owner.request(path=TEAMS)
+    assert "Engineering" in peer.request(path=TEAMS)
     assert "Engineering" not in peer.request()
     if not release:
         verify(owner)
@@ -98,7 +113,7 @@ def check(app, port, browser):
         stale = invite()
         token = invite(address=recipient.upper())
         assert scalar("SELECT code_hash FROM zidren_invitations") == hashlib.sha256(token.encode()).hexdigest()
-        assert token not in owner.request(path=PATH)
+        assert token not in owner.request(path=MEMBERS)
         action(admin, "accept_invitation", 422, code=stale)
         action(stranger, "accept_invitation", 422, code=token)
         invite_id = scalar("SELECT id FROM zidren_invitations")
@@ -112,7 +127,10 @@ def check(app, port, browser):
         action(admin, "accept_invitation", 422, code=expired)
         token = invite()
         joined = action(admin, "accept_invitation", code=token, role="owner")
-        assert "Engineering" in joined and "South" not in joined
+        assert "North" in joined and "South" not in joined
+        assert "Engineering" in admin.request(path=TEAMS)
+        assert "/organizations/audit" not in joined
+        assert "Only owners and admins" in admin.request(path=AUDIT)
         assert scalar("SELECT role FROM zidren_memberships WHERE user_id=?", member) == "member"
         action(admin, "accept_invitation", 422, code=token)
         action(admin, "create_team", 403, organization_id=north, name="Unauthorized")
@@ -120,7 +138,7 @@ def check(app, port, browser):
         action(owner, "change_member_role", 403, organization_id=north, member_id=member, role="owner")
         hidden = "pending@example.invalid"
         invite(address=hidden)
-        assert hidden not in admin.request(path=PATH)
+        assert hidden not in admin.request(path=MEMBERS)
         assert hidden not in admin.request(path=AUDIT + "?role=owner")
         assert hidden in owner.request(path=AUDIT)
         action(owner, "change_member_role", organization_id=north, member_id=member, role="admin")
@@ -129,7 +147,7 @@ def check(app, port, browser):
         action(owner, "change_member_role", organization_id=north, member_id=member, role="admin")
         assert history(north) == events
         assert hidden in admin.request(path=AUDIT)
-        assert hidden in admin.request(path=PATH)
+        assert hidden in admin.request(path=MEMBERS)
         action(admin, "remove_member", 403, organization_id=north, member_id=uid)
         action(admin, "add_team_member", organization_id=north, team_id=team, member_id=member)
         action(admin, "add_team_member", 422, organization_id=north, team_id=team, member_id=member)
@@ -165,7 +183,7 @@ def check(app, port, browser):
         assert "North" not in admin.request(path=PATH)
     action(peer, "delete_team", organization_id=north, team_id=team)
     assert history(north)[-1] == ("team.deleted", email, "Engineering")
-    assert "Engineering" not in peer.request(path=PATH)
+    assert "Engineering" not in peer.request(path=TEAMS)
     assert "Engineering" in peer.request(path=AUDIT)
     assert scalar("SELECT count(*) FROM zidren_teams") == 0
 
@@ -179,15 +197,33 @@ def check(app, port, browser):
     page.get_by_label("Password", exact=True).fill(password)
     page.get_by_role("button", name="Sign in").click()
     page.get_by_role("link", name="Organizations").click()
-    page.locator(".switch").filter(has_text="North").get_by_role("button").click()
+    tabs = page.get_by_role("navigation", name="Organization", exact=True)
+
+    def visit(section):
+        tabs.get_by_role("link", name=section, exact=True).click()
+        expect(tabs.locator('[aria-current="page"]')).to_have_text(section)
+        expect(page.get_by_role("heading", level=1)).to_have_text(section)
+        assert page.evaluate("document === window.original && document.documentElement.scrollWidth <= innerWidth")
+
+    page.get_by_role("button", name="Switch to North").click()
+    expect(page.locator(".workspace")).to_contain_text("North")
+    expect(page.locator(".workspace .badge")).to_have_text("owner")
+    expect(page.get_by_label("Team name")).to_have_count(0)
+    visit("Members")
+    expect(page.locator(".member").first).to_contain_text(email)
+    expect(page.get_by_label("Team name")).to_have_count(0)
+    visit("Settings")
+    expect(page.get_by_role("heading", name="Transfer ownership")).to_be_visible()
+    visit("Teams")
+    expect(page.get_by_text("No teams yet.", exact=False)).to_be_visible()
     page.get_by_label("Team name").fill("Product")
     page.get_by_role("button", name="Create team").click()
-    expect(page.locator(".team h4")).to_have_text("Product")
+    expect(page.locator(".team h2")).to_have_text("Product")
     page.get_by_label("Organization member").select_option(label=email)
     page.get_by_text("Add to team", exact=True).click()
     expect(page.locator(".team .member")).to_contain_text(email)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.get_by_role("link", name="View audit log").click()
+    visit("Audit log")
     events = page.locator(".events article:visible")
     expect(events.first).to_contain_text("Added to team")
     expect(events.first).to_contain_text(email + " (Product)")
@@ -197,16 +233,25 @@ def check(app, port, browser):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("button", name="All", exact=True).click()
     expect(events.last).to_contain_text("Organization created")
-    page.get_by_role("link", name="Back to organizations").click()
+    page.set_viewport_size({"width": 1280, "height": 850})
+    visit("Teams")
     page.get_by_label("Team name").fill("Unsaved private team")
-    page.locator(".switch").filter(has_text="South").get_by_role("button").click()
+    page.get_by_text("Switch organization", exact=True).click()
+    page.get_by_role("button", name="Switch to South").click()
+    expect(page.locator(".workspace")).to_contain_text("South")
     expect(page.locator(".team")).to_have_count(0)
     expect(page.get_by_label("Team name")).to_have_value("")
-    page.get_by_role("link", name="View audit log").click()
+    visit("Audit log")
     expect(events).to_have_count(1)
     expect(events.first).to_contain_text("South")
     page.get_by_role("button", name="Teams", exact=True).click()
     expect(page.get_by_text("No changes to show.")).to_be_visible()
+    assert page.evaluate("document === window.original")
+    visit("Overview")
+    page.get_by_text("Create organization", exact=True).first.click()
+    page.get_by_label("Organization name").fill("Test Workspace")
+    page.get_by_role("button", name="Create organization").click()
+    expect(page.locator(".workspace")).to_contain_text("Test Workspace")
     assert page.evaluate("document === window.original")
     assert not errors, errors
     page.close()

@@ -1,49 +1,57 @@
-<h3>Teams</h3>
-{#each auth.organization.teams as team (team.id)}
-  <article class="team">
-    <h4>{team.name}</h4>
-    {#each team.members as person (person.id)}
-      <div class="member">
-        <span>{person.email}</span>
-        {#if auth.organization.role != "member"}
-          <form action={auth.remove_team_member}>
-            <OrganizationId />
-            <input type="hidden" name="team_id" value={team.id} />
-            <input type="hidden" name="member_id" value={person.id} />
-            <button class="danger">Remove from team</button>
-          </form>
-        {/if}
-      </div>
-    {/each}
-    {#if auth.organization.role != "member"}
-      <form action={auth.add_team_member}>
-        <OrganizationId />
-        <input type="hidden" name="team_id" value={team.id} />
-        <label>Organization member
-          <select name="member_id" required>
-            <option value="">Choose a member</option>
-            {#each auth.organization.members as member}
-              <option value={member.id}>{member.email}</option>
-            {/each}
-          </select>
-        </label>
-        <button>Add to team</button>
-      </form>
-      <details>
-        <summary>Delete team</summary>
-        <form action={auth.delete_team}>
-          <OrganizationId />
-          <input type="hidden" name="team_id" value={team.id} />
-          <button class="danger">Confirm team deletion</button>
-        </form>
-      </details>
-    {/if}
-  </article>
-{/each}
 {#if auth.organization.role != "member"}
-  <form action={auth.create_team}>
+  <form class="inline" action={auth.create_team}>
     <OrganizationId />
     <label>Team name <input name="name" maxlength="80" placeholder="Design" required /></label>
     <button>Create team</button>
   </form>
 {/if}
+<div class="teams">
+  {#each auth.organization.teams as team (team.id)}
+    <section class="team">
+      <h2>{team.name}</h2>
+      {#each team.members as person (person.id)}
+        <div class="member row">
+          <strong>{person.email}</strong>
+          {#if auth.organization.role != "member"}
+            <details class="manage">
+              <summary>Remove from team</summary>
+              <p>{person.email} will leave {team.name} and keep access to the organization.</p>
+              <form action={auth.remove_team_member}>
+                <OrganizationId />
+                <input type="hidden" name="team_id" value={team.id} />
+                <input type="hidden" name="member_id" value={person.id} />
+                <button class="danger">Confirm removal</button>
+              </form>
+            </details>
+          {/if}
+        </div>
+      {/each}
+      <p class="empty">No members on this team yet.</p>
+      {#if auth.organization.role != "member"}
+        <form class="inline" action={auth.add_team_member}>
+          <OrganizationId />
+          <input type="hidden" name="team_id" value={team.id} />
+          <label>Organization member
+            <select name="member_id" required>
+              <option value="">Choose a member</option>
+              {#each auth.organization.members as member}
+                <option value={member.id}>{member.email}</option>
+              {/each}
+            </select>
+          </label>
+          <button>Add to team</button>
+        </form>
+        <details>
+          <summary>Delete team</summary>
+          <p>Deleting {team.name} cannot be undone. Everyone keeps their organization access.</p>
+          <form action={auth.delete_team}>
+            <OrganizationId />
+            <input type="hidden" name="team_id" value={team.id} />
+            <button class="danger">Confirm team deletion</button>
+          </form>
+        </details>
+      {/if}
+    </section>
+  {/each}
+  <p class="empty">No teams yet.{#if auth.organization.role != "member"} Create a team above, then add people from Members.{/if}</p>
+</div>

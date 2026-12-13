@@ -1,0 +1,11 @@
+<script>
+  prop current
+  prop title
+  prop href
+</script>
+
+{#if current == title}
+  <a href={href} aria-current="page">{title}</a>
+{:else}
+  <a href={href}>{title}</a>
+{/if}

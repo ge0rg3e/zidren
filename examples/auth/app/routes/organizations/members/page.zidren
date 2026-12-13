@@ -1,0 +1,8 @@
+<zidren:head title="Members | Zidren Accounts" />
+<OrganizationHeader section="Members">
+  <OrganizationPicker />
+</OrganizationHeader>
+{#if auth.has_organization}
+  <h1>Members</h1>
+  <OrganizationMembers />
+{/if}

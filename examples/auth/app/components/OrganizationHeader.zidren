@@ -1,0 +1,44 @@
+<script>
+  prop section
+</script>
+
+<a class="back" href="/">&larr; Back to account</a>
+{#if auth.signed_in && !auth.session.guest}
+  {#if auth.has_organization}
+    {#each auth.organizations as org (org.id)}
+      {#if org.active}
+        <div class="context">
+          <div class="workspace">
+            <Glyph name="building" />
+            <div><small>Active organization</small><strong>{org.name}</strong></div>
+            <span class="badge">{org.role}</span>
+          </div>
+          <slot />
+        </div>
+        <nav class="tabs" aria-label="Organization">
+          <OrganizationTab current={section} title="Overview" href="/organizations" />
+          <OrganizationTab current={section} title="Members" href="/organizations/members" />
+          <OrganizationTab current={section} title="Teams" href="/organizations/teams" />
+          <OrganizationTab current={section} title="Settings" href="/organizations/settings" />
+          {#if org.role != "member"}
+            <OrganizationTab current={section} title="Audit log" href="/organizations/audit" />
+          {/if}
+        </nav>
+      {/if}
+    {/each}
+  {:else}
+    <h1>Organizations</h1>
+    <p>Each organization has its own members, teams and settings.</p>
+    <slot />
+    {#if section != "Overview"}
+      <a href="/organizations">Create or join an organization</a>
+    {/if}
+  {/if}
+{:else}
+  <h1>Organizations</h1>
+  {#if auth.signed_in}
+    <p>Sign in with a permanent account to join an organization.</p>
+  {:else}
+    <a href="/">Sign in to manage organizations</a>
+  {/if}
+{/if}

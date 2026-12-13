@@ -1,0 +1,13 @@
+<div class="choices">
+  <h2>Choose an organization</h2>
+  {#each auth.organizations as choice (choice.id)}
+    {#if !choice.active}
+      <form class="switch row" action={auth.switch_organization}>
+        <input type="hidden" name="organization_id" value={choice.id} />
+        <strong>{choice.name}</strong>
+        <span class="badge">{choice.role}</span>
+        <button class="secondary" aria-label="Switch to {choice.name}">Switch</button>
+      </form>
+    {/if}
+  {/each}
+</div>
