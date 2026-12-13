@@ -39,6 +39,7 @@ pub struct Member {
 pub struct Invitation {
     pub id: String,
     pub email: String,
+    pub team_name: String,
     pub expires_at: String,
 }
 
@@ -47,6 +48,7 @@ pub struct Invitation {
 pub struct PendingInvitation {
     pub id: String,
     pub organization_name: String,
+    pub team_name: String,
     pub sender_email: String,
     pub expires_at: String,
 }
@@ -145,14 +147,17 @@ fn directory(db: &Connection, current: Organization, viewer: i64) -> Result<Dire
         .collect::<rusqlite::Result<_>>()?;
     let invitations = if current.role >= Role::Admin {
         db.prepare(
-            "SELECT id,email,datetime(expires,'unixepoch') FROM zidren_invitations
-          WHERE organization_id=?1 AND expires>unixepoch() ORDER BY email",
+            "SELECT i.id,i.email,datetime(i.expires,'unixepoch'),coalesce(t.name,'')
+             FROM zidren_invitations i
+             LEFT JOIN zidren_teams t ON t.organization_id=i.organization_id AND t.id=i.team_id
+             WHERE i.organization_id=?1 AND i.expires>unixepoch() ORDER BY i.email",
         )?
         .query_map([id], |row| {
             Ok(Invitation {
                 id: row.get(0)?,
                 email: row.get(1)?,
                 expires_at: row.get(2)?,
+                team_name: row.get(3)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?
@@ -220,7 +225,7 @@ impl Auth<'_> {
             return Ok(vec![]);
         };
         let mut statement = self.0.db.prepare(
-            "SELECT i.id,o.name,sender.email,datetime(i.expires,'unixepoch')
+            "SELECT i.id,o.name,sender.email,datetime(i.expires,'unixepoch'),coalesce(t.name,'')
              FROM zidren_sessions s
              JOIN zidren_users u ON u.id=s.user_id
              JOIN zidren_verified v ON v.user_id=u.id AND v.email=u.email
@@ -228,7 +233,9 @@ impl Auth<'_> {
              JOIN zidren_organizations o ON o.id=i.organization_id
              JOIN zidren_memberships m ON m.organization_id=i.organization_id AND m.user_id=i.sender
              JOIN zidren_users sender ON sender.id=m.user_id
+             LEFT JOIN zidren_teams t ON t.organization_id=i.organization_id AND t.id=i.team_id
              WHERE s.token_hash=?1 AND u.id=?2 AND s.expires>unixepoch()
+               AND (i.team_id IS NULL OR t.id IS NOT NULL)
                AND NOT EXISTS(SELECT 1 FROM zidren_guests WHERE id=u.id)
                AND i.expires>unixepoch() AND m.role IN ('owner','admin')
              ORDER BY i.expires,i.id",
@@ -239,6 +246,7 @@ impl Auth<'_> {
                 organization_name: r.get(1)?,
                 sender_email: r.get(2)?,
                 expires_at: r.get(3)?,
+                team_name: r.get(4)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -408,6 +416,15 @@ impl AuthMut<'_> {
     }
 
     pub fn invite_member(&mut self, id: &str, email: &str) -> Result<()> {
+        self.send_invitation(id, email, None)
+    }
+
+    /// Invite a new organization member and add them to this team on acceptance.
+    pub fn invite_to_team(&mut self, id: &str, team: &str, email: &str) -> Result<()> {
+        self.send_invitation(id, email, Some(team))
+    }
+
+    fn send_invitation(&mut self, id: &str, email: &str, team: Option<&str>) -> Result<()> {
         let email = auth::normalize(email)?;
         let to = email
             .parse()
@@ -424,6 +441,12 @@ impl AuthMut<'_> {
         let hash = digest(&code);
         let mailer = self.0.mailer.clone();
         self.0.with_organization(id, Role::Admin, |tx, org| {
+            let (target, destination) = if let Some(team) = team {
+                let name = team_name(tx, id, team)?;
+                (format!("{email} ({name})"), format!(" and the team \"{name}\""))
+            } else {
+                (email.clone(), String::new())
+            };
             if tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM zidren_memberships m
                 JOIN zidren_users u ON u.id=m.user_id
@@ -434,13 +457,13 @@ impl AuthMut<'_> {
             }
             tx.execute("DELETE FROM zidren_invitations WHERE expires<=unixepoch()", [])?;
             tx.execute(
-                "INSERT INTO zidren_invitations(id,organization_id,sender,email,code_hash,expires)
-                VALUES(lower(hex(randomblob(16))),?1,?2,?3,?4,unixepoch()+900)
+                "INSERT INTO zidren_invitations(id,organization_id,sender,email,code_hash,expires,team_id)
+                VALUES(lower(hex(randomblob(16))),?1,?2,?3,?4,unixepoch()+900,?5)
                 ON CONFLICT(organization_id,email) DO UPDATE SET id=excluded.id,sender=excluded.sender,
-                code_hash=excluded.code_hash,expires=excluded.expires",
-                params![id, user.id, email, hash],
+                code_hash=excluded.code_hash,expires=excluded.expires,team_id=excluded.team_id",
+                params![id, user.id, email, hash, team],
             )?;
-            audit::record(tx, id, user.id, "member.invited", &email)?;
+            audit::record(tx, id, user.id, "member.invited", &target)?;
             // A failed enqueue rolls back the invitation and its event together,
             // including any previous invitation that this one would replace.
             mailer.send(mail::Mail {
@@ -448,7 +471,7 @@ impl AuthMut<'_> {
                 subject: "Organization invitation",
                 code,
                 intro: Some(format!(
-                    "{} invited you to join \"{}\" as a member. Sign in with the invited address to accept.",
+                    "{} invited you to join \"{}\"{destination} as a member. Sign in with the invited address to accept.",
                     user.email, org.name
                 )),
             }).map_err(|_| invalid("Could not send invitation. Try again later."))
@@ -485,16 +508,18 @@ impl AuthMut<'_> {
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         account(&tx, &session, user.id)?;
-        let id: String = tx.query_row(
+        let (id, team): (String, Option<String>) = tx.query_row(
             "DELETE FROM zidren_invitations
             WHERE email=?1 AND expires>unixepoch()
+              AND (team_id IS NULL OR EXISTS(SELECT 1 FROM zidren_teams t
+                  WHERE t.organization_id=zidren_invitations.organization_id AND t.id=zidren_invitations.team_id))
               AND (code_hash=?2 OR (id=?3 AND EXISTS(
                   SELECT 1 FROM zidren_verified v JOIN zidren_users u ON u.id=v.user_id
                   WHERE v.user_id=?4 AND v.email=u.email AND u.email=?1)))
               AND EXISTS(SELECT 1 FROM zidren_memberships m WHERE m.organization_id=zidren_invitations.organization_id
                   AND m.user_id=zidren_invitations.sender AND m.role IN ('owner','admin'))
-            RETURNING organization_id",
-            params![user.email, hash, invitation_id, user.id], |r| r.get(0),
+            RETURNING organization_id,team_id",
+            params![user.email, hash, invitation_id, user.id], |r| Ok((r.get(0)?, r.get(1)?)),
         )
             .optional()?.ok_or_else(|| invalid("Invalid or expired invitation for this email."))?;
         if matches!(response, InvitationResponse::Decline(_)) {
@@ -508,6 +533,10 @@ impl AuthMut<'_> {
             params![id, user.id],
         )?;
         audit::record(&tx, &id, user.id, "member.joined", &user.email)?;
+        // Only the stored invitation selects the team, never the recipient's form.
+        if let Some(team) = team {
+            insert_team_member(&tx, &id, &team, user.id, user.id)?;
+        }
         choose(&tx, &session, user.id, &id)?;
         tx.commit()?;
         self.0.organization_changed = true;
@@ -634,17 +663,20 @@ impl AuthMut<'_> {
     pub fn rename_team(&mut self, id: &str, team: &str, name: &str) -> Result<()> {
         let actor = self.0.require_user()?.id;
         self.0.with_organization(id, Role::Admin, |tx, _| {
-            let previous: String = tx
-                .query_row(
-                    "SELECT name FROM zidren_teams WHERE organization_id=?1 AND id=?2",
-                    params![id, team],
-                    |row| row.get(0),
-                )
-                .optional()?
-                .ok_or(Error::Forbidden)?;
+            let previous = team_name(tx, id, team)?;
             let name = label(name)?;
             if previous == name {
                 return Ok(());
+            }
+            if tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM zidren_invitations
+                 WHERE organization_id=?1 AND team_id=?2 AND expires>unixepoch())",
+                params![id, team],
+                |row| row.get::<_, bool>(0),
+            )? {
+                return Err(invalid(
+                    "Resolve this team's pending invitations under Members before renaming.",
+                ));
             }
             if tx.execute(
                 "UPDATE OR IGNORE zidren_teams SET name=?1 WHERE organization_id=?2 AND id=?3",
@@ -675,16 +707,7 @@ impl AuthMut<'_> {
             )? {
                 return Err(invalid("That member is already on this team."));
             }
-            one(tx.execute(
-                "INSERT INTO zidren_team_members(organization_id,team_id,user_id)
-                SELECT t.organization_id,t.id,m.user_id FROM zidren_teams t
-                JOIN zidren_memberships m ON m.organization_id=t.organization_id
-                WHERE t.organization_id=?1 AND t.id=?2 AND m.user_id=?3",
-                params![id, team, member],
-            )?)?;
-            let target = team_member_label(tx, id, team, member)?;
-            audit::record(tx, id, actor, "team.member_added", &target)?;
-            Ok(())
+            insert_team_member(tx, id, team, member, actor)
         })
     }
 
@@ -713,10 +736,43 @@ impl AuthMut<'_> {
                 )
                 .optional()?
                 .ok_or(Error::Forbidden)?;
+            tx.execute(
+                "DELETE FROM zidren_invitations WHERE organization_id=?1 AND team_id=?2",
+                params![id, team],
+            )?;
             audit::record(tx, id, actor, "team.deleted", &name)?;
             Ok(())
         })
     }
+}
+
+fn team_name(tx: &Transaction<'_>, id: &str, team: &str) -> Result<String> {
+    tx.query_row(
+        "SELECT name FROM zidren_teams WHERE organization_id=?1 AND id=?2",
+        params![id, team],
+        |row| row.get(0),
+    )
+    .optional()?
+    .ok_or(Error::Forbidden)
+}
+
+fn insert_team_member(
+    tx: &Transaction<'_>,
+    id: &str,
+    team: &str,
+    member: i64,
+    actor: i64,
+) -> Result<()> {
+    one(tx.execute(
+        "INSERT INTO zidren_team_members(organization_id,team_id,user_id)
+         SELECT t.organization_id,t.id,m.user_id FROM zidren_teams t
+         JOIN zidren_memberships m ON m.organization_id=t.organization_id
+         WHERE t.organization_id=?1 AND t.id=?2 AND m.user_id=?3",
+        params![id, team, member],
+    )?)?;
+    let target = team_member_label(tx, id, team, member)?;
+    audit::record(tx, id, actor, "team.member_added", &target)?;
+    Ok(())
 }
 
 fn team_member_label(tx: &Transaction<'_>, id: &str, team: &str, member: i64) -> Result<String> {
@@ -799,7 +855,11 @@ pub(super) fn submit(ctx: &mut Context, action: &str, form: &Form) -> Result<()>
             "Organization switched."
         }
         "auth.invite_member" => {
-            auth.invite_member(id, &input.email)?;
+            if team.is_empty() {
+                auth.invite_member(id, &input.email)?;
+            } else {
+                auth.invite_to_team(id, team, &input.email)?;
+            }
             "Invitation sent."
         }
         "auth.accept_invitation" => {
@@ -863,6 +923,112 @@ pub(super) fn submit(ctx: &mut Context, action: &str, form: &Form) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn team_invitation_survives_migration_and_joins_atomically() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        db::migrate(file.path(), &[]).unwrap();
+        let (sender, inbox) = std::sync::mpsc::sync_channel(1);
+        let start = || {
+            Context::start(
+                db::open(file.path()).unwrap(),
+                Orm::test_pool(),
+                Params::new(),
+                Query::default(),
+                None,
+                mail::Mailer::Smtp(sender.clone()),
+                Arc::from([]),
+            )
+            .unwrap()
+        };
+        let mut owner = start();
+        let mut recipient = start();
+        let email = "recipient@example.invalid";
+        owner
+            .register("owner@example.invalid", "original passphrase")
+            .unwrap();
+        recipient.register(email, "recipient passphrase").unwrap();
+        owner
+            .db
+            .execute(
+                "INSERT INTO zidren_verified SELECT id,email,unixepoch() FROM zidren_users",
+                [],
+            )
+            .unwrap();
+        let north = owner.auth_mut().create_organization("North").unwrap();
+        let team = owner.auth_mut().create_team(&north, "Product").unwrap();
+        owner.auth_mut().invite_member(&north, email).unwrap();
+        let original = inbox.try_recv().unwrap();
+        // Simulate an existing database with an outstanding organization-only code.
+        owner
+            .db
+            .execute("ALTER TABLE zidren_invitations DROP COLUMN team_id", [])
+            .unwrap();
+        db::migrate(file.path(), &[]).unwrap();
+        db::migrate(file.path(), &[]).unwrap();
+        assert!(
+            recipient.auth().pending_invitations().unwrap()[0]
+                .team_name
+                .is_empty()
+        );
+        let south = owner.auth_mut().create_organization("South").unwrap();
+        assert!(matches!(
+            owner.auth_mut().invite_to_team(&south, &team, email),
+            Err(Error::Forbidden)
+        ));
+        assert!(inbox.try_recv().is_err());
+        assert_eq!(
+            recipient
+                .auth_mut()
+                .accept_invitation(&original.code)
+                .unwrap(),
+            north
+        );
+        recipient.auth_mut().leave_organization(&north).unwrap();
+        owner.auth_mut().switch_organization(&north).unwrap();
+        owner
+            .auth_mut()
+            .invite_to_team(&north, &team, email)
+            .unwrap();
+        let invitation = inbox.try_recv().unwrap();
+        assert!(invitation.intro.unwrap().contains("Product"));
+        assert_eq!(
+            recipient.auth().pending_invitations().unwrap()[0].team_name,
+            "Product"
+        );
+        assert!(matches!(
+            owner.auth_mut().rename_team(&north, &team, "Other"),
+            Err(Error::Invalid(_))
+        ));
+        recipient.db.execute_batch(
+            "CREATE TEMP TRIGGER fail_add BEFORE INSERT ON zidren_audit_log
+             WHEN NEW.action='team.member_added' BEGIN SELECT RAISE(ABORT, 'log unavailable'); END;",
+        ).unwrap();
+        assert!(matches!(
+            recipient.auth_mut().accept_invitation(&invitation.code),
+            Err(Error::Internal(_))
+        ));
+        assert!(recipient.auth().list_organizations().unwrap().is_empty());
+        assert_eq!(recipient.auth().pending_invitations().unwrap().len(), 1);
+        assert_eq!(
+            owner.auth().organization_audit_log().unwrap()[0].action,
+            "member.invited"
+        );
+        recipient.db.execute_batch("DROP TRIGGER fail_add").unwrap();
+        assert_eq!(
+            recipient
+                .auth_mut()
+                .accept_invitation(&invitation.code)
+                .unwrap(),
+            north
+        );
+        let dir = recipient.auth().organization_directory().unwrap().unwrap();
+        assert_eq!(dir.organization.role, Role::Member);
+        assert_eq!(dir.teams[0].members[0].email, email);
+        let events = owner.auth().organization_audit_log().unwrap();
+        assert_eq!(events[0].action, "team.member_added");
+        assert_eq!(events[1].action, "member.joined");
+    }
 
     #[tokio::test]
     async fn inbox_checks_live_access_and_consumes_an_invitation_only_on_commit() {

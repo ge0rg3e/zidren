@@ -141,6 +141,14 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
         );
         CREATE TABLE IF NOT EXISTS zidren_migrations(name TEXT PRIMARY KEY, checksum TEXT NOT NULL);
     ")?;
+    // Older invitations remain organization-only. The same migration runs on fresh databases.
+    if !tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('zidren_invitations') WHERE name='team_id')",
+        [],
+        |r| r.get::<_, bool>(0),
+    )? {
+        tx.execute("ALTER TABLE zidren_invitations ADD COLUMN team_id TEXT", [])?;
+    }
     for (name, sql) in migrations {
         let hash = digest(&sql.replace("\r\n", "\n"));
         let previous: Option<String> = tx
