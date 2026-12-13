@@ -22,7 +22,7 @@ enum Action {
         #[arg(long, value_enum, default_value = "minimal")]
         template: Template,
     },
-    /// Compile and serve pages locally. Refresh after saving.
+    /// Serve locally and update open pages on save.
     Dev {
         #[arg(long, default_value = "127.0.0.1")]
         host: String,

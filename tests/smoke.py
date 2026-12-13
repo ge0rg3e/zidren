@@ -97,10 +97,14 @@ def main():
             pages = snapshot(port)
             for before, after in zip(expected[:-1], pages[:-1]):
                 def content(html):
-                    return re.sub(rb">\s+<", b"> <", html.split(b"<body>")[1].strip())
+                    body = re.sub(rb'<script type="module">.*?</script>', b"", html, flags=re.S)
+                    return re.sub(rb">\s+<", b"> <", body.split(b"<body>")[1].strip())
                 assert content(before) == content(after)
             assert pages[-1] == expected[-1]
             assert b"<script" not in pages[0]
+            assert b"/_zidren/events" in expected[0]
+            assert b"/_zidren/events" not in read(port, "/pricing")
+            read(port, "/_zidren/events", 404)
             pricing = read(port, "/pricing", contains=b"import{mount as m}")
             def stylesheet(html):
                 return re.search(rb'href="(/_zidren/stylesheet-[a-f0-9]+\.css)"', html)[1].decode()

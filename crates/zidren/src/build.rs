@@ -161,6 +161,14 @@ version="2"
         &dir.join("zidren-runtime/src/navigation.js"),
         include_str!("../../zidren-runtime/src/navigation.js"),
     )?;
+    write(
+        &dir.join("zidren-runtime/src/dev.js"),
+        if dev {
+            include_str!("../../zidren-runtime/src/dev.js")
+        } else {
+            ""
+        },
+    )?;
     let mut src = String::new();
     if native {
         bundle!("zidren-actions");
@@ -205,7 +213,7 @@ version="2"
         write(&dir.join("src/project.rs"), include_str!("project.rs"))?;
         src.push_str("#[allow(dead_code)] mod project;\n");
     } else {
-        src.push_str("use std::sync::{Arc,RwLock};\nuse zidren_server::Site;\n#[allow(unused_imports)] use zidren_runtime::{Op,Expr,Value};\n");
+        src.push_str("use std::sync::Arc;\nuse zidren_server::Site;\n#[allow(unused_imports)] use zidren_runtime::{Op,Expr,Value};\n");
     }
     src.push_str("#[tokio::main]\nasync fn main()->Result<(),Box<dyn std::error::Error>>{\n");
     if native {
@@ -315,7 +323,7 @@ let mut routes=zidren_actions::Routes::new();
                 "site.assets.insert({path:?}.into(),({mime:?}.into(),include_bytes!({file:?}).to_vec()));"
             )?;
         }
-        src.push_str("let state=Arc::new(RwLock::new(Ok(Arc::new(site))));\n");
+        src.push_str("let state=zidren_server::LiveSite::new(Ok(Arc::new(site)));\n");
     }
     writeln!(src, "let default_port={port}u16;")?;
     src.push_str(

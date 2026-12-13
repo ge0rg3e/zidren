@@ -6,10 +6,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use std::{
-    collections::BTreeMap,
-    sync::{Arc, RwLock},
-};
+use std::{collections::BTreeMap, sync::Arc};
 use zidren_router::{Params, decode, resolve};
 use zidren_runtime::{ParamsData, Renderer, Templates, escape};
 
@@ -17,6 +14,7 @@ use zidren_runtime::{ParamsData, Renderer, Templates, escape};
 pub struct Site {
     pub title: String,
     pub navigation: bool,
+    pub dev_revision: Option<u128>,
     pub templates: Templates,
     pub routes: Vec<String>,
     pub layouts: BTreeMap<String, Vec<String>>,
@@ -60,7 +58,11 @@ impl Site {
         params: &Params,
         data: ParamsData,
     ) -> Result<String, String> {
-        Ok(self.fragment(route, params, data)?.page(
+        let fragment = self.fragment(route, params, data)?;
+        if let Some(revision) = self.dev_revision {
+            return Ok(fragment.development(self.navigation, revision));
+        }
+        Ok(fragment.page(
             self.runtime.as_deref(),
             self.actions_runtime.as_deref(),
             self.navigation,
@@ -120,10 +122,12 @@ impl Site {
         headers: &HeaderMap,
         data: ParamsData,
     ) -> Response {
-        if !self.navigation {
+        let update = dev && headers.get("x-zidren-update").is_some_and(|v| v == "1");
+        if !self.navigation && !update {
             return self.page_with(uri, dev, Ok(data));
         }
-        let mut response = if headers.get("x-zidren-navigation").is_some_and(|v| v == "1")
+        let mut response = if (update
+            || headers.get("x-zidren-navigation").is_some_and(|v| v == "1"))
             && let Some(path) = decode(uri.path())
             && !self.assets.contains_key(&path)
             && let Some((route, params)) = resolve(&self.routes, &path)
@@ -131,10 +135,14 @@ impl Site {
             match self.fragment(route, &params, data) {
                 Ok(fragment) => {
                     let (stylesheet, inline) = self.page_styles(route);
-                    let body = serde_json::json!({
+                    let mut body = serde_json::json!({
                         "html":fragment.html,"program":fragment.program,"title":self.title,
                         "stylesheet":stylesheet,"css":inline,
                     });
+                    if update {
+                        body["navigation"] = self.navigation.into();
+                        body["revision"] = self.dev_revision.map(|rev| rev.to_string()).into();
+                    }
                     (
                         [
                             (header::CONTENT_TYPE, "application/json"),
@@ -145,6 +153,7 @@ impl Site {
                     )
                         .into_response()
                 }
+                Err(error) if update => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
                 Err(error) => self.page_with(uri, dev, Err(error)),
             }
         } else {
@@ -213,7 +222,7 @@ impl Site {
                 status = StatusCode::INTERNAL_SERVER_ERROR;
                 template = "500";
                 if dev {
-                    diagnostic(&e)
+                    format!("{}{}", diagnostic(&e), retry_script(self.dev_revision))
                 } else {
                     self.error_page("500", "500 · Internal server error")
                         .unwrap_or_else(|_| "Internal server error".into())
@@ -247,7 +256,51 @@ impl Site {
         }
     }
 }
-pub type LiveSite = Arc<RwLock<Result<Arc<Site>, String>>>;
+pub type LiveSite = tokio::sync::watch::Sender<Result<Arc<Site>, String>>;
+
+/// Send the latest revision immediately on (re)connect, then only on changes.
+/// The watch channel coalesces rapid saves without holding on to old sites.
+pub fn dev_events(state: &LiveSite) -> Response {
+    use axum::response::sse::{Event, KeepAlive, Sse};
+    let mut receiver = state.subscribe();
+    receiver.mark_changed();
+    let stream = futures_util::stream::unfold(receiver, |mut receiver| async move {
+        receiver.changed().await.ok()?;
+        let data = match &*receiver.borrow_and_update() {
+            Ok(site) => serde_json::json!({"revision":site.dev_revision.map(|rev|rev.to_string())}),
+            Err(error) => serde_json::json!({"error":error}),
+        };
+        let event = Event::default().data(data.to_string());
+        Some((Ok::<_, std::convert::Infallible>(event), receiver))
+    });
+    Sse::new(stream)
+        .keep_alive(KeepAlive::default())
+        .into_response()
+}
+
+// A tab opened on an error has no running app to patch yet.
+fn retry_script(revision: Option<u128>) -> String {
+    let previous = revision.unwrap_or_default();
+    format!(
+        r#"<script type="module">const events=new EventSource('/_zidren/events');events.onmessage=e=>{{const item=JSON.parse(e.data);if(item.error)document.querySelector('pre').textContent=item.error;else if(item.revision!=='{previous}')location.reload()}}</script>"#
+    )
+}
+
+pub fn compile_failure(message: &str, dev: bool) -> Response {
+    if !dev {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        [(header::CACHE_CONTROL, "no-store")],
+        Html(format!(
+            "<!doctype html><meta charset=utf-8>{}{}",
+            diagnostic(message),
+            retry_script(None)
+        )),
+    )
+        .into_response()
+}
 
 fn diagnostic(e: &str) -> String {
     format!(
@@ -262,18 +315,13 @@ pub async fn serve(site: LiveSite, addr: &str, dev: bool) -> std::io::Result<()>
     let app = Router::new()
         .fallback(get(
             move |State(state): State<LiveSite>, uri: Uri, headers: HeaderMap| async move {
-                let site = state.read().unwrap().clone();
+                if dev && uri.path() == "/_zidren/events" {
+                    return dev_events(&state);
+                }
+                let site = state.borrow().clone();
                 match site {
                     Ok(site) => site.request(&uri, dev, &headers),
-                    Err(msg) => (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Html(if dev {
-                            diagnostic(&msg)
-                        } else {
-                            "Internal server error".into()
-                        }),
-                    )
-                        .into_response(),
+                    Err(msg) => compile_failure(&msg, dev),
                 }
             },
         ))

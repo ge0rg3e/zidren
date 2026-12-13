@@ -251,20 +251,12 @@ pub async fn serve(
         let app = Arc::clone(&app);
         let limit = limit.clone();
         async move {
-            let site = app.site.read().unwrap().clone();
-            let site = match site {
+            if dev && method == Method::GET && uri.path() == "/_zidren/events" {
+                return zidren_server::dev_events(&app.site);
+            }
+            let site = match app.site.borrow().clone() {
                 Ok(s) => s,
-                Err(e) => {
-                    return (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        if dev {
-                            e
-                        } else {
-                            "Internal server error".into()
-                        },
-                    )
-                        .into_response();
-                }
+                Err(e) => return zidren_server::compile_failure(&e, dev),
             };
             let Ok(permit) = limit.try_acquire_owned() else {
                 return StatusCode::SERVICE_UNAVAILABLE.into_response();

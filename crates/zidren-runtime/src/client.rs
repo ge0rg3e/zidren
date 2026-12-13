@@ -22,12 +22,26 @@ impl Fragment {
     }
 
     pub fn page(
-        mut self,
+        self,
         runtime: Option<&str>,
         actions_runtime: Option<&str>,
         navigation: bool,
     ) -> String {
-        if navigation || self.actions || !self.program.is_empty() {
+        self.render_page(runtime, actions_runtime, navigation, None)
+    }
+
+    pub fn development(self, navigation: bool, revision: u128) -> String {
+        self.render_page(None, None, navigation, Some(revision))
+    }
+
+    fn render_page(
+        mut self,
+        runtime: Option<&str>,
+        actions_runtime: Option<&str>,
+        navigation: bool,
+        revision: Option<u128>,
+    ) -> String {
+        if revision.is_some() || navigation || self.actions || !self.program.is_empty() {
             let program = serde_json::to_string(&self.program)
                 .unwrap()
                 .replace('<', "\\u003c");
@@ -46,13 +60,18 @@ impl Fragment {
             } else {
                 self.html.push_str("<script type=\"module\">\n");
                 self.html.push_str(include_str!("bindings.js"));
-                if self.actions || navigation {
+                if self.actions || navigation || revision.is_some() {
                     self.html.push_str(include_str!("actions.js"));
                 }
                 if navigation {
                     self.html.push_str(include_str!("navigation.js"));
                 }
-                writeln!(self.html, "\nmount({program});\n</script>").unwrap();
+                writeln!(self.html, "\nmount({program});").unwrap();
+                if let Some(version) = revision {
+                    self.html.push_str(include_str!("dev.js"));
+                    writeln!(self.html, "\nwatchDev(\"{version}\",{navigation});").unwrap();
+                }
+                self.html.push_str("</script>");
             }
         }
         self.html

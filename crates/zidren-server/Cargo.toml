@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 zidren-router.workspace = true
 zidren-runtime.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 axum.workspace = true
 serde_json.workspace = true

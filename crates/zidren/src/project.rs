@@ -227,16 +227,22 @@ fn check_cycles<'a>(
 }
 
 use notify::{RecursiveMode, Watcher};
-use std::sync::{Arc, RwLock, mpsc};
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 pub fn live(root: PathBuf) -> Result<(LiveSite, notify::RecommendedWatcher)> {
-    let state = Arc::new(RwLock::new(compile(&root)));
+    let state = LiveSite::new(compile(&root));
     let watcher = watch(root, state.clone())?;
     Ok((state, watcher))
 }
 fn compile(root: &Path) -> Result<Arc<Site>, String> {
     match load(root) {
-        Ok(site) => {
+        Ok(mut site) => {
+            site.dev_revision = Some(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos(),
+            );
             println!("Compiled {} routes", site.routes.len());
             Ok(Arc::new(site))
         }
@@ -275,7 +281,7 @@ fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
             std::thread::sleep(Duration::from_millis(100));
             while rx.try_recv().is_ok() {}
             let next = compile(&root);
-            *state.write().unwrap() = next;
+            state.send_replace(next).ok();
         }
     });
     Ok(watcher)
