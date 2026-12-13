@@ -1,0 +1,5 @@
+{#if auth.session.two_factor_enabled}
+  <label>Authenticator or recovery code
+    <input name="factor_code" autocomplete="one-time-code" spellcheck="false" required />
+  </label>
+{/if}

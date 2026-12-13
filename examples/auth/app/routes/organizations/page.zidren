@@ -21,6 +21,7 @@
             <a href="/organizations/audit">View audit log</a>
           {/if}
           <OrganizationMembers />
+          <OwnershipTransfer />
           <OrganizationTeams />
           {#if auth.organization.role != "owner"}
             <details>
@@ -49,7 +50,7 @@
         <button>Join organization</button>
       </form>
       {#if auth.mail_preview}
-        <small>Read local invitations with <code>zidren mail examples/auth</code> from the framework directory.</small>
+        <small>Read local invitations and transfer codes with <code>zidren mail examples/auth</code> from the framework directory.</small>
       {/if}
     {:else}
       <p>Sign in with a permanent account to join an organization.</p>

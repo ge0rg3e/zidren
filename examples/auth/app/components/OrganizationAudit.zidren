@@ -4,6 +4,7 @@
 
 <nav aria-label="Filter audit log">
   <button aria-pressed={category == "all"} onclick={() => category = "all"}>All</button>
+  <button aria-pressed={category == "organization"} onclick={() => category = "organization"}>Organization</button>
   <button aria-pressed={category == "people"} onclick={() => category = "people"}>Members &amp; invites</button>
   <button aria-pressed={category == "teams"} onclick={() => category = "teams"}>Teams</button>
 </nav>
@@ -13,6 +14,11 @@
       <small>#{event.id} · {event.created_at}</small>
       <strong>
         {#if event.action == "organization.created"}Organization created{/if}
+        {#if event.action == "ownership.requested"}Transfer requested{/if}
+        {#if event.action == "ownership.offered"}Ownership offered{/if}
+        {#if event.action == "ownership.cancelled"}Transfer cancelled{/if}
+        {#if event.action == "ownership.declined"}Transfer declined{/if}
+        {#if event.action == "ownership.transferred"}Ownership accepted from{/if}
         {#if event.action == "member.invited"}Member invited{/if}
         {#if event.action == "invitation.revoked"}Invitation revoked{/if}
         {#if event.action == "member.joined"}Member joined{/if}
