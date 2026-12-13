@@ -10,7 +10,10 @@ fn expr(e: &Expr) -> String {
         Expr::Lit(Value::Text(t)) => format!("Expr::Lit(Value::Text({}))", string(t)),
         Expr::Lit(Value::Bool(b)) => format!("Expr::Lit(Value::Bool({b}))"),
         Expr::Lit(Value::Num(n)) => format!("Expr::Lit(Value::Num({n}))"),
-        Expr::Lit(Value::List(_)) => unreachable!("Lists compile to Expr::Array"),
+        Expr::Field(e, k) => format!("Expr::Field(Box::new({}),{})", expr(e), string(k)),
+        Expr::Lit(Value::Object(_)) | Expr::Lit(Value::List(_)) => {
+            unreachable!("Lists compile to Expr::Array")
+        }
         Expr::Param(s) => format!("Expr::Param({})", string(s)),
         Expr::Var(s) => format!("Expr::Var({})", string(s)),
         Expr::Not(x) => format!("Expr::Not(Box::new({}))", expr(x)),

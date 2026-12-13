@@ -12,6 +12,7 @@ pub enum Value {
     Num(i64),
     Bool(bool),
     List(Vec<Value>),
+    Object(ParamsData),
 }
 
 #[derive(Debug, Clone)]
@@ -19,6 +20,7 @@ pub enum Expr {
     Lit(Value),
     Var(String),
     Param(String),
+    Field(Box<Expr>, String),
     Array(Vec<Expr>),
     Bin(String, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
@@ -48,7 +50,32 @@ pub fn escape(raw: &str) -> String {
 }
 
 type Result<T> = std::result::Result<T, String>;
-type Env = BTreeMap<String, Value>;
+pub type ParamsData = BTreeMap<String, Value>;
+type Env = ParamsData;
+
+impl TryFrom<serde_json::Value> for Value {
+    type Error = String;
+    fn try_from(v: serde_json::Value) -> Result<Self> {
+        use serde_json::Value as Json;
+        Ok(match v {
+            Json::Null => Self::Text(String::new()),
+            Json::Number(n) => Self::Num(n.as_i64().ok_or("Expected a signed integer")?),
+            Json::Bool(b) => Self::Bool(b),
+            Json::String(s) => Self::Text(s),
+            Json::Array(values) => Self::List(
+                values
+                    .into_iter()
+                    .map(Self::try_from)
+                    .collect::<Result<_>>()?,
+            ),
+            Json::Object(map) => Self::Object(
+                map.into_iter()
+                    .map(|(k, v)| Ok((k, Self::try_from(v)?)))
+                    .collect::<Result<_>>()?,
+            ),
+        })
+    }
+}
 
 fn attribute(name: &str, value: Value) -> Result<String> {
     let key = name.to_ascii_lowercase();
@@ -105,6 +132,7 @@ impl Value {
             Self::Text(t) => t.clone(),
             Self::Num(n) => n.to_string(),
             Self::Bool(b) => b.to_string(),
+            Self::Object(_) => return Err("Select a field to render an object".into()),
             Self::List(_) => return Err("Use {#each} to render lists".into()),
         })
     }
@@ -153,6 +181,14 @@ impl Expr {
                 .get(k)
                 .ok_or_else(|| format!("Unknown binding '{k}'"))?
                 .clone(),
+            Self::Field(base, k) => {
+                let Value::Object(mut object) = base.eval(env, params)? else {
+                    return Err(format!("Expected object before .{k}"));
+                };
+                object
+                    .remove(k)
+                    .ok_or_else(|| format!("Missing field {k}"))?
+            }
             Self::Param(k) => Value::Text(params.get(k).cloned().unwrap_or_default()),
             Self::Array(items) => Value::List(
                 items
@@ -184,8 +220,26 @@ impl Renderer<'_> {
     }
 
     pub fn document(&self, name: &str, slot: &str, layouts: &[String]) -> Result<String> {
+        self.document_with(name, slot, layouts, ParamsData::new())
+    }
+    pub fn document_with(
+        &self,
+        name: &str,
+        slot: &str,
+        layouts: &[String],
+        data: ParamsData,
+    ) -> Result<String> {
         let mut client = Client::default();
-        let mut html = self.template(name, Scope::default(), slot, 0, &mut client)?;
+        let mut html = self.template(
+            name,
+            Scope {
+                values: data,
+                ..Default::default()
+            },
+            slot,
+            0,
+            &mut client,
+        )?;
         for layout in layouts {
             html = self.template(layout, Scope::default(), &html, 0, &mut client)?;
         }

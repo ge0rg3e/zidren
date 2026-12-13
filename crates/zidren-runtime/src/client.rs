@@ -17,6 +17,7 @@ pub(super) struct Client {
 // references, and JSON literals. No template source is evaluated in the browser.
 fn literal(v: &Value) -> Result<String> {
     match v {
+        Value::Object(_) => Err("Pass a scalar field to the interactive component".into()),
         Value::Text(s) => Ok(serde_json::to_string(s).unwrap().replace('<', "\\u003c")),
         Value::Bool(b) => Ok(b.to_string()),
         Value::Num(n) if n.unsigned_abs() <= 9_007_199_254_740_991 => Ok(n.to_string()),

@@ -11,7 +11,7 @@ use std::{
     sync::{Arc, RwLock},
 };
 use zidren_router::{Params, decode, resolve};
-use zidren_runtime::{Renderer, Templates, escape};
+use zidren_runtime::{ParamsData, Renderer, Templates, escape};
 
 #[derive(Default)]
 pub struct Site {
@@ -24,20 +24,32 @@ pub struct Site {
 }
 impl Site {
     pub fn render(&self, route: &str, params: &Params) -> Result<String, String> {
+        self.render_with(route, params, ParamsData::new())
+    }
+    fn render_with(
+        &self,
+        route: &str,
+        params: &Params,
+        data: ParamsData,
+    ) -> Result<String, String> {
         let renderer = Renderer {
             templates: &self.templates,
             params,
         };
-        renderer.document(
+        renderer.document_with(
             route,
             "",
             self.layouts
                 .get(route)
                 .map(Vec::as_slice)
                 .unwrap_or_default(),
+            data,
         )
     }
     pub fn page(&self, uri: &Uri, dev: bool) -> Response {
+        self.page_with(uri, dev, Ok(ParamsData::new()))
+    }
+    pub fn page_with(&self, uri: &Uri, dev: bool, data: Result<ParamsData, String>) -> Response {
         let Some(path) = decode(uri.path()) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
@@ -52,7 +64,10 @@ impl Site {
                 .into_response();
         }
         let (mut status, page) = match resolve(&self.routes, &path) {
-            Some((route, params)) => (StatusCode::OK, self.render(route, &params)),
+            Some((route, params)) => (
+                StatusCode::OK,
+                data.and_then(|data| self.render_with(route, &params, data)),
+            ),
             None => (
                 StatusCode::NOT_FOUND,
                 self.error_page("404", "404 · Page not found"),

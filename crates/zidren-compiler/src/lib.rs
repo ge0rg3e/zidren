@@ -452,6 +452,13 @@ impl<'s> Parser<'s> {
             }
             body
         };
+        let mut action_name = None;
+        if tag=="form" && let Some(idx)=attrs.iter().position(|(key,value)|key=="action"&&matches!(value,Expr::Field(root,_) if matches!(root.as_ref(),Expr::Var(id) if id=="actions"))){
+            if seen.contains("method"){return Err(self.error("Zidren action forms already use POST"))}
+            let (_,Expr::Field(_,name))=attrs.remove(idx) else{unreachable!()};
+            attrs.push(("method".into(),Expr::Lit(Value::Text("post".into()))));
+            action_name=Some(name);
+        }
         if component {
             out.push(Op::Component(tag.into(), attrs, body));
         } else {
@@ -472,6 +479,14 @@ impl<'s> Parser<'s> {
             }
             out.extend(events);
             out.push(Op::Html(">".into()));
+            if let Some(action) = action_name {
+                out.push(Op::Html(format!(r#"<input type="hidden" name="_action" value="{action}"><input type="hidden" name="_csrf" value=""#)));
+                out.push(Op::Print(Expr::Field(
+                    Box::new(Expr::Var("form".into())),
+                    "csrf".into(),
+                )));
+                out.push(Op::Html("\">".into()));
+            }
             out.extend(body);
             if !void {
                 out.push(Op::Html(format!("</{tag}>")))

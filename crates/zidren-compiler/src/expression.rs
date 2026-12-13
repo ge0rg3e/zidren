@@ -31,12 +31,18 @@ fn lower(e: E, known: &BTreeSet<String>) -> Result<Expr> {
             };
             Expr::Param(k.to_string())
         }
+        E::Field(f) => {
+            let syn::Member::Named(key) = f.member else {
+                bail!("Expected a field name")
+            };
+            Expr::Field(sub(f.base)?, key.to_string())
+        }
         E::Path(p) => {
             let Some(name) = p.path.get_ident() else {
                 bail!("Expected a binding")
             };
             let name = name.to_string();
-            if !known.contains(&name) {
+            if !known.contains(&name) && !matches!(name.as_str(), "data" | "form" | "actions") {
                 bail!("Unknown binding '{name}'")
             }
             Expr::Var(name)
