@@ -1,0 +1,22 @@
+{
+  "Reactive state": {
+    "prefix": "zstate",
+    "body": "let mut $1 = $2"
+  },
+  "Conditional": {
+    "prefix": "zif",
+    "body": ["{#if $1}", "  $2", "{:else}", "  $3", "{/if}"]
+  },
+  "Loop": {
+    "prefix": "zeach",
+    "body": ["{#each $1 as $2}", "  {$2}", "{/each}"]
+  },
+  "Document head": {
+    "prefix": "zhead",
+    "body": "<zidren:head title=\"$1\" description=\"$2\" />"
+  },
+  "Server action": {
+    "prefix": "zform",
+    "body": ["<form action={actions.$1}>", "  $2", "  <button>Save</button>", "</form>"]
+  }
+}

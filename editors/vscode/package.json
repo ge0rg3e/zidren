@@ -1,0 +1,39 @@
+{
+  "name": "zidren",
+  "displayName": "Zidren",
+  "description": "Highlight .zidren files and use the Rust compiler while editing.",
+  "publisher": "zidren-lab",
+  "version": "0.1.0",
+  "repository": "https://github.com/zidren-lab/zidren.git",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages"],
+  "main": "./dist/extension.js",
+  "scripts": {
+    "test": "node test.js",
+    "build": "esbuild extension.js --bundle --platform=node --external:vscode --minify --outfile=dist/extension.js",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --no-dependencies --skip-license"
+  },
+  "contributes": {
+    "snippets": [{ "language": "zidren", "path": "./snippets.json" }],
+    "languages": [{
+      "id": "zidren",
+      "aliases": ["Zidren"],
+      "extensions": [".zidren"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "zidren",
+      "scopeName": "text.html.zidren",
+      "path": "./syntaxes/zidren.tmLanguage.json",
+      "embeddedLanguages": { "source.css": "css" }
+    }]
+  },
+  "devDependencies": {
+    "vscode-languageclient": "9.0.1",
+    "esbuild": "^0.27.0",
+    "@vscode/vsce": "^3.6.0",
+    "vscode-textmate": "^9.2.0",
+    "vscode-oniguruma": "^2.0.1"
+  }
+}

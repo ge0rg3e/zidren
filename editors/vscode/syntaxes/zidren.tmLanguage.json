@@ -1,0 +1,59 @@
+{
+  "name": "Zidren",
+  "scopeName": "text.html.zidren",
+  "patterns": [
+    { "begin": "<!--", "end": "-->", "name": "comment.block.html" },
+    {
+      "begin": "(<)(script)(>)", "end": "(</)(script)(>)",
+      "captures": { "2": { "name": "entity.name.tag.zidren" } },
+      "contentName": "source.zidren",
+      "patterns": [{ "include": "#code" }]
+    },
+    {
+      "begin": "(<)(style)(>)", "end": "(</)(style)(>)",
+      "captures": { "2": { "name": "entity.name.tag.zidren" } },
+      "contentName": "source.css",
+      "patterns": [{ "include": "source.css" }]
+    },
+    {
+      "begin": "(</?)(?:([A-Z][\\w]*)|(zidren:[\\w-]+)|([a-z][\\w:-]*))",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.type.component.zidren" },
+        "3": { "name": "keyword.control.zidren" },
+        "4": { "name": "entity.name.tag.html" }
+      },
+      "end": "/?>",
+      "endCaptures": { "0": { "name": "punctuation.definition.tag.end.html" } },
+      "patterns": [
+        { "include": "#expression" },
+        { "match": "\\b(?:bind:\\w+|on\\w+)\\b", "name": "support.function.zidren" },
+        { "match": "[a-zA-Z][\\w:-]*", "name": "entity.other.attribute-name.html" },
+        { "begin": "(['\"])", "end": "\\1", "name": "string.quoted.html", "patterns": [{ "include": "#expression" }] }
+      ]
+    },
+    { "include": "#expression" }
+  ],
+  "repository": {
+    "expression": {
+      "begin": "\\{([#/:](?:if|else|each)\\b)?", "end": "\\}",
+      "beginCaptures": { "1": { "name": "keyword.control.zidren" } },
+      "contentName": "source.zidren",
+      "patterns": [{ "include": "#code" }]
+    },
+    "code": {
+      "patterns": [
+        { "match": "//.*$", "name": "comment.line.double-slash.zidren" },
+        { "begin": "\"", "end": "\"", "name": "string.quoted.double.zidren",
+          "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.zidren" }] },
+        { "match": "\\b(let|mut|prop|fn|as)\\b", "name": "storage.type.zidren" },
+        { "match": "\\b(true|false)\\b", "name": "constant.language.zidren" },
+        { "match": "\\b(params|query|query_all|actions|data|form)\\b", "name": "variable.language.zidren" },
+        { "match": "\\b\\d+\\b", "name": "constant.numeric.zidren" },
+        { "match": "[\\w]+(?=\\s*\\()", "name": "entity.name.function.zidren" },
+        { "match": "[\\w]+", "name": "variable.other.zidren" },
+        { "match": "[-+=*/%<>!&|]+", "name": "keyword.operator.zidren" }
+      ]
+    }
+  }
+}
