@@ -61,6 +61,9 @@ def main():
         base = Path(tmp)
         app = base / "demo"
         subprocess.run(["zidren", "new", "demo"], cwd=base, check=True)
+        # Exercise the native-only build path, including runtime-free static pages.
+        with (app / "zidren.toml").open("a") as config:
+            config.write("\nnavigation = false\n")
         subprocess.run(["zidren", "check"], cwd=app, check=True)
         (app / "public/test.js").write_text("function shared() { /* removed */ return 'a  b'; }")
         (app / "public/test.css").write_text("a { color: red; }")

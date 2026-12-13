@@ -140,7 +140,7 @@ ctx.redirect("/")
 
 Use a root-relative path such as `/projects/42?tab=members`. Percent-encode spaces and non-ASCII characters. External URLs, fragments, backslashes and dot segments produce a validation error. Returning a validation error after choosing a destination keeps the form on the current page.
 
-Native forms receive a 303 response. With `navigation = true`, the runtime loads hybrid and client destinations in the current document. Server-only destinations and projects with native navigation use a full page load. The destination uses its own query string. A route with a Rust loader can display the one-time message with `{form.success}`.
+Native forms receive a 303 response. By default, the runtime loads hybrid and client destinations in the current document. Server-only destinations and projects with native navigation use a full page load. The destination uses its own query string. A route with a Rust loader can display the one-time message with `{form.success}`.
 
 Try **Account** then **Sign out** in a guest workspace. See the [Studio action](../examples/studio/app/routes/account/server.rs) and [welcome page](../examples/studio/app/routes/page.zidren).
 

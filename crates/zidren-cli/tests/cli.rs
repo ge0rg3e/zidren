@@ -21,6 +21,7 @@ fn scaffold_checks_and_refuses_to_overwrite() {
     let tmp = tempdir().unwrap();
     let root = tmp.path().join("demo");
     assert!(run(tmp.path(), &["new", "demo"]).status.success());
+    assert!(zidren::config(&root).unwrap().navigation);
     assert!(run(&root, &["check"]).status.success());
     assert!(root.join("public/zidren.svg").is_file());
     write(
@@ -37,7 +38,7 @@ fn scaffold_checks_and_refuses_to_overwrite() {
 fn layouts_components_and_dynamic_data() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
-    write(root, "zidren.toml", "name='Test'");
+    write(root, "zidren.toml", "name='Test'\nnavigation=false");
     write(root, "app/routes/layout.zidren", "A<slot/>B");
     write(root, "app/routes/posts/layout.zidren", "C<slot/>D");
     write(
@@ -252,6 +253,9 @@ fn studio_template_contains_rust_handlers_and_migrations() {
             .success()
     );
     let root = tmp.path().join("studio");
+    let settings = fs::read_to_string(root.join("zidren.toml")).unwrap();
+    assert!(!settings.contains("navigation"));
+    assert!(zidren::config(&root).unwrap().navigation);
     assert!(zidren::has_backend(&root).unwrap());
     assert!(root.join("database/migrations/001_tasks.sql").is_file());
     assert!(root.join("app/lib.rs").is_file());

@@ -69,7 +69,7 @@ Place trusted JavaScript in `public/site.js` and reference it at the top level o
 
 Use a static root-relative `src`, optional `type` and optional boolean `defer`. Keep the closing tag and leave the body empty. The compiler recognizes external script tags and attributes regardless of ASCII case. A leading plain `<script>` remains the Zidren language block.
 
-Zidren collects scripts at the end of the document. The innermost layout takes precedence for duplicate URLs. Client-rendered pages load scripts after mounting. A client navigation loads any newly required URL once and keeps existing scripts active across visits. Use delegated event listeners on `document` for elements that may be replaced. Use native navigation if setup must run afresh on each page. Reload the document after editing a script.
+Zidren collects scripts at the end of the document. The innermost layout takes precedence for duplicate URLs. Client-rendered pages load scripts after mounting. A client navigation loads any newly required URL once and keeps existing scripts active across visits. Use delegated event listeners on `document` for elements that may be replaced. For setup that needs the new DOM, call your initializer once when the script loads and register it with `document.addEventListener("zidren:navigate", init)`. Zidren fires this event after each successful in-place page change, including Back and Forward. Reload the document after editing a script.
 
 ## Components
 
@@ -158,13 +158,7 @@ In Studio, open **Task options**, edit the title, close the panel and check the 
 
 ## Client-side navigation
 
-Add this line to `zidren.toml`, restart `zidren dev` and load the page once. For deployment, rebuild with `zidren build`.
-
-```toml
-navigation = true
-```
-
-Use regular links in a component.
+Client navigation is enabled by default on hybrid and client pages. Use regular links in a component. Add `data-reload` when a link should load a new document.
 
 ```svelte
 <a href="/projects/42">Open project</a>
@@ -175,7 +169,13 @@ A direct visit uses the selected rendering mode. With JavaScript enabled, ordina
 
 The browser restores scroll positions on Back and Forward. History visits request fresh content. Only the latest navigation can update the page, and pending form actions finish before the next loader runs. The document root has `aria-busy="true"` while waiting. The runtime moves focus to the fragment target or main content.
 
-Links with `data-reload`, `download`, `rel="external"`, a different target, or a filename extension use native navigation. Same-page anchors, modified clicks and external links retain normal browser behavior. If the server cannot supply a navigation response, the browser opens the URL normally. Set `navigation = false` or remove the setting to keep native navigation everywhere.
+Links with `data-reload`, `download`, `rel="external"`, a different target, or a filename extension use native navigation. Same-page anchors, modified clicks and external links retain normal browser behavior. If the server cannot supply a navigation response, the browser opens the URL normally. To use native navigation throughout the project, add this line to `zidren.toml` and rebuild for deployment.
+
+```toml
+navigation = false
+```
+
+This leaves reactive bindings and enhanced POST actions enabled. Remove the setting to restore client navigation.
 
 ## URL filters
 
@@ -194,7 +194,7 @@ Use a GET form when a search or filter should survive a reload and appear in a s
 
 `query.q` reads the first decoded value or an empty string. `query_all.tag` returns every value in request order or an empty list. A route parameter such as `params.slug` is independent of a query key named `slug`.
 
-Submitting a GET form replaces the query string with the submitted fields. The hidden fields above preserve both tags. With `navigation = true`, same-origin GET forms targeting the current window can update the URL and results in place. Add `data-reload` to the form or submit button to force native submission. Server pages and browsers with scripting disabled use native submission.
+Submitting a GET form replaces the query string with the submitted fields. The hidden fields above preserve both tags. By default, same-origin GET forms targeting the current window update the URL and results in place. Add `data-reload` to the form or submit button to force native submission. Server pages and browsers with scripting disabled use native submission.
 
 In a Rust loader or action, `ctx.query.get("q")` returns `Option<&str>` and `ctx.query.all("tag")` returns `&[String]`. See the [Catalog loader](../examples/catalog/app/routes/server.rs) and [checkbox form](../examples/catalog/app/routes/page.zidren) for a complete example.
 

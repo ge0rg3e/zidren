@@ -86,6 +86,7 @@ async function visit(url, back = false, actions = queue) {
     mount(page.program, true);
     loadScripts(page.scripts);
     positionPage(url, back && positions.get(entry));
+    document.dispatchEvent(new Event("zidren:navigate"));
   } catch {
     // Native navigation handles downloads, redirects, errors and older servers.
     if (!signal.aborted) {

@@ -5,7 +5,7 @@
 
 # Zidren 0.2.0
 
-Zidren is an experimental full-stack Rust framework with single-file components. Choose server, client or hybrid rendering for each page. Write the UI in `.zidren`, keep Rust handlers in a neighboring `server.rs`, and ship the server and assets as one executable. Interactive components generate browser JavaScript. Static pages need no client runtime by default.
+Zidren is an experimental full-stack Rust framework with single-file components. Choose server, client or hybrid rendering for each page. Write the UI in `.zidren`, keep Rust handlers in a neighboring `server.rs`, and ship the server and assets as one executable. Interactive components generate browser JavaScript. Hybrid and client pages use client-side navigation by default. Server-only pages skip the Zidren runtime.
 
 ## Get started
 
@@ -41,9 +41,9 @@ Set `render = "server"`, `"client"` or `"hybrid"` in `zidren.toml`. Hybrid is th
 
 ## Navigate without a page reload
 
-Enable client-side navigation with `navigation = true` in `zidren.toml`. Write ordinary links such as `<a href="/pricing">Pricing</a>`. The browser requests the next page from the Rust server, switches styles and updates the URL. Add `data-reload` to a link to force a full load.
+Write ordinary links such as `<a href="/pricing">Pricing</a>`. The browser requests the next page from the Rust server, switches styles and updates the URL. Add `data-reload` to a link to force a full load.
 
-The same setting handles [GET forms and URL filters](docs/components.md#url-filters). The Playground, Catalog, Studio demo and new Studio projects enable it. Minimal projects default to native navigation. See [navigation behavior](docs/components.md#client-side-navigation).
+Internal links and [GET forms and URL filters](docs/components.md#url-filters) work in place by default. Set `navigation = false` in `zidren.toml` for native navigation throughout the project. See [navigation behavior](docs/components.md#client-side-navigation).
 
 ## Run the demos
 

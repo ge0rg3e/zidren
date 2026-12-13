@@ -14,13 +14,16 @@ pub struct Config {
     pub name: String,
     #[serde(default = "default_port")]
     pub port: u16,
-    #[serde(default)]
+    #[serde(default = "default_navigation")]
     pub navigation: bool,
     #[serde(default)]
     pub render: Option<String>,
 }
 fn default_port() -> u16 {
     3000
+}
+fn default_navigation() -> bool {
+    true
 }
 pub fn config(root: &Path) -> Result<Config> {
     let s = fs::read_to_string(root.join("zidren.toml"))
@@ -309,4 +312,21 @@ fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
         }
     });
     Ok(watcher)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_navigation_is_enabled_unless_disabled() {
+        for (setting, expected) in [
+            ("", true),
+            ("navigation = true", true),
+            ("navigation = false", false),
+        ] {
+            let config: Config = toml::from_str(&format!("name = 'demo'\n{setting}")).unwrap();
+            assert_eq!(config.navigation, expected);
+        }
+    }
 }

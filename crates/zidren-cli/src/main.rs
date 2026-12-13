@@ -123,14 +123,9 @@ fn new(path: &Path, template: Template) -> Result<()> {
         fs::create_dir_all(file.parent().unwrap())?;
         fs::write(file, content)?;
     }
-    let navigation = if matches!(template, Template::Studio) {
-        "navigation = true\n"
-    } else {
-        ""
-    };
     fs::write(
         path.join("zidren.toml"),
-        format!("name = \"{name}\"\nport = 3000\n{navigation}"),
+        format!("name = \"{name}\"\nport = 3000\n"),
     )?;
     fs::write(path.join(".gitignore"), ".zidren/\ndist/\n.env\n")?;
     println!(

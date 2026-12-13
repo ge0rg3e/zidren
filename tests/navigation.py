@@ -18,10 +18,17 @@ def check_playground(browser, port):
     page.on("response", lambda r: visits.append(r) if r.headers.get("x-zidren-navigation") else None)
     origin = f"http://127.0.0.1:{port}"
     page.goto(origin)
-    page.evaluate("window.originalDocument = document")
+    page.evaluate("""() => {
+        window.originalDocument = document;
+        window.routes = [];
+        document.addEventListener("zidren:navigate", () => {
+            routes.push([location.pathname, document.querySelector("h1").textContent]);
+        });
+    }""")
     page.locator("a.demo").click()
     expect(page.locator("h1")).to_have_text("Plan calculator")
     expect(page.locator("main")).to_be_focused()
+    assert page.evaluate("routes") == [["/pricing", "Plan calculator"]]
     expect(page.locator("article").first).to_have_css("border-radius", "20px")
     page.get_by_label("Add one seat").first.click()
     expect(page.locator("output").first).to_have_text("4")
@@ -35,6 +42,7 @@ def check_playground(browser, port):
     assert page.evaluate("scrollY") == 0
     page.go_back()
     expect(page.locator("h1")).to_have_text("Plan calculator")
+    assert page.evaluate("routes.length") == 3
     assert page.evaluate("scrollY") == before
     page.go_forward()
     expect(page.locator("h1")).to_have_text("Command line")
@@ -134,9 +142,18 @@ def main():
             check_studio(browser, port)
         app = Path(tmp) / "app"
         subprocess.run(["zidren", "new", "app"], cwd=tmp, check=True)
-        with (app / "zidren.toml").open("a") as config:
-            config.write("\nnavigation = true\n")
+        assert "navigation" not in (app / "zidren.toml").read_text()
         check_development(browser, app)
+        with (app / "zidren.toml").open("a") as config:
+            config.write("\nnavigation = false\n")
+        with serve(["zidren", "dev", "--port", "0"], app) as port:
+            page = browser.new_page()
+            page.goto(f"http://127.0.0.1:{port}/")
+            page.evaluate("window.marker = 1")
+            page.locator("a.demo").click()
+            expect(page.locator("h1")).to_have_text("Plan calculator")
+            assert page.evaluate("window.marker") is None
+            page.close()
         browser.close()
     print("Route styles, history, scroll, session freshness and HTML fallbacks passed.")
 
