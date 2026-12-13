@@ -8,6 +8,9 @@
       <a class="brand" href="/"><img src="/favicon.svg" width="32" alt="" />Daymark</a>
       <div class="account">
         <span>{data.account}</span>
+        {#if data.mail}
+          <a class="account-link" href="/account">{#if data.verified}Verified{:else}Verify email{/if}</a>
+        {/if}
         <form action={actions.logout}><button class="link">Sign out</button></form>
       </div>
     </header>
@@ -82,6 +85,7 @@
           <label>Password<input type="password" name="password" autocomplete="current-password" required /></label>
           <button class="outline">Sign in</button>
         </form>
+        {#if data.mail}<a class="forgot" href="/account">Forgot password?</a>{/if}
         <details class="register" open={form.error != ""}>
           <summary>Create an account</summary>
           <form action={actions.register}>
@@ -126,7 +130,10 @@
   .or { display:flex; align-items:center; gap:14px; color:#716f70; font-size:13px; margin:30px 0 24px }
   .or::before, .or::after { content:""; height:1px; background:#ece9e6; flex:1 }
   summary { list-style:none; border-radius:8px; padding:6px; text-align:center }
-  .register summary { margin-top:18px; font-size:14px; font-weight:600; color:#b0390d }
+  .account-link, .forgot { font-size:14px; font-weight:600; color:#a5380d; white-space:nowrap }
+  .account-link:hover, .forgot:hover { text-decoration:underline }
+  .forgot { display:block; text-align:center; margin-top:16px }
+  .register summary { margin-top:10px; font-size:14px; font-weight:600; color:#b0390d }
   .workspace { max-width:900px; margin:auto; padding:0 24px 60px }
   header,.account,.composer,article,nav,.task { display:flex; align-items:center; gap:14px }
   header { justify-content:space-between; padding:27px 0 }
@@ -176,6 +183,8 @@
   }
   @media (max-width: 560px) {
     .account span { display:none }
+    .account { gap:8px }
+    header { flex-wrap:wrap }
     .cover { background-size:52% auto }
     .composer { flex-wrap:wrap }
     .composer input { flex:1 0 100% }

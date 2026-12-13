@@ -26,6 +26,19 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
         CREATE TABLE IF NOT EXISTS zidren_attempts(
             account TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS zidren_codes(
+            user_id INTEGER NOT NULL REFERENCES zidren_users(id) ON DELETE CASCADE,
+            email TEXT NOT NULL, purpose TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE,
+            expires INTEGER NOT NULL, PRIMARY KEY(user_id,purpose)
+        );
+        CREATE TABLE IF NOT EXISTS zidren_verified(
+            user_id INTEGER PRIMARY KEY REFERENCES zidren_users(id) ON DELETE CASCADE,
+            email TEXT NOT NULL, verified_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS zidren_notices(
+            session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
+            path TEXT NOT NULL, message TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS zidren_migrations(name TEXT PRIMARY KEY, checksum TEXT NOT NULL);
     ")?;
     for (name, sql) in migrations {

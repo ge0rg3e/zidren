@@ -48,6 +48,8 @@ enum Action {
         #[command(subcommand)]
         command: Database,
     },
+    /// Show recent account emails captured by the local development server.
+    Mail,
     /// Check the local Rust toolchain.
     Doctor,
 }
@@ -84,6 +86,7 @@ const STARTER: &[(&str, &str)] = template!["templates/minimal";
 
 const STUDIO: &[(&str, &str)] = template!["examples/studio";
     "app/routes/page.zidren", "app/routes/server.rs", "public/favicon.svg",
+    "app/routes/account/page.zidren", "app/routes/account/server.rs",
     "public/sunrise.svg","database/migrations/001_tasks.sql"
 ];
 
@@ -120,6 +123,39 @@ fn new(path: &Path, template: Template) -> Result<()> {
         path.display(),
         path.display()
     );
+    Ok(())
+}
+
+fn mail(root: &Path) -> Result<()> {
+    let dir = root.join(".zidren/mail");
+    let mut messages = vec![];
+    if dir.is_dir() {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if !entry.file_type()?.is_file()
+                || path.extension().is_none_or(|v| v != "txt")
+                || !path
+                    .file_stem()
+                    .and_then(|v| v.to_str())
+                    .is_some_and(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
+            {
+                continue;
+            }
+            let modified = entry.metadata()?.modified()?;
+            if modified.elapsed().is_ok_and(|age| age.as_secs() < 900) {
+                messages.push((modified, path));
+            }
+        }
+    }
+    messages.sort();
+    if messages.is_empty() {
+        println!("No local emails in the last 15 minutes. Request a code in zidren dev.");
+    }
+    for (_, path) in messages {
+        let msg = fs::read_to_string(path)?;
+        println!("{}", msg.replace(|c: char| c.is_control() && c != '\n', ""));
+    }
     Ok(())
 }
 
@@ -176,6 +212,7 @@ async fn main() -> Result<()> {
             let (state, _watcher) = zidren::live(root)?;
             zidren::serve(state, &format!("{host}:{port}"), true).await?;
         }
+        Action::Mail => mail(&root)?,
         Action::Doctor => {
             println!("Zidren {}", env!("CARGO_PKG_VERSION"));
             for program in ["rustc", "cargo"] {

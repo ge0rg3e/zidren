@@ -168,6 +168,14 @@ version="2"
             &dir.join("zidren-actions/src/db.rs"),
             include_str!("../../zidren-actions/src/db.rs"),
         )?;
+        write(
+            &dir.join("zidren-actions/src/mail.rs"),
+            include_str!("../../zidren-actions/src/mail.rs"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/recovery.rs"),
+            include_str!("../../zidren-actions/src/recovery.rs"),
+        )?;
         for (i, path) in servers.iter().enumerate() {
             writeln!(
                 src,

@@ -20,7 +20,7 @@ struct Selection {
 
 pub fn load(ctx: &Context) -> Result<Data> {
     let Some(user) = &ctx.user else {
-        return Ok(json!({"signed_in":false}));
+        return Ok(json!({"signed_in":false,"mail":ctx.mail_enabled()}));
     };
     let mut query = ctx.db.prepare(
         "SELECT id, title, category, done FROM tasks WHERE owner=?1 ORDER BY done, id DESC",
@@ -39,6 +39,8 @@ pub fn load(ctx: &Context) -> Result<Data> {
     let total = tasks.len();
     Ok(json!({
         "signed_in": true,
+        "mail": ctx.mail_enabled() && !ctx.is_guest()?,
+        "verified": ctx.email_verified()?,
         "account": if ctx.is_guest()? { "Guest workspace" } else { &user.email },
         "tasks": tasks,
         "total": total,

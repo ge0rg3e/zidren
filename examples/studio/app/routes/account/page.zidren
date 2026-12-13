@@ -1,0 +1,82 @@
+<main>
+  <a class="brand" href="/"><img src="/favicon.svg" width="32" alt="" />Daymark</a>
+  <section>
+    {#if data.guest}
+      <h1>Guest workspace</h1>
+      <p>Sign out and create an account to verify an email address.</p>
+    {:else}
+      {#if data.verified}
+        <h1>Email verified</h1>
+        <p role="status">{data.email} is verified.</p>
+      {:else}
+        {#if data.signed_in}
+          <h1>Verify email</h1>
+          <p>Confirm that you own <strong>{data.email}</strong>.</p>
+        {:else}
+          <h1>Reset password</h1>
+          <p>Request a code for your Daymark account.</p>
+        {/if}
+        {#if data.enabled}
+          {#if form.success != ""}<p role="status">{form.success}</p>{/if}
+          {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+          {#if data.signed_in}
+            <form action={actions.send_verification}><button>Send verification code</button></form>
+          {:else}
+            <form action={actions.forgot}>
+              <label>Email<input type="email" name="email" placeholder="name@company.com" autocomplete="username" required /></label>
+              <button>Send reset code</button>
+            </form>
+          {/if}
+          {#if data.preview}
+            <aside>Local inbox · Run <code>zidren mail</code> in the app directory to copy your code.</aside>
+          {/if}
+          <details open={form.success != "" || form.error != ""}>
+            <summary>Enter a code</summary>
+            <small>Use the most recent code within 15 minutes.</small>
+            {#if data.signed_in}
+              <form action={actions.verify}>
+                <label>Verification code<input name="code" autocomplete="one-time-code" spellcheck="false" required /></label>
+                <button>Verify email</button>
+              </form>
+            {:else}
+              <form action={actions.reset}>
+                <label>Reset code<input name="code" autocomplete="one-time-code" spellcheck="false" required /></label>
+                <label>New password · 12+ characters<input type="password" name="password" minlength="12" autocomplete="new-password" required /></label>
+                <label>Confirm password<input type="password" name="confirmation" minlength="12" autocomplete="new-password" required /></label>
+                <button>Update password</button>
+              </form>
+            {/if}
+          </details>
+        {:else}
+          <p>Email delivery is disabled for this app.</p>
+        {/if}
+      {/if}
+    {/if}
+    <a class="back" href="/">{#if data.signed_in}Back to tasks{:else}Back to sign in{/if}</a>
+  </section>
+</main>
+
+<style>
+  :global(*) { box-sizing:border-box }
+  :global(body) { margin:0; color:#211f20; background:#f7f6f2; font:16px/1.5 "Segoe UI",system-ui,sans-serif }
+  :global(:focus-visible) { outline:3px solid #ee682c; outline-offset:3px }
+  main { width:min(94%,480px); margin:6vh auto; background:white; border:1px solid #e8e5de; border-radius:24px; overflow:hidden }
+  .brand { display:flex; gap:9px; align-items:center; padding:34px 8%; font-weight:700; font-size:24px; letter-spacing:-.05em; text-decoration:none; color:inherit; background:#fff0d9 url('/sunrise.svg') no-repeat bottom right / auto 100% }
+  section { padding:32px 8% }
+  h1 { margin:0; font-size:clamp(30px,7vw,38px); line-height:1.1; letter-spacing:-.05em }
+  p { color:#676364; margin:12px 0 24px; overflow-wrap:anywhere }
+  label, summary, .back { display:block; font-size:14px; font-weight:600 }
+  input, button { display:block; width:100%; font:inherit; font-size:16px; border-radius:10px; padding:11px 14px }
+  input { font-weight:400; margin:6px 0 16px; border:1px solid #dad8d4 }
+  button { background:#212023; border:none; font-weight:600; color:white; cursor:pointer }
+  button:hover { background:#413d40 }
+  form[aria-busy=true] button { opacity:.58; cursor:progress }
+  details { margin-top:24px; padding-top:20px; border-top:1px solid #ece9e6 }
+  summary { cursor:pointer; color:#a5380d }
+  small { display:block; margin:6px 0 16px; color:#686567 }
+  aside, p[role] { padding:12px 15px; border-radius:10px; font-size:14px }
+  aside { margin-top:16px; background:#f7f6f2 }
+  p[role=status] { color:#20553c; background:#e2f0e7 }
+  p[role=alert] { color:#912d13; background:#fff1df }
+  .back { margin-top:24px; color:#625e60; text-align:center; text-underline-offset:3px }
+</style>

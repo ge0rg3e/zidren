@@ -14,21 +14,30 @@ pub struct Context {
     pub user: Option<User>,
     pub(super) token: String,
     pub(super) changed: bool,
+    pub(super) mailer: mail::Mailer,
+    pub(super) notice: String,
 }
-fn random_token() -> String {
+pub(super) fn random_token() -> String {
     let mut bytes = [0u8; 32];
     OsRng.fill_bytes(&mut bytes);
     format!("{:x}", Sha256::digest(bytes))
 }
 
 impl Context {
-    pub(super) fn start(db: Connection, params: Params, token: Option<&str>) -> Result<Self> {
+    pub(super) fn start(
+        db: Connection,
+        params: Params,
+        token: Option<&str>,
+        mailer: mail::Mailer,
+    ) -> Result<Self> {
         let mut ctx = Self {
             db,
             params,
             user: None,
             token: String::new(),
             changed: false,
+            mailer,
+            notice: String::new(),
         };
         if let Some(token) =
             token.filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
@@ -49,12 +58,25 @@ impl Context {
         Ok(ctx)
     }
     fn rotate(&mut self, user: Option<User>) -> Result<()> {
+        self.rotate_checked(user, None)
+    }
+    fn rotate_checked(&mut self, user: Option<User>, checked_hash: Option<&str>) -> Result<()> {
         let token = random_token();
         let tx = self.db.transaction()?;
         tx.execute(
             "DELETE FROM zidren_sessions WHERE token_hash=?1 OR expires<=unixepoch()",
             [digest(&self.token)],
         )?;
+        // A concurrent reset must win over a login that checked the old hash.
+        if let (Some(user), Some(hash)) = (&user, checked_hash)
+            && !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM zidren_users WHERE id=?1 AND password_hash=?2)",
+                params![user.id, hash],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
+            return Err(invalid("Invalid email or password."));
+        }
         let ttl = if user.is_some() { 604800 } else { 3600 };
         tx.execute(
             "INSERT INTO zidren_sessions VALUES(?1,?2,unixepoch()+?3)",
@@ -108,7 +130,7 @@ impl Context {
         }
         self.rotate(None)
     }
-    fn limit(&self, email: &str) -> Result<()> {
+    pub(super) fn limit(&self, email: &str) -> Result<()> {
         self.db
             .execute("DELETE FROM zidren_attempts WHERE expires<=unixepoch()", [])?;
         let changes = self.db.execute(
@@ -123,15 +145,12 @@ impl Context {
     }
     pub fn register(&mut self, email: &str, password: &str) -> Result<()> {
         let email = normalize(email)?;
-        if password.chars().count() < 12 || password.len() > 512 {
-            return Err(invalid("Use at least 12 characters and at most 512 bytes."));
+        if email.parse::<lettre::Address>().is_err() {
+            return Err(invalid("Enter a valid email address."));
         }
+        validate_password(password)?;
         self.limit(&email)?;
-        let salt = SaltString::generate(&mut OsRng);
-        let hash = Argon2::default()
-            .hash_password(password.as_bytes(), &salt)
-            .map_err(|_| Error::Internal("Password hash failed".into()))?
-            .to_string();
+        let hash = hash_password(password)?;
         let changes=self.db.execute("INSERT INTO zidren_users(email,password_hash) VALUES(?1,?2) ON CONFLICT(email) DO NOTHING",params![email,hash])?;
         if changes == 0 {
             return Err(invalid("Unable to create account. Try signing in."));
@@ -168,11 +187,25 @@ impl Context {
             "DELETE FROM zidren_attempts WHERE account=?1",
             [digest(&email)],
         )?;
-        self.rotate(Some(User { id, email }))
+        self.rotate_checked(Some(User { id, email }), Some(&hash))
     }
 }
 
-fn normalize(email: &str) -> Result<String> {
+pub(super) fn validate_password(password: &str) -> Result<()> {
+    if password.chars().count() < 12 || password.len() > 512 {
+        return Err(invalid("Use at least 12 characters and at most 512 bytes."));
+    }
+    Ok(())
+}
+
+pub(super) fn hash_password(password: &str) -> Result<String> {
+    Argon2::default()
+        .hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng))
+        .map(|hash| hash.to_string())
+        .map_err(|_| Error::Internal("Password hash failed".into()))
+}
+
+pub(super) fn normalize(email: &str) -> Result<String> {
     let email = email.trim().to_ascii_lowercase();
     if email.len() > 254
         || email.chars().any(char::is_whitespace)

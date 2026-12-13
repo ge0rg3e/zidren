@@ -1,6 +1,8 @@
 //! Native Rust loaders, form actions, SQLite and session authentication.
 mod auth;
 mod db;
+mod mail;
+mod recovery;
 pub use auth::{Context, User};
 use axum::{
     Router,
@@ -12,6 +14,7 @@ use axum::{
 };
 pub use db::migrate;
 pub use rusqlite;
+use rusqlite::OptionalExtension;
 pub use serde_json::{Value as Data, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -62,6 +65,7 @@ fn digest(s: &str) -> String {
 struct App {
     db: PathBuf,
     routes: Routes,
+    mailer: mail::Mailer,
     secure: bool,
     site: LiveSite,
 }
@@ -111,7 +115,7 @@ impl App {
         {
             return Err(Error::Forbidden);
         }
-        let mut ctx = Context::start(db::open(&self.db)?, params, token)?;
+        let mut ctx = Context::start(db::open(&self.db)?, params, token, self.mailer.clone())?;
         let mut message = String::new();
         if post {
             let Some(action) = action else {
@@ -149,9 +153,26 @@ impl App {
         }
         let enhanced = post && headers.get("x-zidren-action").is_some_and(|v| v == "1");
         let mut response = if post && !enhanced && message.is_empty() {
+            if !ctx.notice.is_empty() {
+                ctx.db.execute(
+                    "INSERT OR REPLACE INTO zidren_notices VALUES(?1,?2,?3)",
+                    rusqlite::params![digest(&ctx.token), path, ctx.notice],
+                )?;
+            }
             let dest = format!("/{}", uri.path().trim_start_matches('/'));
             (StatusCode::SEE_OTHER, [(header::LOCATION, dest)]).into_response()
         } else {
+            if !post {
+                ctx.notice = ctx
+                    .db
+                    .query_row(
+                        "DELETE FROM zidren_notices WHERE session=?1 AND path=?2 RETURNING message",
+                        rusqlite::params![digest(&ctx.token), path],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                    .unwrap_or_default();
+            }
             let mut data = ParamsData::new();
             data.insert(
                 "data".into(),
@@ -159,7 +180,7 @@ impl App {
             );
             data.insert(
                 "form".into(),
-                Value::try_from(json!({"error":message,"csrf":ctx.csrf()}))
+                Value::try_from(json!({"error":message,"csrf":ctx.csrf(),"success":ctx.notice}))
                     .map_err(Error::Internal)?,
             );
             let mut r = if enhanced {
@@ -219,6 +240,7 @@ pub async fn serve(
     let app = Arc::new(App {
         db,
         routes,
+        mailer: mail::Mailer::configure(dev, listener.local_addr()?.ip().is_loopback())?,
         secure,
         site,
     });

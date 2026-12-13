@@ -37,15 +37,15 @@ class Browser:
         self.cookie = ""
         self.csrf = ""
 
-    def request(self, action=None, status=200, **values):
+    def request(self, action=None, status=200, path="/", **values):
         conn = HTTPConnection("127.0.0.1", self.port, timeout=30)
         headers = {"Cookie": self.cookie}
         if action:
             headers["Content-Type"] = "application/x-www-form-urlencoded"
             body = urlencode({"_action": action, "_csrf": self.csrf, **values})
-            conn.request("POST", "/", body, headers)
+            conn.request("POST", path, body, headers)
         else:
-            conn.request("GET", "/", headers=headers)
+            conn.request("GET", path, headers=headers)
         response = conn.getresponse()
         html = response.read().decode()
         conn.close()
@@ -56,8 +56,8 @@ class Browser:
         if token := re.search('name="_csrf" value="([^"]+)"', html):
             self.csrf = token[1]
         if status == 303:
-            assert response.getheader("Location") == "/"
-            return self.request()
+            assert response.getheader("Location") == path
+            return self.request(path=path)
         return html
 
 
@@ -69,6 +69,8 @@ def main():
         shutil.copy2(source, binary)
         db = Path(tmp) / "db.sqlite3"
         env = dict(os.environ, ZIDREN_DB=str(db), ZIDREN_HTTPS="0", PORT="0", HOST="127.0.0.1")
+        for key in ("ZIDREN_SMTP_HOST", "ZIDREN_SMTP_USER", "ZIDREN_SMTP_PASSWORD", "ZIDREN_MAIL_FROM"):
+            env.pop(key, None)
         for _ in range(2):
             subprocess.run([binary, "migrate"], cwd=tmp, env=env, check=True)
         email = "test@example.invalid"
@@ -78,6 +80,9 @@ def main():
             b = Browser(port)
             a.request()
             b.request()
+            assert "Email delivery is disabled" in a.request(path="/account")
+            a.request("forgot", 422, path="/account", email=email)
+            assert not (Path(tmp) / ".zidren/mail").exists()
             a.request("demo", 403, _csrf=b.csrf)
             a.request("register", 422, email=email, password="short")
             before = a.cookie
