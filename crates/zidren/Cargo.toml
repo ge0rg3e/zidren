@@ -1,0 +1,15 @@
+[package]
+name = "zidren"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+zidren-compiler.workspace = true
+zidren-router.workspace = true
+zidren-server.workspace = true
+zidren-runtime.workspace = true
+anyhow.workspace = true
+walkdir.workspace = true
+mime_guess.workspace = true
+serde.workspace = true
+toml.workspace = true
