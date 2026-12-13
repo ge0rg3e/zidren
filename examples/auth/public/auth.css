@@ -65,7 +65,7 @@ svg[role="img"] { display: block; width: min(100%, 17rem); margin: 0 auto; backg
 .profile { margin-top: .5rem; color: var(--muted) }
 .profile .badge { font-size: .78rem }
 .glyph { width: 1.4rem; height: 1.4rem; flex: none; color: var(--accent) }
-.links, .organizations section:not(#add), .entry details, .choices:has(.switch), .events {
+.links, .organizations section:not(#add), .entry details, .choices:has(.switch), .events, .inbox article {
   border-radius: .9rem;
   border: 1px solid var(--line);
   background: white;
@@ -94,6 +94,12 @@ svg[role="img"] { display: block; width: min(100%, 17rem); margin: 0 auto; backg
 .tabs a[aria-current], .tabs a:hover { color: var(--accent); border-color: currentColor }
 
 /* Forms, directories and history */
+.inbox article { padding: 1.15rem; margin-bottom: 1rem }
+.inbox h2 { margin: 0 0 .4rem }
+.inbox .responses { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem; margin-top: 1rem }
+.responses details { border: 0; padding: 0 }
+.responses details[open] { flex-basis: 100% }
+.responses summary { min-height: 2.75rem; padding: .65rem 0 }
 .entry { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; align-items: start }
 .entry details { padding: .75rem 1rem; min-width: 0 }
 .organizations section:not(#add), .events { padding: 1.2rem }

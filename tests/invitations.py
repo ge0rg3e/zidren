@@ -1,0 +1,131 @@
+"""Verify the personal invitation inbox against an isolated Accounts database."""
+import hashlib
+import secrets
+import sqlite3
+import sys
+from contextlib import closing
+
+from playwright.sync_api import expect
+from auth_recovery import run_accounts_test
+from recovery import codes
+from studio import Browser
+
+ORG = "/organizations"
+INBOX = "/invitations"
+ACCEPT = "auth.accept_pending_invitation"
+DECLINE = "auth.decline_invitation"
+
+
+def check(app, port, browser):
+    root = f"http://127.0.0.1:{port}"
+    owner, recipient, other, visitor = [Browser(port) for _ in range(4)]
+    sender = "owner@example.invalid"
+    address = "recipient@example.invalid"
+
+    def sql(statement, *values):
+        with closing(sqlite3.connect(app / "test.sqlite3")) as db:
+            data = db.execute(statement, values).fetchall()
+            db.commit()
+            return data
+
+    def mailed(send):
+        before = set(codes(app))
+        send()
+        token, = set(codes(app)) - before
+        return token
+
+    def verify(client, email):
+        if release:
+            # Standalone tests run without an SMTP service.
+            sql("INSERT INTO zidren_verified SELECT id,email,unixepoch() FROM zidren_users WHERE email=?", email)
+        else:
+            token = mailed(lambda: client.request("auth.request_verification", 303))
+            client.request("auth.verify_email", 303, code=token)
+
+    def invite(org):
+        if release:
+            token = secrets.token_hex(16)
+            sql("""INSERT OR REPLACE INTO zidren_invitations(id,organization_id,sender,email,code_hash,expires)
+                   SELECT ?,?,id,?,?,unixepoch()+900 FROM zidren_users WHERE email=?""",
+                secrets.token_hex(16), org, address, hashlib.sha256(token.encode()).hexdigest(), sender)
+        else:
+            token = mailed(lambda: owner.request("auth.invite_member", 303, ORG + "/members",
+                                                 organization_id=org, email=address))
+        invitation, = sql("SELECT id FROM zidren_invitations WHERE organization_id=?", org)[0]
+        return invitation, token
+
+    for client, email in [(owner, sender), (recipient, address), (other, "other@example.invalid")]:
+        client.request()
+        client.request("auth.sign_up_email", 303, "/register", email=email, password=secrets.token_hex(16))
+    verify(owner, sender)
+    verify(other, "other@example.invalid")
+    owner.request("auth.create_organization", 303, ORG, name="North Studio")
+    north = sql("SELECT id FROM zidren_organizations")[0][0]
+    invitation, token = invite(north)
+    for client in (visitor, recipient, other):
+        html = client.request(path=INBOX)
+        assert invitation not in html and "North Studio" not in html and sender not in html
+        for action in (ACCEPT, DECLINE):
+            client.request(action, 403 if client is visitor else 422, INBOX,
+                           invitation_id=invitation, email=address, code=token)
+    verify(recipient, address)
+    assert invitation in recipient.request(path=INBOX)
+    recipient.request(ACCEPT, 403, ORG, invitation_id=invitation)
+    recipient.request(DECLINE, 403, INBOX, invitation_id=invitation, _csrf=other.csrf)
+    stale = invitation
+    invitation, token = invite(north)
+    recipient.request(ACCEPT, 422, INBOX, invitation_id=stale)
+    owner.request("auth.revoke_invitation", 303, ORG + "/members", organization_id=north, invitation_id=invitation)
+    recipient.request(ACCEPT, 422, INBOX, invitation_id=invitation)
+    expired, _ = invite(north)
+    sql("UPDATE zidren_invitations SET expires=0 WHERE id=?", expired)
+    assert expired not in recipient.request(path=INBOX)
+    recipient.request(DECLINE, 422, INBOX, invitation_id=expired)
+    invitation, token = invite(north)
+    owner.request("auth.create_organization", 303, ORG, name="South Studio")
+    south = sql("SELECT id FROM zidren_organizations WHERE name='South Studio'")[0][0]
+    declined, second_code = invite(south)
+    recipient.request("auth.create_organization", 303, ORG, name="Personal")
+
+    page = browser.new_page(viewport={"width": 320, "height": 760})
+    page.set_default_timeout(10000)
+    name, value = recipient.cookie.split("=", 1)
+    page.context.add_cookies([dict(name=name, value=value, url=root)])
+    page.goto(root)
+    page.evaluate("window.original = document")
+    page.get_by_role("link", name="Invitation inbox").click()
+    cards = page.locator(".inbox article")
+    expect(cards).to_have_count(2)
+    expect(cards.first).to_contain_text(sender)
+    for code in (token, second_code):
+        assert code not in page.content() and hashlib.sha256(code.encode()).hexdigest() not in page.content()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    south_card = cards.filter(has_text="South Studio")
+    south_card.get_by_text("Decline", exact=True).click()
+    south_card.get_by_role("button", name="Confirm decline").click()
+    expect(cards).to_have_count(1)
+    expect(page.get_by_role("status")).to_contain_text("Invitation declined")
+    expect(page.get_by_role("link", name="Open Personal")).to_be_visible()
+    recipient.request(ACCEPT, 422, INBOX, invitation_id=declined)
+    recipient.request("auth.accept_invitation", 422, ORG, code=second_code)
+    assert "Invitation declined" in owner.request(path=ORG + "/audit")
+    page.set_viewport_size({"width": 1100, "height": 800})
+    cards.get_by_role("button", name="Accept invitation").click()
+    expect(page.get_by_role("status")).to_contain_text("Invitation accepted")
+    expect(cards).to_have_count(0)
+    expect(page.get_by_text("No pending invitations.")).to_be_visible()
+    page.get_by_role("link", name="Open North Studio").click()
+    expect(page.locator(".workspace .badge")).to_have_text("member")
+    assert page.evaluate("document === window.original")
+    recipient.request(DECLINE, 422, INBOX, invitation_id=invitation)
+    recipient.request("auth.accept_invitation", 422, ORG, code=token)
+    assert sql("SELECT role FROM zidren_memberships WHERE organization_id=? ORDER BY role", north) == [
+        ("member",), ("owner",)]
+    assert sql("SELECT role FROM zidren_memberships WHERE organization_id=?", south) == [("owner",)]
+    page.close()
+
+
+if __name__ == "__main__":
+    release = "--release" in sys.argv
+    run_accounts_test(check, release=release)
+    print("Verified inbox, account isolation, stale invitations, decline and in-place acceptance passed.")

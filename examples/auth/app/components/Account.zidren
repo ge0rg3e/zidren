@@ -13,7 +13,16 @@
     <nav class="links" aria-label="Workspaces">
       <a href="/organizations">
         <Glyph name="building" />
-        <span>Organizations<small>Manage members, invitations and teams, or join an organization.</small></span>
+        <span>Organizations<small>Manage members and teams, or create an organization.</small></span>
+      </a>
+      <a href="/invitations">
+        <Glyph name="mail" />
+        <span>Invitation inbox
+          {#if auth.pending_invitations != []}
+            <span class="badge">Pending</span>
+          {/if}
+          <small>Review invitations sent to your email.</small>
+        </span>
       </a>
     </nav>
   {/if}

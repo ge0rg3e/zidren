@@ -2,6 +2,9 @@
 <OrganizationHeader section="Overview">
   <OrganizationPicker />
 </OrganizationHeader>
+{#if auth.pending_invitations != []}
+  <a class="notice" href="/invitations">Review your organization invitations &rarr;</a>
+{/if}
 {#if auth.has_organization}
   <h1>Overview</h1>
   {#if auth.organization.transfer.status != ""}

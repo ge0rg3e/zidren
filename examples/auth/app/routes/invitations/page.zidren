@@ -1,0 +1,45 @@
+<zidren:head title="Invitation inbox | Zidren Accounts" />
+<div class="organizations inbox">
+  <a class="back" href="/">&larr; Back to account</a>
+  <h1>Invitation inbox</h1>
+  {#if auth.signed_in && !auth.session.guest}
+    {#if auth.session.email_verified}
+      {#if auth.pending_invitations == []}
+        <p>No pending invitations.</p>
+        <p>New invitations to {auth.session.user.email} will appear here for 15 minutes.</p>
+      {:else}
+        <p>Sent to {auth.session.user.email}. Accepting an invitation opens that organization for this session and shares your email with its members.</p>
+        {#each auth.pending_invitations as invite (invite.id)}
+          <article>
+            <h2>{invite.organization_name}</h2>
+            <span>Invited by {invite.sender_email}</span>
+            <small>Expires {invite.expires_at} UTC</small>
+            <div class="responses">
+              <form action={auth.accept_pending_invitation}>
+                <input type="hidden" name="invitation_id" value={invite.id} />
+                <button>Accept invitation</button>
+              </form>
+              <details>
+                <summary>Decline</summary>
+                <p>The owner and admins will see your response. You will need a new invitation to join {invite.organization_name}.</p>
+                <form action={auth.decline_invitation}>
+                  <input type="hidden" name="invitation_id" value={invite.id} />
+                  <button class="danger">Confirm decline</button>
+                </form>
+              </details>
+            </div>
+          </article>
+        {/each}
+      {/if}
+    {:else}
+      <p>Verify {auth.session.user.email} to see invitations here, or use the code from your invitation email.</p>
+      {#if auth.mail_enabled}<a href="/">Verify your email</a>{/if}
+    {/if}
+    {#each auth.organizations as org (org.id)}
+      {#if org.active}<a class="notice" href="/organizations">Open {org.name} &rarr;</a>{/if}
+    {/each}
+    <a href="/organizations#add">Join with an email code</a>
+  {:else}
+    <a href="/">Sign in with the invited account</a>
+  {/if}
+</div>
