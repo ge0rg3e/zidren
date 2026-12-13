@@ -24,7 +24,7 @@ use std::{
 };
 use zidren_router::{Params, decode, resolve};
 pub use zidren_runtime::Query;
-use zidren_runtime::{ParamsData, Value};
+use zidren_runtime::{ParamsData, RenderMode, Value, local_path};
 use zidren_server::{LiveSite, Site};
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -41,6 +41,25 @@ pub enum Error {
 pub fn invalid(msg: impl Into<String>) -> Error {
     Error::Invalid(msg.into())
 }
+
+impl Context {
+    /// Choose a root-relative destination for a successful form action.
+    pub fn redirect(&mut self, path: &str) -> Result<()> {
+        self.redirect = Some(redirect_uri(path)?);
+        Ok(())
+    }
+}
+
+fn redirect_uri(path: &str) -> Result<Uri> {
+    let bad_path = || invalid("Redirects must use a local absolute path.");
+    if !local_path(path) || !path.is_ascii() {
+        return Err(bad_path());
+    }
+    let uri: Uri = path.parse().map_err(|_| bad_path())?;
+    decode(uri.path()).ok_or_else(bad_path)?;
+    Ok(uri)
+}
+
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{self:?}")
@@ -94,6 +113,15 @@ impl App {
             });
         }
         let (route, params, (load, action)) = handler.unwrap();
+        // A server-only destination needs a document request. Let that request
+        // run its loader and consume any one-time notice.
+        if !post
+            && site.navigation
+            && site.render_modes.get(route) == Some(&RenderMode::Server)
+            && headers.get("x-zidren-navigation").is_some_and(|v| v == "1")
+        {
+            return Ok(site.request(uri, dev, headers));
+        }
         let name = if self.secure {
             "__Host-zidren"
         } else {
@@ -124,7 +152,7 @@ impl App {
             token,
             self.mailer.clone(),
         )?;
-        let mut message = String::new();
+        let mut validation_error = None;
         if post {
             let Some(action) = action else {
                 return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
@@ -155,24 +183,37 @@ impl App {
             );
             match action(&mut ctx, &action_name, &form) {
                 Ok(()) => (),
-                Err(Error::Invalid(s)) => message = s,
+                Err(Error::Invalid(s)) => validation_error = Some(s),
                 Err(e) => return Err(e),
             }
         }
         let enhanced = post && headers.get("x-zidren-action").is_some_and(|v| v == "1");
-        let mut response = if post && !enhanced && message.is_empty() {
+        let mut response = if post
+            && validation_error.is_none()
+            && (!enhanced || ctx.redirect.is_some())
+        {
+            let destination = ctx.redirect.as_ref().unwrap_or(uri);
             if !ctx.notice.is_empty() {
+                let target = decode(destination.path()).ok_or(Error::Forbidden)?;
                 ctx.db.execute(
                     "INSERT OR REPLACE INTO zidren_notices VALUES(?1,?2,?3)",
-                    rusqlite::params![digest(&ctx.token), path, ctx.notice],
+                    rusqlite::params![digest(&ctx.token), target, ctx.notice],
                 )?;
             }
-            let mut dest = format!("/{}", uri.path().trim_start_matches('/'));
-            if let Some(query) = uri.query() {
+            let mut dest = format!("/{}", destination.path().trim_start_matches('/'));
+            if let Some(query) = destination.query() {
                 dest.push('?');
                 dest.push_str(query);
             }
-            (StatusCode::SEE_OTHER, [(header::LOCATION, dest)]).into_response()
+            if enhanced {
+                (
+                    [(header::CONTENT_TYPE, "application/json")],
+                    json!({"redirect":dest}).to_string(),
+                )
+                    .into_response()
+            } else {
+                (StatusCode::SEE_OTHER, [(header::LOCATION, dest)]).into_response()
+            }
         } else {
             if !post {
                 ctx.notice = ctx
@@ -190,6 +231,7 @@ impl App {
                 "data".into(),
                 Value::try_from(load(&ctx)?).map_err(Error::Internal)?,
             );
+            let message = validation_error.as_deref().unwrap_or_default();
             data.insert(
                 "form".into(),
                 Value::try_from(json!({"error":message,"csrf":ctx.csrf(),"success":ctx.notice}))
@@ -211,7 +253,7 @@ impl App {
             } else {
                 site.route_response(uri, dev, headers, data)
             };
-            if post && !message.is_empty() && r.status().is_success() {
+            if validation_error.is_some() && r.status().is_success() {
                 *r.status_mut() = StatusCode::UNPROCESSABLE_ENTITY
             }
             r
@@ -290,4 +332,33 @@ pub async fn serve(
         .layer(DefaultBodyLimit::max(64 * 1024));
     println!("Zidren listening on http://{}", listener.local_addr()?);
     axum::serve(listener, router).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn redirects_preserve_encoded_local_urls_and_reject_ambiguous_paths() {
+        let destination = "/projects/caf%C3%A9/?tag=a%2Fb&tag=b+%26+c";
+        assert_eq!(redirect_uri(destination).unwrap().to_string(), destination);
+        for path in [
+            "https://example.org",
+            "//example.org",
+            "projects",
+            "/\\example.org",
+            "/a/..//example.org",
+            "/%2e%2e/notes",
+            "/%2Fexample.org",
+            "/%5Cexample.org",
+            "/bad\r\nheader",
+            "/project name",
+            "/notes#draft",
+        ] {
+            assert!(
+                matches!(redirect_uri(path), Err(Error::Invalid(_))),
+                "{path:?}"
+            );
+        }
+    }
 }

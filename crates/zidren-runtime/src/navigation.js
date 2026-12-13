@@ -46,7 +46,13 @@ function positionPage(url, position) {
   else window.scrollTo(0, 0);
 }
 
-async function visit(url, back = false) {
+// A newer click or history traversal takes priority over a late action.
+// The redirect itself belongs to the queue and cannot wait for that queue.
+navigateAfterAction = url => {
+  if (!transition || transition.signal.aborted) return visit(url, false, null);
+};
+
+async function visit(url, back = false, actions = queue) {
   transition?.abort();
   const controller = new AbortController();
   const { signal } = controller;
@@ -54,7 +60,7 @@ async function visit(url, back = false) {
   document.documentElement.setAttribute("aria-busy", "true");
   try {
     // Let pending mutations finish before the next loader reads its session.
-    await queue;
+    await actions;
     if (signal.aborted) return;
     const response = await fetch(url, {
       mode: "same-origin", redirect: "error", signal,

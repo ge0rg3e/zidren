@@ -62,7 +62,13 @@ document.addEventListener("submit", event => {
     });
     if (response.status !== 200 && response.status !== 422) throw response.status;
     const page = await response.json();
-    const { program, reset } = page;
+    const { program, reset, redirect } = page;
+    if (response.ok && redirect) {
+      const url = new URL(redirect, location.origin);
+      if (url.origin !== location.origin) throw 0;
+      if (navigateAfterAction) return navigateAfterAction(url);
+      return location.assign(url.href);
+    }
     updateHead(page);
     const next = view(page);
     const active = document.activeElement;

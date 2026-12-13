@@ -1,4 +1,4 @@
-let queue, listeners, state = new Map();
+let queue, navigateAfterAction, listeners, state = new Map();
 
 function updateHead({title, description, markdown}) {
   document.title = title;

@@ -17,6 +17,7 @@ pub struct Context {
     pub(super) changed: bool,
     pub(super) mailer: mail::Mailer,
     pub(super) notice: String,
+    pub(super) redirect: Option<Uri>,
 }
 pub(super) fn random_token() -> String {
     let mut bytes = [0u8; 32];
@@ -41,6 +42,7 @@ impl Context {
             changed: false,
             mailer,
             notice: String::new(),
+            redirect: None,
         };
         if let Some(token) =
             token.filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
