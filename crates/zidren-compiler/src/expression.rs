@@ -153,6 +153,9 @@ fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> Result<Expr
             UnOp::Neg(_) => Expr::Bin("-".into(), Box::new(Expr::Lit(Value::Num(0))), sub(u.expr)?),
             _ => bail!("Unsupported unary operator"),
         },
-        _ => bail!("Unsupported expression in Zidren 0.1"),
+        _ => bail!(
+            "Unsupported expression in Zidren {}",
+            env!("CARGO_PKG_VERSION")
+        ),
     })
 }

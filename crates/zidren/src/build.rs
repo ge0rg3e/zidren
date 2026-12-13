@@ -14,7 +14,7 @@ members = ["zidren-router","zidren-runtime","zidren-server"]
 resolver = "3"
 
 [workspace.package]
-version = "0.2.0"
+version = "{zidren_version}"
 edition = "2024"
 
 [workspace.dependencies]
@@ -80,7 +80,7 @@ fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> 
     let native = !servers.is_empty() || !site.auth_routes.is_empty();
     let dev = mode != Mode::Release;
     let dir = root.join(if dev { ".zidren/dev" } else { ".zidren/build" });
-    let mut manifest = String::from(MANIFEST);
+    let mut manifest = MANIFEST.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
     if native {
         manifest.push_str(
             r#"
