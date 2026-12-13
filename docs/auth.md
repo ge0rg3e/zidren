@@ -64,6 +64,10 @@ Run `zidren dev` in [examples/auth](../examples/auth) and open `http://localhost
 
 On hybrid and client pages, the Zidren runtime handles the browser prompt and both POST requests. Keep password sign-in available for browsers without the WebAuthn JSON methods. Guest and social-only accounts cannot enroll.
 
+For mobile testing, use a hostname the phone can resolve and an HTTPS certificate it trusts. A numeric LAN address cannot serve as the WebAuthn relying party ID. Register a separate key when switching from `localhost` to another domain.
+
+If the button is missing, check `auth.passkeys_available` and the configured origin. If the browser reports “Passkey request cancelled or unavailable”, check the screen lock and passkey provider. A fingerprint reader can unlock the device even when the browser cannot use it for WebAuthn. Offer password sign-in as a fallback and keep any required second factor.
+
 ```zidren
 {#if !auth.signed_in && auth.passkeys_available}
   <form action={auth.sign_in_passkey}>
