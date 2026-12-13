@@ -6,10 +6,10 @@ One account can belong to several organizations. Each session has its own active
 
 1. Run `zidren dev` in [examples/auth](../examples/auth). Open the URL printed by the server, register and request a verification code. Run `zidren mail examples/auth` from the repository root and enter the code to verify your email.
 2. Open [Organizations](../examples/auth/app/routes/organizations/page.zidren) and choose **Create organization**. Under **Members**, invite a second address. Read the invitation code with the same command.
-3. In a private browser window, register with the invited address. Open **Organizations**, select **Join with a code**, paste the invitation code and choose **Join organization**.
+3. In a private browser window, register with the invited address. Verify the address, then open **Invitation inbox** and choose **Accept invitation**. You can also use **Join with a code** under **Organizations**.
 4. Back in the first window, open **Members** to see the new member. Under **Teams**, create a team and add the member.
 
-Development applies the tables automatically. In production, run the new binary's `migrate` command and configure [SMTP delivery](full-stack.md#email-and-recovery). The local inbox is available only in development on loopback.
+Development applies the tables automatically. In production, run the new binary's `migrate` command and configure [SMTP delivery](full-stack.md#email-and-recovery). The local mail preview is available only in development on loopback.
 
 ## Create and switch
 
@@ -50,7 +50,7 @@ Read `ctx.auth().list_organizations()?` for the switcher and `ctx.auth().active_
 
 ## Invite a member
 
-Owners and admins with verified email addresses can send invitations. The recipient signs in with the invited address and submits the single-use code within 15 minutes. Joining grants the member role. A new invitation to the same address in the same organization replaces the previous code. Revoking the invitation, removing the sender or demoting them to member also invalidates it.
+Owners and admins with verified email addresses can send invitations. The recipient signs in with the invited address and has 15 minutes to accept through the invitation inbox or with the single-use email code. Joining grants the member role. A new invitation to the same address in the same organization replaces the previous code. Revoking the invitation, removing the sender or demoting them to member also invalidates it.
 
 **Client**
 
@@ -80,6 +80,44 @@ ctx.auth_mut().invite_member(&organization_id, &email)?;
 // In the recipient's action
 let joined_id = ctx.auth_mut().accept_invitation(&code)?;
 ```
+
+## Invitation inbox
+
+In Accounts, open **Invitation inbox** from your account page. A verified recipient can accept or decline an invitation without copying a code. The inbox works even before the recipient joins an organization. If the address is unverified, use **Organizations** and **Join with a code** or verify the address first.
+
+Use `auth.pending_invitations` for invitations sent to the signed-in user. Use `auth.organization.invitations` for invitations sent by the active organization. Zidren loads the personal inbox only on routes that reference it. Signed-out users, guests and accounts without a verified address get an empty list.
+
+**Client**
+
+```zidren
+{#each auth.pending_invitations as invite (invite.id)}
+  <article>
+    <h2>{invite.organization_name}</h2>
+    <p>Invited by {invite.sender_email}. Expires {invite.expires_at} UTC.</p>
+    <form action={auth.accept_pending_invitation}>
+      <input type="hidden" name="invitation_id" value={invite.id} />
+      <button>Accept invitation</button>
+    </form>
+    <form action={auth.decline_invitation}>
+      <input type="hidden" name="invitation_id" value={invite.id} />
+      <button>Decline</button>
+    </form>
+  </article>
+{/each}
+```
+
+**Server**
+
+```rust
+// In a loader
+let invitations = ctx.auth().pending_invitations()?;
+// In the accept action
+let joined_id = ctx.auth_mut().accept_pending_invitation(&invitation_id)?;
+// In the decline action
+ctx.auth_mut().decline_invitation(&invitation_id)?;
+```
+
+Both actions take only `invitation_id`. The server checks the live session, verified recipient, expiry and sender's current permissions before consuming the invitation. Either response also invalidates the email code. Accepting grants the member role and selects that organization for the session. Declining preserves the current selection and records the recipient's email in the organization's audit log.
 
 ## Manage teams
 
@@ -251,7 +289,7 @@ Each `AuditEvent` has an organization-local `id`, a UTC timestamp (`created_at`)
 | Category | Actions |
 | --- | --- |
 | `organization` | `organization.created`, `organization.renamed`, `ownership.requested`, `ownership.offered`, `ownership.cancelled`, `ownership.declined`, `ownership.transferred` |
-| `people` | `member.invited`, `invitation.revoked`, `member.joined`, `member.role_changed`, `member.removed`, `member.left` |
+| `people` | `member.invited`, `invitation.revoked`, `invitation.declined`, `member.joined`, `member.role_changed`, `member.removed`, `member.left` |
 | `teams` | `team.created`, `team.renamed`, `team.member_added`, `team.member_removed`, `team.deleted` |
 
 An invitation entry means the local inbox or mail queue accepted the message. SMTP delivery can still fail. The log covers built-in organization changes only. Switching organizations, signing in and custom application writes do not create events.

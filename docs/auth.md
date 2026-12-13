@@ -286,6 +286,8 @@ python tests/passkeys.py
 python tests/passkeys.py --release
 python tests/organizations.py
 python tests/organizations.py --release
+python tests/invitations.py
+python tests/invitations.py --release
 python tests/ownership.py
 cargo test --release --locked -p zidren-actions oauth
 ```
