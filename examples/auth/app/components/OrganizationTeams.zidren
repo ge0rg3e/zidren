@@ -22,8 +22,9 @@
           </form>
         </details>
       {/if}
-      {#each team.members as person (person.id)}
+      {#each team.members as person, position (person.id)}
         <div class="member row">
+          <span class="position">{position + 1}.</span>
           <strong>{person.email}</strong>
           {#if auth.organization.role != "member"}
             <details class="manage">
@@ -38,8 +39,9 @@
             </details>
           {/if}
         </div>
+      {:else}
+        <p class="empty">No members on this team yet.</p>
       {/each}
-      <p class="empty">No members on this team yet.</p>
       {#if auth.organization.role != "member"}
         <form class="inline" action={auth.add_team_member}>
           <OrganizationId />
@@ -65,6 +67,7 @@
         </details>
       {/if}
     </section>
+  {:else}
+    <p class="empty">No teams yet.{#if auth.organization.role != "member"} Create a team above, then add people from Members.{/if}</p>
   {/each}
-  <p class="empty">No teams yet.{#if auth.organization.role != "member"} Create a team above, then add people from Members.{/if}</p>
 </div>
