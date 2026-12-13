@@ -1,0 +1,60 @@
+<script>
+  prop title
+  prop rate
+  let mut seats = 3
+  let mut annual = false
+  let monthly = derived(seats * rate)
+  let yearly = derived(monthly * 10)
+  fn reset() {
+    seats = 3
+    annual = false
+  }
+</script>
+
+<article>
+  <div class="top">
+    <h2>{title}</h2>
+    <button class="reset" onclick={reset}>Reset</button>
+  </div>
+  <p>${rate} per seat / month</p>
+  <div class="row">
+    <span>Seats</span>
+    <div class="counter">
+      <button aria-label="Remove one seat" disabled={seats <= 1} onclick={() => seats -= 1}>−</button>
+      <output>{seats}</output>
+      <button aria-label="Add one seat" disabled={seats >= 50} onclick={() => seats += 1}>+</button>
+    </div>
+  </div>
+  <input type="range" aria-label="Seat count" min="1" max="50" bind:value={seats} />
+  <label><input type="checkbox" bind:checked={annual} /> Pay annually <small>2 months free</small></label>
+  <div class="total" aria-live="polite">
+    {#if annual}
+      <strong>${yearly}</strong> / year
+      <p>You save ${monthly * 2} per year.</p>
+    {:else}
+      <strong>${monthly}</strong> / month
+      <p>${monthly * 12} over 12 months.</p>
+    {/if}
+  </div>
+</article>
+
+<style>
+  article { padding: clamp(20px,3vw,34px); border: 1px solid #dcdcd7; background:white; border-radius:20px; color:#161616 }
+  h2,p { margin:0 }
+  h2 { font-size:26px; letter-spacing:-.04em }
+  p { color:#65655e }
+  button, input, label { cursor:pointer; font:inherit; accent-color:#f04d0a }
+  button { background:#efefeb; color:#111; border:none; font-size:20px; border-radius:9px; width:38px; height:38px }
+  button:hover { background:#deded9 }
+  button:disabled { opacity:.45; cursor:default }
+  .reset { font-size:14px; padding:0 12px; width:auto }
+  .row, .top, .counter, label { display:flex; align-items:center; justify-content:space-between }
+  .row { font-weight:600; margin:34px 0 12px }
+  output { min-width:48px; text-align:center; font-variant-numeric:tabular-nums }
+  input[type=range] { width:100%; margin:0 0 22px }
+  label { justify-content:flex-start; gap:8px; flex-wrap:wrap }
+  input[type=checkbox] { width:18px; height:18px; margin:0 }
+  small { font-size:12px; color:#913207; background:#fff0e7; padding:2px 8px; border-radius:6px; font-weight:600 }
+  .total { border-top:1px solid #e4e4df; margin-top:26px; padding-top:16px }
+  strong { font-size:42px; letter-spacing:-.04em; font-variant-numeric:tabular-nums }
+</style>

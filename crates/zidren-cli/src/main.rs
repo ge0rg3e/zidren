@@ -45,6 +45,8 @@ const STARTER: &[(&str, &str)] = template![
     "app/routes/layout.zidren",
     "app/routes/page.zidren",
     "app/components/Card.zidren",
+    "app/components/Plan.zidren",
+    "app/routes/pricing/page.zidren",
     "app/routes/guide/layout.zidren",
     "app/routes/guide/[topic]/page.zidren",
     "app/routes/404.zidren",

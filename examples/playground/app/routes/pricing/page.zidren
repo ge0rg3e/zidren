@@ -1,0 +1,28 @@
+<script>
+  let mut company = ""
+</script>
+
+<main>
+  <a href="/">← All examples</a>
+  <h1>Plan calculator</h1>
+  <p>Adjust each plan independently. All totals update in your browser.</p>
+  <label>Team name <input placeholder="Your team" bind:value={company} maxlength="50" /></label>
+  {#if company != ""}<h2>Estimate for {company}</h2>{/if}
+  <section>
+    <Plan title="Starter" rate={8} />
+    <Plan title="Studio" rate={18} />
+  </section>
+  <noscript>Enable JavaScript to adjust the estimates.</noscript>
+</main>
+
+<style>
+  main { max-width:900px; margin:60px auto }
+  h1 { font-size:clamp(36px,6vw,64px); letter-spacing:-.05em }
+  p { color:#595955 }
+  a { color:#af390b; font-size:14px }
+  label { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:24px 0 }
+  input { font:inherit; border:1px solid #dcdcd7; border-radius:8px; padding:6px 12px; max-width:100% }
+  h2 { overflow-wrap:anywhere }
+  section { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px }
+  @media (max-width: 755px) { section { grid-template-columns:1fr } }
+</style>

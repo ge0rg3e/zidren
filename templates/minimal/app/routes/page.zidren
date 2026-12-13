@@ -10,6 +10,7 @@
       <h1>Hello, {framework}<span>.</span></h1>
       <p>Your first page is running. Edit <code>app/routes/page.zidren</code> and refresh to see your changes.</p>
       <a class="button" href="/guide/start">Get started <span>→</span></a>
+      <a class="demo" href="/pricing">Try live demo ↗</a>
     </div>
     <img src="/layers.svg" width="460" height="420" alt="" />
   </section>
@@ -27,6 +28,7 @@
   h1 span { color: #ff5714 }
   p { color:#595955; max-width:450px; font-size: 18px; margin: 0 0 32px }
   .button { display:inline-flex; align-items:center; gap:26px; background:#141412; color:white; padding:13px 22px; border-radius:9px; font-weight:600 }
+  .demo { display:inline-block; padding:14px; font-weight:600; color:#ac3506 }
   .button:hover { background:#353532 }
   .button span { font-size: 22px; line-height:1 }
   img { width:100%; height:auto }
