@@ -1,5 +1,99 @@
 use zidren_compiler::{Signatures, compile};
-use zidren_runtime::{Params, ParamsData, Renderer, Templates, Value};
+use zidren_runtime::{Params, ParamsData, RenderMode, Renderer, Templates, Value};
+
+#[test]
+fn nested_keyed_lists_keep_component_state_scoped_to_the_row() {
+    let signatures = Signatures::from([("Editor".into(), Default::default())]);
+    let page = compile(
+        "page.zidren",
+        r#"{#each data as group (group)}
+              {#each [1, "1"] as item (item)}<Editor/>{/each}
+              {#each [1] as item (item)}<Editor/>{/each}
+            {/each}"#,
+        &signatures,
+    )
+    .unwrap();
+    let editor = compile(
+        "Editor.zidren",
+        r#"<script>let mut draft = ""</script><input bind:value={draft}/>"#,
+        &signatures,
+    )
+    .unwrap();
+    let templates = Templates::from([("page".into(), page.ops), ("Editor".into(), editor.ops)]);
+    let renderer = Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    };
+    let render = |groups: &[&str], mode| {
+        let data = Value::List(groups.iter().map(|s| Value::Text((*s).into())).collect());
+        renderer
+            .fragment_in(
+                "page",
+                "",
+                &[],
+                ParamsData::from([("data".into(), data)]),
+                mode,
+            )
+            .unwrap()
+    };
+    let keys = |page: &zidren_runtime::Fragment| {
+        page.program
+            .iter()
+            .filter(|op| op[0] == "state")
+            .map(|op| op[1].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let first = render(&["a", "b"], RenderMode::Hybrid);
+    let second = render(&["b", "a"], RenderMode::Client);
+    let mut before = keys(&first);
+    assert_eq!(
+        before
+            .iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        6
+    );
+    before.rotate_left(3);
+    assert_eq!(before, keys(&second));
+    assert_eq!(first.html.matches("data-zidren-key=").count(), 6);
+    let server = render(&["a"], RenderMode::Server);
+    assert!(server.program.is_empty() && !server.html.contains("data-zidren-key"));
+    let escaped = render(&["\"><script>"], RenderMode::Hybrid);
+    assert!(!escaped.html.contains("<script>"));
+}
+
+#[test]
+fn each_keys_are_unique_immutable_strings_or_integers() {
+    for (source, error) in [
+        ("{#each [1,1] as n (n)}<i/>{/each}", "Duplicate key"),
+        ("{#each [true] as n (n)}<i/>{/each}", "string or integer"),
+        (
+            "<script>let mut x = 1</script>{#each [1] as n (x+n)}<i/>{/each}",
+            "immutable key",
+        ),
+    ] {
+        let ops = compile("page", source, &Signatures::new()).unwrap().ops;
+        let templates = Templates::from([("page".into(), ops)]);
+        let renderer = Renderer {
+            templates: &templates,
+            params: &Params::new(),
+        };
+        assert!(renderer.render("page", "").unwrap_err().contains(error));
+    }
+    let sig = Signatures::new();
+    assert!(
+        compile(
+            "page",
+            r#"{#each ["a as b"] as n (n + " as x")}{n}{/each}"#,
+            &sig
+        )
+        .is_ok()
+    );
+    for key in ["()", "(missing)", "(n", "(n) extra"] {
+        let source = format!("{{#each [1] as n {key}}}{{n}}{{/each}}");
+        assert!(compile("page", &source, &sig).is_err());
+    }
+}
 
 #[test]
 fn metadata_is_escaped_and_separate_from_markup() {

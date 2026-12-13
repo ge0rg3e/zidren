@@ -56,6 +56,7 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
     for op in ops {
         let code = match op {
             Op::Slot => "Op::Slot".into(),
+            Op::RowKey => "Op::RowKey".into(),
             Op::Head(fields) => format!("Op::Head(vec![{}])", bindings(fields)),
             Op::Script(src, kind, defer) => {
                 let kind = kind
@@ -98,6 +99,19 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
                 "Op::Each({},{},{})",
                 expr(e),
                 string(k),
+                block(body, preserve)
+            ),
+            Op::KeyedEach {
+                list,
+                name,
+                site,
+                key,
+                body,
+            } => format!(
+                "Op::KeyedEach{{list:{},name:{},site:{site},key:{},body:{}}}",
+                expr(list),
+                string(name),
+                expr(key),
                 block(body, preserve)
             ),
             Op::Component(k, attrs, children) => {

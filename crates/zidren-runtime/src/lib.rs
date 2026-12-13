@@ -1,7 +1,7 @@
 mod client;
 pub use client::Fragment;
 use client::{Client, Scope};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub type Params = BTreeMap<String, String>;
 pub type Templates = BTreeMap<String, Vec<Op>>;
@@ -94,6 +94,14 @@ pub enum Op {
     Slot,
     If(Expr, Vec<Op>, Vec<Op>),
     Each(Expr, String, Vec<Op>),
+    KeyedEach {
+        list: Expr,
+        name: String,
+        site: usize,
+        key: Expr,
+        body: Vec<Op>,
+    },
+    RowKey,
     Component(String, Bindings, Vec<Op>),
 }
 
@@ -190,6 +198,15 @@ fn attribute(name: &str, value: Value) -> Result<String> {
 }
 
 impl Value {
+    // Keep integer and text keys distinct, even when the text contains separators.
+    fn row_key(self) -> Result<String> {
+        match self {
+            Self::Num(n) => Ok(n.to_string()),
+            Self::Text(s) => Ok(serde_json::Value::String(s).to_string()),
+            _ => Err("Expected a string or integer key in {#each}".into()),
+        }
+    }
+
     pub fn text(&self) -> Result<String> {
         Ok(match self {
             Self::Text(t) => t.clone(),
@@ -479,6 +496,7 @@ impl Frame<'_, '_> {
                 }
                 Op::Html(s) if s == ">" => self.client.close_tag(out),
                 Op::Html(s) => out.push_str(s),
+                Op::RowKey => self.client.row_attribute(out),
                 Op::Slot => markup.append(self.slot),
                 Op::Print(e) => {
                     if e.reactive(scope) {
@@ -537,6 +555,7 @@ impl Frame<'_, '_> {
                             }
                             let out = &mut markup.html;
                             out.push_str("<z-when");
+                            self.client.row_attribute(out);
                             if hidden {
                                 out.push_str(" hidden")
                             }
@@ -549,22 +568,49 @@ impl Frame<'_, '_> {
                         self.run(if show { yes } else { no }, &mut scope.clone(), markup)?
                     }
                 }
-                Op::Each(items, key, body) => {
-                    if items.reactive(scope) {
+                Op::Each(list, name, body)
+                | Op::KeyedEach {
+                    list, name, body, ..
+                } => {
+                    if list.reactive(scope) {
                         return Err("Use an immutable list with {#each}".into());
                     }
-                    let Value::List(items) = items.evaluate(&scope.values, request)? else {
+                    let Value::List(items) = list.evaluate(&scope.values, request)? else {
                         return Err("Expected list in {#each}".into());
                     };
+                    let keyed = if let Op::KeyedEach { site, key, .. } = op {
+                        if key.reactive(scope) {
+                            return Err("Use an immutable key with {#each}".into());
+                        }
+                        Some((self.client.instance(self.name, &format!("#{site}")), key))
+                    } else {
+                        None
+                    };
+                    let mut seen = BTreeSet::new();
+                    // Loop bindings are local to the block. Reuse its scope across
+                    // rows so the loader's entire list is cloned only once.
+                    let mut local = scope.clone();
                     for item in items {
-                        let mut local = scope.clone();
-                        local.values.insert(key.clone(), item);
+                        local.values.insert(name.clone(), item);
+                        let Some((list_id, key)) = &keyed else {
+                            self.run(body, &mut local, markup)?;
+                            continue;
+                        };
+                        let id = key.evaluate(&local.values, request)?.row_key()?;
+                        if !seen.insert(id.clone()) {
+                            return Err(format!("Duplicate key {id} in {{#each}} for '{name}'"));
+                        }
+                        let row = format!("{list_id}/{id}/");
+                        let parent = std::mem::replace(&mut self.client.row, row);
                         self.run(body, &mut local, markup)?;
+                        self.client.row = parent;
                     }
                 }
                 Op::Component(name, props, children) => {
                     let mut inner = Markup::default();
-                    self.run(children, &mut scope.clone(), &mut inner)?;
+                    if !children.is_empty() {
+                        self.run(children, &mut scope.clone(), &mut inner)?;
+                    }
                     let mut props_scope = Scope::default();
                     for (key, e) in props {
                         props_scope

@@ -156,7 +156,8 @@ impl Fragment {
 pub(super) struct Client {
     pub fragment: Fragment,
     targets: Vec<usize>,
-    occurrences: BTreeMap<(String, String), usize>,
+    occurrences: BTreeMap<String, usize>,
+    pub row: String,
 }
 
 fn literal(v: &Value) -> Result<Json> {
@@ -203,14 +204,22 @@ impl Client {
         self.fragment.program.push(op);
         id
     }
-    pub fn state(&mut self, template: &str, name: &str, value: &Value) -> Result<usize> {
-        let count = self
-            .occurrences
-            .entry((template.into(), name.into()))
-            .or_default();
+    pub fn instance(&mut self, template: &str, name: &str) -> String {
+        let prefix = format!("{}{template}:{name}", self.row);
+        let count = self.occurrences.entry(prefix.clone()).or_default();
         *count += 1;
-        let key = format!("{template}:{name}:{count}");
+        format!("{prefix}:{count}")
+    }
+    pub fn state(&mut self, template: &str, name: &str, value: &Value) -> Result<usize> {
+        let key = self.instance(template, name);
         Ok(self.push(json!(["state", key, literal(value)?])))
+    }
+    pub fn row_attribute(&self, out: &mut String) {
+        if !self.row.is_empty() && self.fragment.mode != RenderMode::Server {
+            out.push_str(" data-zidren-key=\"");
+            out.push_str(&escape(&self.row));
+            out.push('"');
+        }
     }
     pub fn derive(&mut self, expr: &Expr, scope: &Scope, request: Request<'_>) -> Result<usize> {
         Ok(self.push(json!(["derive", expr.instruction(scope, request)?])))

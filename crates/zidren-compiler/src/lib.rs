@@ -44,7 +44,7 @@ pub fn signature(file: &str, source: &str) -> Result<BTreeSet<String>> {
 pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit> {
     let mut p = Parser::new(file, source, signatures, scope(file));
     let mut ops = p.script()?;
-    ops.extend(p.nodes(0)?);
+    ops.extend(p.nodes(0, true)?);
     let mut css = String::new();
     if p.take("<style>") {
         let raw = p.until("</style>")?;
@@ -67,6 +67,7 @@ struct Parser<'s> {
     file: &'s str,
     src: &'s str,
     pos: usize,
+    keyed_lists: usize,
     sig: &'s Signatures,
     scope: String,
     known: BTreeSet<String>,
@@ -82,6 +83,7 @@ impl<'s> Parser<'s> {
             file,
             src,
             pos: 0,
+            keyed_lists: 0,
             sig,
             scope,
             known: BTreeSet::new(),
@@ -259,7 +261,9 @@ impl<'s> Parser<'s> {
         }
         Err(self.error("Expected '}'"))
     }
-    fn nodes(&mut self, depth: usize) -> Result<Vec<Op>> {
+    // A row can start with a component, a conditional or several sibling tags.
+    // Mark only elements at the root of a template or keyed loop.
+    fn nodes(&mut self, depth: usize, root: bool) -> Result<Vec<Op>> {
         if depth > 96 {
             return Err(self.error("Template too deeply nested"));
         }
@@ -274,7 +278,7 @@ impl<'s> Parser<'s> {
             if self.take("<!--") {
                 self.until("-->")?;
             } else if self.take("<") {
-                self.element(&mut out, depth)?;
+                self.element(&mut out, depth, root)?;
             } else if self.take("{") {
                 let start = self.pos;
                 let raw = self.braced()?;
@@ -287,9 +291,9 @@ impl<'s> Parser<'s> {
                 };
                 if let Some(test) = raw.strip_prefix("#if ") {
                     let cond = parse(self, test)?;
-                    let yes = self.nodes(depth + 1)?;
+                    let yes = self.nodes(depth + 1, root)?;
                     let no = if self.take("{:else}") {
-                        self.nodes(depth + 1)?
+                        self.nodes(depth + 1, root)?
                     } else {
                         vec![]
                     };
@@ -298,18 +302,45 @@ impl<'s> Parser<'s> {
                     }
                     out.push(Op::If(cond, yes, no));
                 } else if let Some(s) = raw.strip_prefix("#each ") {
-                    let Some((list, name)) = s.rsplit_once(" as ") else {
+                    // Skip separators inside quoted strings in the list or key.
+                    let Some((list, binding)) = each_binding(s) else {
                         return Err(self.error("Expected {#each list as item}"));
                     };
                     let list = parse(self, list)?;
-                    let name = name.trim();
+                    let (name, key) = match binding.trim().split_once('(') {
+                        Some((name, tail)) => {
+                            let key = tail
+                                .strip_suffix(')')
+                                .filter(|s| !s.trim().is_empty())
+                                .ok_or_else(|| {
+                                    self.error("Expected {#each list as item (item.id)}")
+                                })?;
+                            (name.trim(), Some(key))
+                        }
+                        None => (binding.trim(), None),
+                    };
                     self.bind(name)?;
-                    let body = self.nodes(depth + 1)?;
+                    let key = if let Some(key) = key {
+                        self.keyed_lists += 1;
+                        Some((self.keyed_lists, parse(self, key)?))
+                    } else {
+                        None
+                    };
+                    let body = self.nodes(depth + 1, root || key.is_some())?;
                     self.known.remove(name);
                     if !self.take("{/each}") {
                         return Err(self.error("Expected {/each}"));
                     }
-                    out.push(Op::Each(list, name.into(), body));
+                    out.push(match key {
+                        Some((site, key)) => Op::KeyedEach {
+                            list,
+                            name: name.into(),
+                            site,
+                            key,
+                            body,
+                        },
+                        None => Op::Each(list, name.into(), body),
+                    });
                 } else {
                     out.push(Op::Print(parse(self, raw)?))
                 }
@@ -411,7 +442,7 @@ impl<'s> Parser<'s> {
         }
         Ok(Op::Script(src, kind, defer))
     }
-    fn element(&mut self, out: &mut Vec<Op>, depth: usize) -> Result<()> {
+    fn element(&mut self, out: &mut Vec<Op>, depth: usize, root: bool) -> Result<()> {
         let tag = self.name()?;
         if tag == "zidren:options" {
             if depth != 0
@@ -594,7 +625,7 @@ impl<'s> Parser<'s> {
         let body = if closed || void {
             vec![]
         } else {
-            let body = self.nodes(depth + 1)?;
+            let body = self.nodes(depth + 1, component && root)?;
             if !self.take(&format!("</{tag}>")) {
                 return Err(self.error(format!("Expected </{tag}>")));
             }
@@ -625,6 +656,9 @@ impl<'s> Parser<'s> {
             out.push(Op::Component(tag.into(), attrs, body));
         } else {
             out.push(Op::Html(format!("<{tag} {}", self.scope)));
+            if root {
+                out.push(Op::RowKey);
+            }
             for (key, value) in attrs {
                 if key.to_ascii_lowercase().starts_with("on") || key.eq_ignore_ascii_case("srcdoc")
                 {
@@ -659,4 +693,22 @@ impl<'s> Parser<'s> {
 }
 fn concat(a: Expr, b: Expr) -> Expr {
     Expr::Bin("+".into(), Box::new(a), Box::new(b))
+}
+
+fn each_binding(source: &str) -> Option<(&str, &str)> {
+    let mut quoted = false;
+    let mut chars = source.char_indices();
+    while let Some((index, ch)) = chars.next() {
+        match ch {
+            '\\' if quoted => {
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            ' ' if !quoted && source[index..].starts_with(" as ") => {
+                return Some((&source[..index], &source[index + 4..]));
+            }
+            _ => {}
+        }
+    }
+    None
 }

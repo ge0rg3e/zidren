@@ -1,7 +1,8 @@
 // Reuse matching nodes so edits, focus and scroll containers survive a server action.
 function identity(node) {
   if (node.nodeType !== 1) return node.nodeName;
-  return JSON.stringify([node.nodeName, node.getAttribute("id"), node.getAttribute("data-zidren-action"),
+  return JSON.stringify([node.nodeName, node.getAttribute("data-zidren-key"),
+    node.getAttribute("id"), node.getAttribute("data-zidren-action"),
     node.getAttribute("name"), node.getAttribute("type")]);
 }
 
