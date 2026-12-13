@@ -137,6 +137,29 @@ Bind `value` to a string or integer and `checked` to a boolean. Keep reactive ar
 
 See [the calculator](../examples/playground/app/components/Plan.zidren) and [Rust handlers](full-stack.md) for examples.
 
+## Conditional branches
+
+Use `{:else if}` to check another condition in the same block. The first true condition wins. Finish with one optional `{:else}` for the remaining cases and close the block with `{/if}`.
+
+```zidren
+<script>
+  let mut seats = 1
+</script>
+
+<label>Seats <input type="number" min="1" bind:value={seats} /></label>
+{#if seats < 1}
+  <p>Choose at least one seat.</p>
+{:else if seats == 1}
+  <p>Individual plan</p>
+{:else if seats <= 10}
+  <p>Team plan</p>
+{:else}
+  <p>Business plan</p>
+{/if}
+```
+
+In hybrid and client modes, changing the seat count updates the visible branch without a request. Reactive branches can all be present in the browser. Check permissions on the server before sending private data. In server mode, Zidren renders the selected branch on each request.
+
 ## Live text search
 
 Bind a search field to local state and hide rows that do not match. This example starts with the URL value from `?q=rust`. Typing filters the loaded list without a request or a page reload.
