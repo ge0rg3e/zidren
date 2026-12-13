@@ -167,6 +167,7 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut auth = BTreeMap::new();
     let mut organizations = BTreeMap::new();
     let mut audit_logs = BTreeSet::new();
+    let mut invitation_lists = BTreeSet::new();
     let mut passkey_lists = BTreeSet::new();
     let mut session_lists = BTreeSet::new();
     for (name, (file, source)) in sources {
@@ -176,6 +177,9 @@ pub fn load(root: &Path) -> Result<Site> {
         }
         if unit.reads_organization_audit {
             audit_logs.insert(name.clone());
+        }
+        if unit.reads_pending_invitations {
+            invitation_lists.insert(name.clone());
         }
         if unit.reads_passkeys {
             passkey_lists.insert(name.clone());
@@ -237,6 +241,9 @@ pub fn load(root: &Path) -> Result<Site> {
                 }
                 if audit_logs.contains(*name) {
                     site.organization_audit_routes.insert(path.clone());
+                }
+                if invitation_lists.contains(*name) {
+                    site.invitation_routes.insert(path.clone());
                 }
                 if passkey_lists.contains(*name) {
                     site.passkey_routes.insert(path.clone());

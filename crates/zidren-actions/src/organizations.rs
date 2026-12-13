@@ -42,6 +42,21 @@ pub struct Invitation {
     pub expires_at: String,
 }
 
+/// A recipient's invitation. The ID selects a row and never replaces proof of email ownership.
+#[derive(Serialize, Debug)]
+pub struct PendingInvitation {
+    pub id: String,
+    pub organization_name: String,
+    pub sender_email: String,
+    pub expires_at: String,
+}
+
+enum InvitationResponse<'a> {
+    Code(&'a str),
+    Accept(&'a str),
+    Decline(&'a str),
+}
+
 #[derive(Serialize)]
 pub struct Team {
     pub id: String,
@@ -199,6 +214,36 @@ fn current_organization(db: &Connection, session: &str, user: i64) -> Result<Opt
 }
 
 impl Auth<'_> {
+    /// Live invitations for this session's verified email, across organizations.
+    pub fn pending_invitations(&self) -> Result<Vec<PendingInvitation>> {
+        let Some(user) = &self.0.user else {
+            return Ok(vec![]);
+        };
+        let mut statement = self.0.db.prepare(
+            "SELECT i.id,o.name,sender.email,datetime(i.expires,'unixepoch')
+             FROM zidren_sessions s
+             JOIN zidren_users u ON u.id=s.user_id
+             JOIN zidren_verified v ON v.user_id=u.id AND v.email=u.email
+             JOIN zidren_invitations i ON i.email=u.email
+             JOIN zidren_organizations o ON o.id=i.organization_id
+             JOIN zidren_memberships m ON m.organization_id=i.organization_id AND m.user_id=i.sender
+             JOIN zidren_users sender ON sender.id=m.user_id
+             WHERE s.token_hash=?1 AND u.id=?2 AND s.expires>unixepoch()
+               AND NOT EXISTS(SELECT 1 FROM zidren_guests WHERE id=u.id)
+               AND i.expires>unixepoch() AND m.role IN ('owner','admin')
+             ORDER BY i.expires,i.id",
+        )?;
+        let rows = statement.query_map(params![digest(&self.0.token), user.id], |r| {
+            Ok(PendingInvitation {
+                id: r.get(0)?,
+                organization_name: r.get(1)?,
+                sender_email: r.get(2)?,
+                expires_at: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn list_organizations(&self) -> Result<Vec<Organization>> {
         let Some(user) = &self.0.user else {
             return Ok(vec![]);
@@ -411,9 +456,30 @@ impl AuthMut<'_> {
     }
 
     pub fn accept_invitation(&mut self, code: &str) -> Result<String> {
+        self.respond_to_invitation(InvitationResponse::Code(code))
+    }
+
+    /// Join from the verified recipient's inbox and select the organization.
+    pub fn accept_pending_invitation(&mut self, invitation_id: &str) -> Result<String> {
+        self.respond_to_invitation(InvitationResponse::Accept(invitation_id))
+    }
+
+    /// Invalidate the invitation and its emailed code without switching organizations.
+    pub fn decline_invitation(&mut self, invitation_id: &str) -> Result<()> {
+        self.respond_to_invitation(InvitationResponse::Decline(invitation_id))?;
+        Ok(())
+    }
+
+    fn respond_to_invitation(&mut self, response: InvitationResponse<'_>) -> Result<String> {
         let user = self.0.require_user()?.clone();
         let session = digest(&self.0.token);
-        self.0.limit(&format!("org-accept:{}", user.id))?;
+        let (hash, invitation_id) = match response {
+            InvitationResponse::Code(code) => {
+                self.0.limit(&format!("org-accept:{}", user.id))?;
+                (Some(digest(code.trim())), None)
+            }
+            InvitationResponse::Accept(id) | InvitationResponse::Decline(id) => (None, Some(id)),
+        };
         let tx = self
             .0
             .db
@@ -421,13 +487,21 @@ impl AuthMut<'_> {
         account(&tx, &session, user.id)?;
         let id: String = tx.query_row(
             "DELETE FROM zidren_invitations
-            WHERE code_hash=?1 AND email=?2 AND expires>unixepoch()
+            WHERE email=?1 AND expires>unixepoch()
+              AND (code_hash=?2 OR (id=?3 AND EXISTS(
+                  SELECT 1 FROM zidren_verified v JOIN zidren_users u ON u.id=v.user_id
+                  WHERE v.user_id=?4 AND v.email=u.email AND u.email=?1)))
               AND EXISTS(SELECT 1 FROM zidren_memberships m WHERE m.organization_id=zidren_invitations.organization_id
                   AND m.user_id=zidren_invitations.sender AND m.role IN ('owner','admin'))
             RETURNING organization_id",
-            params![digest(code.trim()), user.email], |r| r.get(0),
+            params![user.email, hash, invitation_id, user.id], |r| r.get(0),
         )
             .optional()?.ok_or_else(|| invalid("Invalid or expired invitation for this email."))?;
+        if matches!(response, InvitationResponse::Decline(_)) {
+            audit::record(&tx, &id, user.id, "invitation.declined", &user.email)?;
+            tx.commit()?;
+            return Ok(id);
+        }
         tx.execute(
             "INSERT INTO zidren_memberships(organization_id,user_id,role)
             VALUES(?1,?2,'member') ON CONFLICT DO NOTHING",
@@ -732,6 +806,14 @@ pub(super) fn submit(ctx: &mut Context, action: &str, form: &Form) -> Result<()>
             auth.accept_invitation(&input.code)?;
             "Invitation accepted."
         }
+        "auth.accept_pending_invitation" => {
+            auth.accept_pending_invitation(&input.invitation_id)?;
+            "Invitation accepted. You are now a member."
+        }
+        "auth.decline_invitation" => {
+            auth.decline_invitation(&input.invitation_id)?;
+            "Invitation declined."
+        }
         "auth.revoke_invitation" => {
             auth.revoke_invitation(id, &input.invitation_id)?;
             "Invitation revoked."
@@ -781,6 +863,86 @@ pub(super) fn submit(ctx: &mut Context, action: &str, form: &Form) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn inbox_checks_live_access_and_consumes_an_invitation_only_on_commit() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        db::migrate(file.path(), &[]).unwrap();
+        let (sender, inbox) = std::sync::mpsc::sync_channel(1);
+        let start = || {
+            Context::start(
+                db::open(file.path()).unwrap(),
+                Orm::test_pool(),
+                Params::new(),
+                Query::default(),
+                None,
+                mail::Mailer::Smtp(sender.clone()),
+                Arc::from([]),
+            )
+            .unwrap()
+        };
+        let mut owner = start();
+        let mut recipient = start();
+        let target = "recipient@example.invalid";
+        owner
+            .register("owner@example.invalid", "original passphrase")
+            .unwrap();
+        recipient.register(target, "recipient passphrase").unwrap();
+        owner
+            .db
+            .execute(
+                "INSERT INTO zidren_verified SELECT id,email,unixepoch() FROM zidren_users",
+                [],
+            )
+            .unwrap();
+        let org = owner.auth_mut().create_organization("North").unwrap();
+        owner.auth_mut().invite_member(&org, target).unwrap();
+        let mail = inbox.try_recv().unwrap();
+        let invite = recipient
+            .auth()
+            .pending_invitations()
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(invite.organization_name, "North");
+        assert_eq!(invite.sender_email, "owner@example.invalid");
+        assert_ne!(invite.id, mail.code);
+        assert!(owner.auth().pending_invitations().unwrap().is_empty());
+
+        recipient
+            .db
+            .execute_batch(
+                "CREATE TEMP TRIGGER fail_log BEFORE INSERT ON zidren_audit_log
+             BEGIN SELECT RAISE(ABORT, 'log unavailable'); END;",
+            )
+            .unwrap();
+        assert!(matches!(
+            recipient.auth_mut().accept_pending_invitation(&invite.id),
+            Err(Error::Internal(_))
+        ));
+        assert!(matches!(
+            recipient.auth_mut().decline_invitation(&invite.id),
+            Err(Error::Internal(_))
+        ));
+        recipient.db.execute_batch("DROP TRIGGER fail_log").unwrap();
+        assert!(recipient.auth().list_organizations().unwrap().is_empty());
+        assert_eq!(recipient.auth().pending_invitations().unwrap().len(), 1);
+        let mut peer = start();
+        peer.login(target, "recipient passphrase").unwrap();
+        peer.auth_mut().revoke_other_sessions().unwrap();
+        assert!(recipient.auth().pending_invitations().unwrap().is_empty());
+        assert!(matches!(
+            recipient.auth_mut().accept_pending_invitation(&invite.id),
+            Err(Error::Forbidden)
+        ));
+        assert!(matches!(
+            recipient.auth_mut().decline_invitation(&invite.id),
+            Err(Error::Forbidden)
+        ));
+        assert_eq!(peer.auth_mut().accept_invitation(&mail.code).unwrap(), org);
+        assert!(peer.auth().pending_invitations().unwrap().is_empty());
+        assert!(peer.auth_mut().decline_invitation(&invite.id).is_err());
+    }
 
     #[tokio::test]
     async fn renames_preserve_ids_and_roll_back_with_the_audit_event() {

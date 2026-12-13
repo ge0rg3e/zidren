@@ -408,6 +408,9 @@ if dev || migrate{
                     "site.organization_audit_routes.insert({route:?}.into());"
                 )?;
             }
+            if site.invitation_routes.contains(route) {
+                writeln!(src, "site.invitation_routes.insert({route:?}.into());")?;
+            }
             if site.passkey_routes.contains(route) {
                 writeln!(src, "site.passkey_routes.insert({route:?}.into());")?;
             }

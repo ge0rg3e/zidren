@@ -84,6 +84,8 @@ def main(root):
             "create_team", "add_team_member", "remove_team_member", "delete_team"} <= actions
     assert {"organizations", "has_organization", "organization", "organization_audit_log"} <= fields
     assert {"rename_organization", "rename_team"} <= actions
+    assert {"accept_pending_invitation", "decline_invitation"} <= actions
+    assert "pending_invitations" in fields
     directory = {entry["label"] for entry in replies[12]["result"]}
     assert {"id", "name", "role", "active", "members", "invitations", "teams", "transfer"} <= directory
     assert {"request_ownership_transfer", "confirm_ownership_transfer", "accept_ownership_transfer",

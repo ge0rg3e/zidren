@@ -86,7 +86,15 @@ fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
         "{#each auth.organization_audit_log as event (event.id)}{event.action}{/each}",
     );
     write(root, "app/routes/audit/page.zidren", "<Events />");
+    write(
+        root,
+        "app/components/Invites.zidren",
+        "{#each auth.pending_invitations as invite (invite.id)}{invite.organization_name}{/each}",
+    );
+    write(root, "app/routes/inbox/page.zidren", "<Invites />");
     let updated = zidren::load(root).unwrap();
+    assert_eq!(updated.invitation_routes, ["/inbox".into()].into());
+    assert!(updated.auth_routes["/inbox"].is_empty());
     assert_eq!(updated.organization_audit_routes, ["/audit".into()].into());
     assert_eq!(
         updated.organization_routes,

@@ -311,6 +311,9 @@ impl App {
                         site.organization_audit_routes.contains(route),
                     )?;
                 }
+                if site.invitation_routes.contains(route) {
+                    public["pending_invitations"] = json!(ctx.auth().pending_invitations()?);
+                }
                 if site.passkey_routes.contains(route) {
                     public["passkeys"] = json!(ctx.auth().list_passkeys()?);
                 }

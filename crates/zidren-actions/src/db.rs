@@ -65,6 +65,7 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
             FOREIGN KEY(organization_id,sender) REFERENCES zidren_memberships ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS zidren_invite_expiry ON zidren_invitations(expires);
+        CREATE INDEX IF NOT EXISTS zidren_invite_inbox ON zidren_invitations(email,expires);
         CREATE TABLE IF NOT EXISTS zidren_teams(
             organization_id TEXT NOT NULL REFERENCES zidren_organizations(id) ON DELETE CASCADE,
             id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,

@@ -14,6 +14,8 @@ pub const AUTH_ACTIONS: &[&str] = &[
     "switch_organization",
     "invite_member",
     "accept_invitation",
+    "accept_pending_invitation",
+    "decline_invitation",
     "revoke_invitation",
     "change_member_role",
     "request_ownership_transfer",
@@ -49,6 +51,7 @@ pub const AUTH_ACTIONS: &[&str] = &[
 pub const AUTH_FIELDS: &[&str] = &[
     "organizations",
     "organization_audit_log",
+    "pending_invitations",
     "has_organization",
     "organization",
     "signed_in",
@@ -85,6 +88,7 @@ pub struct Unit {
     /// None for unrelated templates, Some(true) for the full directory.
     pub reads_organizations: Option<bool>,
     pub reads_organization_audit: bool,
+    pub reads_pending_invitations: bool,
     pub reads_sessions: bool,
     pub reads_passkeys: bool,
     pub render: Option<zidren_runtime::RenderMode>,
@@ -122,6 +126,7 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
         auth: (p.reads_auth.any.get() || !p.auth_actions.is_empty()).then_some(p.auth_actions),
         reads_organizations: p.reads_auth.organizations.get(),
         reads_organization_audit: p.reads_auth.organization_audit.get(),
+        reads_pending_invitations: p.reads_auth.pending_invitations.get(),
         reads_sessions: p.reads_auth.sessions.get(),
         reads_passkeys: p.reads_auth.passkeys.get(),
         render: p.render,
@@ -136,6 +141,7 @@ struct AuthReads {
     any: Cell<bool>,
     organizations: Cell<Option<bool>>,
     organization_audit: Cell<bool>,
+    pending_invitations: Cell<bool>,
     sessions: Cell<bool>,
     passkeys: Cell<bool>,
 }

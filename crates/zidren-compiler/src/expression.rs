@@ -81,6 +81,8 @@ fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> Result<Expr
                 }
                 if key == "sessions" {
                     auth.sessions.set(true);
+                } else if key == "pending_invitations" {
+                    auth.pending_invitations.set(true);
                 } else if key == "passkeys" {
                     auth.passkeys.set(true);
                 }
