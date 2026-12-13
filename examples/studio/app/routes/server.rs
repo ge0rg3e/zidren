@@ -1,16 +1,11 @@
+use crate::app;
 use serde::Deserialize;
-use zidren_actions::{Context, Data, Error, Form, Result, invalid, json, rusqlite::params};
+use zidren_actions::{Context, Data, Error, Form, Result, json, rusqlite::params};
 
 #[derive(Deserialize)]
 struct Credentials {
     email: String,
     password: String,
-}
-
-#[derive(Deserialize)]
-struct Task {
-    title: String,
-    category: String,
 }
 
 #[derive(Deserialize)]
@@ -24,31 +19,11 @@ struct Rename {
     title: String,
 }
 
-fn task_title(input: &str) -> Result<&str> {
-    let title = input.trim();
-    if !(1..=120).contains(&title.chars().count()) {
-        return Err(invalid("Enter a task of 1 to 120 characters."));
-    }
-    Ok(title)
-}
-
 pub fn load(ctx: &Context) -> Result<Data> {
     let Some(user) = &ctx.user else {
         return Ok(json!({"signed_in":false,"mail":ctx.mail_enabled()}));
     };
-    let mut query = ctx.db.prepare(
-        "SELECT id, title, category, done FROM tasks WHERE owner=?1 ORDER BY done, id DESC",
-    )?;
-    let tasks = query
-        .query_map([user.id], |r| {
-            Ok(json!({
-                "id": r.get::<_, i64>(0)?,
-                "title": r.get::<_, String>(1)?,
-                "category": r.get::<_, String>(2)?,
-                "done": r.get::<_, bool>(3)?
-            }))
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let tasks = app::tasks(ctx)?;
     let completed = tasks.iter().filter(|t| t["done"] == true).count();
     let total = tasks.len();
     Ok(json!({
@@ -95,25 +70,13 @@ pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
         }
         "logout" => ctx.logout(),
         "add" => {
-            let owner = ctx.require_user()?.id;
-            let task: Task = form.parse()?;
-            let title = task_title(&task.title)?;
-            if !matches!(
-                task.category.as_str(),
-                "Design" | "Product" | "Engineering" | "Marketing"
-            ) {
-                return Err(invalid("Pick a valid category."));
-            }
-            ctx.db.execute(
-                "INSERT INTO tasks(owner,title,category) VALUES(?1,?2,?3)",
-                params![owner, title, task.category],
-            )?;
+            app::add(ctx, form.parse()?)?;
             Ok(())
         }
         "rename" => {
             let owner = ctx.require_user()?.id;
             let edit: Rename = form.parse()?;
-            let title = task_title(&edit.title)?;
+            let title = app::task_title(&edit.title)?;
             let changed = ctx.db.execute(
                 "UPDATE tasks SET title=?1 WHERE id=?2 AND owner=?3",
                 params![title, edit.id, owner],

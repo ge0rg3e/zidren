@@ -250,6 +250,9 @@ fn studio_template_contains_rust_handlers_and_migrations() {
     let root = tmp.path().join("studio");
     assert!(zidren::has_backend(&root).unwrap());
     assert!(root.join("database/migrations/001_tasks.sql").is_file());
+    assert!(root.join("app/lib.rs").is_file());
+    assert!(root.join("app/routes/api/tasks/api.rs").is_file());
+    assert!(root.join("app/routes/api/tasks/[id]/api.rs").is_file());
     assert!(root.join("app/routes/account/server.rs").is_file());
     assert!(root.join("app/routes/account/page.zidren").is_file());
     assert!(zidren::load(&root).is_ok());
