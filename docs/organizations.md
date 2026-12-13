@@ -5,9 +5,9 @@ One account can belong to several organizations. Each session has its own active
 ## Try it locally
 
 1. Run `zidren dev` in [examples/auth](../examples/auth). Open the URL printed by the server, register and request a verification code. Run `zidren mail examples/auth` from the repository root and enter the code to verify your email.
-2. Open [Organizations](../examples/auth/app/routes/organizations/page.zidren), create an organization and invite a second address. Read invitation codes with the same command.
-3. In a private browser window, register with the invited address. Open **Organizations**, paste the invitation code and choose **Join organization**.
-4. Back in the first window, reopen **Organizations** to see the new member. Create a team and add the member.
+2. Open [Organizations](../examples/auth/app/routes/organizations/page.zidren) and choose **Create organization**. Under **Members**, invite a second address. Read the invitation code with the same command.
+3. In a private browser window, register with the invited address. Open **Organizations**, select **Join with a code**, paste the invitation code and choose **Join organization**.
+4. Back in the first window, open **Members** to see the new member. Under **Teams**, create a team and add the member.
 
 Development applies the tables automatically. In production, run the new binary's `migrate` command and configure [SMTP delivery](full-stack.md#email-and-recovery). The local inbox is available only in development on loopback.
 
@@ -134,9 +134,9 @@ An owner must transfer ownership before leaving the organization. Team deletion 
 
 Both accounts need verified email addresses. In the [Accounts demo](../examples/auth/app/components/OwnershipTransfer.zidren), sign in with each account in a separate browser profile. Open **Organizations** and select the same organization in each profile.
 
-1. As owner, choose **Make admin** beside the intended member if necessary. Under **Choose a new owner**, select their email and choose **Email me a transfer code**.
+1. As owner, open **Members**. If the recipient needs admin access, expand **Manage** beside their email and choose **Make admin**. Open **Settings**, expand **Choose a new owner**, select their email and choose **Email me a transfer code**.
 2. Check the recipient and organization in the message sent to the owner. During local development, run `zidren mail examples/auth` from the framework directory. Enter the code in the session that requested it. Select **Confirm transfer offer** and keep that session signed in.
-3. As the chosen admin, reopen **Organizations** and choose **Accept ownership** or **Decline transfer**. The offer appears in the app. The admin does not need the owner's email code.
+3. As the chosen admin, open **Settings** or follow **Review your ownership offer** from **Overview**. Choose **Accept ownership** or **Decline transfer**. The admin does not need the owner's email code.
 
 The entire flow expires 15 minutes after the request. Confirmation and acceptance each require that account's own authenticator or recovery code when 2FA is enabled. The owner can cancel until acceptance. Removing or demoting the recipient, ending the initiating session or letting it expire invalidates the transfer.
 
@@ -186,7 +186,7 @@ Every action requires `organization_id`. Rust methods on `ctx.auth_mut()` take t
 
 ## Audit log
 
-Open **Organizations**, select an organization you own or administer and choose [View audit log](../examples/auth/app/routes/organizations/audit/page.zidren). Create a team or invite someone to see the first entry. The Accounts demo filters the latest 100 events by category without reloading the page.
+Open **Organizations**, select an organization you own or administer and choose [Audit log](../examples/auth/app/routes/organizations/audit/page.zidren). Create a team or invite someone to see the new event. The Accounts demo filters the latest 100 events by category without reloading the page.
 
 Use `auth.organization_audit_log` on a dedicated page. Zidren loads the log only for routes that reference this field, including through a component or layout. The server checks the current session, selected organization and role together. Members, signed-out visitors and sessions without a selection receive an empty list. A role change takes effect on the next request.
 
