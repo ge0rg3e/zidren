@@ -1,0 +1,366 @@
+pub mod codegen;
+mod expression;
+mod style;
+use anyhow::{Result, anyhow};
+use std::collections::{BTreeMap, BTreeSet};
+use zidren_runtime::{Bindings, Expr, Op, Value};
+
+pub type Signatures = BTreeMap<String, BTreeSet<String>>;
+pub struct Unit {
+    pub ops: Vec<Op>,
+    pub css: String,
+    pub refs: BTreeSet<String>,
+}
+pub fn scope(name: &str) -> String {
+    let hash = name.bytes().fold(0x811c9dc5u32, |h, c| {
+        (h ^ u32::from(c)).wrapping_mul(0x01000193)
+    });
+    format!("data-z-{hash:08x}")
+}
+
+pub fn signature(file: &str, source: &str) -> Result<BTreeSet<String>> {
+    let empty = Signatures::new();
+    let mut p = Parser::new(file, source, &empty, String::new());
+    p.script()?;
+    Ok(p.props)
+}
+pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit> {
+    let mut p = Parser::new(file, source, signatures, scope(file));
+    let mut ops = p.script()?;
+    ops.extend(p.nodes(0)?);
+    let mut css = String::new();
+    if p.take("<style>") {
+        let raw = p.until("</style>")?;
+        css = style::scoped(raw, &p.scope).map_err(|e| p.error(e))?;
+        p.skip();
+    }
+    if !p.rest().is_empty() {
+        return Err(p.error("Unexpected closing tag or misplaced block"));
+    }
+    Ok(Unit {
+        ops,
+        css,
+        refs: p.refs,
+    })
+}
+
+struct Parser<'s> {
+    file: &'s str,
+    src: &'s str,
+    pos: usize,
+    sig: &'s Signatures,
+    scope: String,
+    known: BTreeSet<String>,
+    props: BTreeSet<String>,
+    refs: BTreeSet<String>,
+}
+impl<'s> Parser<'s> {
+    fn new(file: &'s str, src: &'s str, sig: &'s Signatures, scope: String) -> Self {
+        Self {
+            file,
+            src,
+            pos: 0,
+            sig,
+            scope,
+            known: BTreeSet::new(),
+            props: BTreeSet::new(),
+            refs: BTreeSet::new(),
+        }
+    }
+    fn rest(&self) -> &'s str {
+        &self.src[self.pos..]
+    }
+    fn take(&mut self, s: &str) -> bool {
+        if self.rest().starts_with(s) {
+            self.pos += s.len();
+            true
+        } else {
+            false
+        }
+    }
+    fn skip(&mut self) {
+        self.pos = self.src.len() - self.rest().trim_start().len()
+    }
+    fn error(&self, e: impl std::fmt::Display) -> anyhow::Error {
+        let prefix = &self.src[..self.pos];
+        let row = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
+        let col = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
+        anyhow!("{}:{row}:{col}: {e}", self.file)
+    }
+    fn until(&mut self, stop: &str) -> Result<&'s str> {
+        let Some((before, _)) = self.rest().split_once(stop) else {
+            return Err(self.error(format!("Expected {stop}")));
+        };
+        self.pos += before.len() + stop.len();
+        Ok(before)
+    }
+    fn script(&mut self) -> Result<Vec<Op>> {
+        let mut ops = vec![];
+        self.skip();
+        if !self.take("<script>") {
+            return Ok(ops);
+        }
+        loop {
+            self.skip();
+            if self.take("</script>") {
+                break;
+            }
+            if self.rest().is_empty() {
+                return Err(self.error("Missing </script>"));
+            }
+            let line = self
+                .rest()
+                .split('\n')
+                .next()
+                .unwrap()
+                .split("</script>")
+                .next()
+                .unwrap();
+            let stmt = line.trim().trim_end_matches(';');
+            if let Some(name) = stmt.strip_prefix("prop ") {
+                let name = name.trim();
+                self.bind(name)?;
+                self.props.insert(name.into());
+            } else if let Some((key, val)) =
+                stmt.strip_prefix("let ").and_then(|v| v.split_once('='))
+            {
+                let key = key.trim();
+                let expr = self.expr(val)?;
+                self.bind(key)?;
+                ops.push(Op::Let(key.into(), expr));
+            } else if !stmt.starts_with("//") {
+                return Err(self.error("Expected 'prop name' or 'let name = expression'"));
+            }
+            self.pos += line.len();
+        }
+        Ok(ops)
+    }
+    fn bind(&mut self, key: &str) -> Result<()> {
+        if !expression::ident(key) || key == "params" || !self.known.insert(key.into()) {
+            return Err(self.error(format!("Invalid or duplicate binding '{key}'")));
+        }
+        Ok(())
+    }
+    fn expr(&self, s: &str) -> Result<Expr> {
+        expression::parse(s.trim(), &self.known).map_err(|e| self.error(e))
+    }
+    fn braced(&mut self) -> Result<&'s str> {
+        let mut quoted = false;
+        let mut escaped = false;
+        for (i, c) in self.rest().char_indices() {
+            if escaped {
+                escaped = false;
+                continue;
+            }
+            match c {
+                '\\' if quoted => escaped = true,
+                '"' => quoted = !quoted,
+                '}' if !quoted => {
+                    let s = &self.rest()[..i];
+                    self.pos += i + 1;
+                    return Ok(s);
+                }
+                _ => (),
+            }
+        }
+        Err(self.error("Expected '}'"))
+    }
+    fn nodes(&mut self, depth: usize) -> Result<Vec<Op>> {
+        if depth > 96 {
+            return Err(self.error("Template too deeply nested"));
+        }
+        let mut out = vec![];
+        while !self.rest().is_empty() {
+            if ["</", "{/", "{:", "<style>"]
+                .iter()
+                .any(|stop| self.rest().starts_with(stop))
+            {
+                break;
+            }
+            if self.take("<!--") {
+                self.until("-->")?;
+            } else if self.take("<") {
+                self.element(&mut out, depth)?;
+            } else if self.take("{") {
+                let start = self.pos;
+                let raw = self.braced()?;
+                let parse = |p: &mut Self, s: &str| {
+                    let end = p.pos;
+                    p.pos = start;
+                    let result = p.expr(s);
+                    p.pos = end;
+                    result
+                };
+                if let Some(test) = raw.strip_prefix("#if ") {
+                    let cond = parse(self, test)?;
+                    let yes = self.nodes(depth + 1)?;
+                    let no = if self.take("{:else}") {
+                        self.nodes(depth + 1)?
+                    } else {
+                        vec![]
+                    };
+                    if !self.take("{/if}") {
+                        return Err(self.error("Expected {/if}"));
+                    }
+                    out.push(Op::If(cond, yes, no));
+                } else if let Some(s) = raw.strip_prefix("#each ") {
+                    let Some((list, name)) = s.rsplit_once(" as ") else {
+                        return Err(self.error("Expected {#each list as item}"));
+                    };
+                    let list = parse(self, list)?;
+                    let name = name.trim();
+                    self.bind(name)?;
+                    let body = self.nodes(depth + 1)?;
+                    self.known.remove(name);
+                    if !self.take("{/each}") {
+                        return Err(self.error("Expected {/each}"));
+                    }
+                    out.push(Op::Each(list, name.into(), body));
+                } else {
+                    out.push(Op::Print(parse(self, raw)?))
+                }
+            } else {
+                let n = self.rest().find(['<', '{']).unwrap_or(self.rest().len());
+                out.push(Op::Html(self.rest()[..n].to_string()));
+                self.pos += n;
+            }
+        }
+        Ok(out)
+    }
+    fn name(&mut self) -> Result<&'s str> {
+        let s = self.rest();
+        let n = s
+            .bytes()
+            .take_while(|c| c.is_ascii_alphanumeric() || b"-_:".contains(c))
+            .count();
+        if n == 0 || !s.as_bytes()[0].is_ascii_alphabetic() {
+            return Err(self.error("Expected a tag or attribute name"));
+        }
+        self.pos += n;
+        Ok(&s[..n])
+    }
+    fn value(&mut self) -> Result<Expr> {
+        if self.take("{") {
+            let raw = self.braced()?;
+            return self.expr(raw);
+        }
+        let quote = if self.take("\"") {
+            "\""
+        } else if self.take("'") {
+            "'"
+        } else {
+            return Err(self.error("Expected quoted value or {expression}"));
+        };
+        let raw = self.until(quote)?;
+        let mut expr = Expr::Lit(Value::Text(String::new()));
+        let mut rest = raw;
+        while let Some((prefix, after)) = rest.split_once('{') {
+            let Some((code, suffix)) = after.split_once('}') else {
+                return Err(self.error("Unclosed interpolation in attribute"));
+            };
+            expr = concat(expr, Expr::Lit(Value::Text(prefix.into())));
+            expr = concat(expr, self.expr(code)?);
+            rest = suffix;
+        }
+        if raw == rest {
+            return Ok(Expr::Lit(Value::Text(raw.into())));
+        }
+        Ok(concat(expr, Expr::Lit(Value::Text(rest.into()))))
+    }
+    fn element(&mut self, out: &mut Vec<Op>, depth: usize) -> Result<()> {
+        let tag = self.name()?;
+        let component = tag.as_bytes()[0].is_ascii_uppercase();
+        if ["script", "style"].contains(&tag) {
+            return Err(self.error("Place <script> first and <style> last"));
+        }
+        if component && !self.sig.contains_key(tag) {
+            return Err(self.error(format!("Unknown component <{tag}>")));
+        }
+        let mut attrs = Bindings::new();
+        let mut seen = BTreeSet::new();
+        let closed = loop {
+            self.skip();
+            if self.take("/>") {
+                break true;
+            }
+            if self.take(">") {
+                break false;
+            }
+            let key = self.name()?;
+            if !seen.insert(key.to_string()) {
+                return Err(self.error(format!("Duplicate attribute '{key}'")));
+            }
+            self.skip();
+            let value = if self.take("=") {
+                self.skip();
+                self.value()?
+            } else {
+                Expr::Lit(Value::Bool(true))
+            };
+            attrs.push((key.into(), value));
+        };
+        if tag == "slot" {
+            if !closed || !attrs.is_empty() {
+                return Err(self.error("Use <slot />"));
+            }
+            out.push(Op::Slot);
+            return Ok(());
+        }
+        if component {
+            if seen != self.sig[tag] {
+                return Err(self.error(format!(
+                    "Expected props {:?} on <{tag}>, got {seen:?}",
+                    self.sig[tag]
+                )));
+            }
+            self.refs.insert(tag.into());
+        }
+        let void = matches!(
+            tag,
+            "area"
+                | "base"
+                | "br"
+                | "col"
+                | "embed"
+                | "hr"
+                | "img"
+                | "input"
+                | "link"
+                | "meta"
+                | "param"
+                | "source"
+                | "track"
+                | "wbr"
+        );
+        let body = if closed || void {
+            vec![]
+        } else {
+            let body = self.nodes(depth + 1)?;
+            if !self.take(&format!("</{tag}>")) {
+                return Err(self.error(format!("Expected </{tag}>")));
+            }
+            body
+        };
+        if component {
+            out.push(Op::Component(tag.into(), attrs, body));
+        } else {
+            out.push(Op::Html(format!("<{tag} {}", self.scope)));
+            for (key, value) in attrs {
+                if key.to_ascii_lowercase().starts_with("on") || key.eq_ignore_ascii_case("srcdoc")
+                {
+                    return Err(self.error(format!("Unsupported attribute '{key}'")));
+                }
+                out.push(Op::Attr(key, value));
+            }
+            out.push(Op::Html(">".into()));
+            out.extend(body);
+            if !void {
+                out.push(Op::Html(format!("</{tag}>")))
+            }
+        }
+        Ok(())
+    }
+}
+fn concat(a: Expr, b: Expr) -> Expr {
+    Expr::Bin("+".into(), Box::new(a), Box::new(b))
+}

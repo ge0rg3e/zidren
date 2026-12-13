@@ -1,0 +1,9 @@
+[package]
+name = "zidren-compiler"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+zidren-runtime.workspace = true
+anyhow.workspace = true
+syn.workspace = true
