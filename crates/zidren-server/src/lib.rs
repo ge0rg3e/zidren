@@ -137,7 +137,7 @@ impl Site {
                     let (stylesheet, inline) = self.page_styles(route);
                     let mut body = serde_json::json!({
                         "html":fragment.html,"program":fragment.program,"title":self.title,
-                        "stylesheet":stylesheet,"css":inline,
+                        "stylesheet":stylesheet,"css":inline,"scripts":fragment.scripts,
                     });
                     if update {
                         body["navigation"] = self.navigation.into();

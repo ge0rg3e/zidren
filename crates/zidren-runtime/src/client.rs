@@ -11,6 +11,7 @@ pub(super) struct Scope {
 /// Actions exchange markup and data instructions, never executable response code.
 #[derive(Default)]
 pub struct Fragment {
+    pub scripts: Vec<(String, Option<String>, bool)>,
     pub html: String,
     pub program: Vec<Json>,
     pub(super) actions: bool,
@@ -41,6 +42,16 @@ impl Fragment {
         navigation: bool,
         revision: Option<u128>,
     ) -> String {
+        for (src, kind, defer) in &self.scripts {
+            write!(self.html, r#"<script src="{}""#, escape(src)).unwrap();
+            if let Some(kind) = kind {
+                write!(self.html, r#" type="{}""#, escape(kind)).unwrap();
+            }
+            if *defer {
+                self.html.push_str(" defer");
+            }
+            self.html.push_str("></script>");
+        }
         if revision.is_some() || navigation || self.actions || !self.program.is_empty() {
             let program = serde_json::to_string(&self.program)
                 .unwrap()

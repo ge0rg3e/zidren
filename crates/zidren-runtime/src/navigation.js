@@ -4,6 +4,7 @@ let current = location.pathname + location.search;
 let entry = history.state?.zidren ?? 0;
 const positions = new Map();
 history.scrollRestoration = "manual";
+loadScripts([]);
 
 async function prepareStyle(page, signal) {
   const old = document.head.querySelector('link[rel="stylesheet"],style');
@@ -78,6 +79,7 @@ async function visit(url, back = false) {
     document.title = page.title;
     document.body.replaceChildren(template.content);
     mount(page.program, true);
+    loadScripts(page.scripts);
     positionPage(url, back && positions.get(entry));
   } catch {
     // Native navigation handles downloads, redirects, errors and older servers.

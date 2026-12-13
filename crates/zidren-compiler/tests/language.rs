@@ -44,3 +44,39 @@ fn component_contract() {
     assert!(compile("page", "<Card />", &sig).is_err());
     assert!(compile("page", "<Card title=\"Yes\" bad/>", &sig).is_err());
 }
+
+#[test]
+fn layout_scripts_are_explicit_static_and_case_insensitive() {
+    let sig = Signatures::new();
+    for tag in ["script", "sCript", "SCRIPT", "Script"] {
+        let src = format!(r#"<slot /><{tag} SRC="/site.js" type="module" DEFER></ScRiPt>"#);
+        let unit = compile("app/routes/layout.zidren", &src, &sig).unwrap();
+        assert!(
+            matches!(unit.ops.last(), Some(zidren_runtime::Op::Script(s, Some(t), true)) if s == "/site.js" && t == "module")
+        );
+        assert!(compile("page.zidren", &src, &sig).is_err());
+        assert!(
+            compile(
+                "layout.zidren",
+                &format!("<slot/><{tag}>run()</{tag}>"),
+                &sig
+            )
+            .is_err()
+        );
+    }
+    for invalid in [
+        r#"<script src="/x.js" SRC="/y.js"></script>"#,
+        r#"<script src="/x.js" onload="bad"></script>"#,
+        r#"<script src="/x.js">bad</script>"#,
+        r#"<script src={params.file}></script>"#,
+        r#"<script src="//other/x.js"></script>"#,
+        r#"<script src="/\other/x.js"></script>"#,
+        r#"<script src="javascript:bad"></script>"#,
+        r#"<script src="/x.js"/>"#,
+    ] {
+        assert!(
+            compile("layout.zidren", invalid, &sig).is_err(),
+            "{invalid}"
+        );
+    }
+}

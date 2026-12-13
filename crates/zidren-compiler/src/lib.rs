@@ -337,10 +337,64 @@ impl<'s> Parser<'s> {
         }
         Ok(concat(expr, Expr::Lit(Value::Text(rest.into()))))
     }
+    fn external_script(&mut self, depth: usize) -> Result<Op> {
+        if depth != 0 || !std::path::Path::new(self.file).ends_with("layout.zidren") {
+            return Err(self.error(
+                "Use a leading <script> block or a top-level external script in layout.zidren",
+            ));
+        }
+        let mut src = None;
+        let mut kind = None;
+        let mut defer = false;
+        let mut seen = BTreeSet::new();
+        loop {
+            self.skip();
+            if self.take(">") {
+                break;
+            }
+            let key = self.name()?.to_ascii_lowercase();
+            if !seen.insert(key.clone()) {
+                return Err(self.error(format!("Duplicate script attribute '{key}'")));
+            }
+            self.skip();
+            if key == "defer" && !self.rest().starts_with('=') {
+                defer = true;
+                continue;
+            }
+            if !self.take("=") {
+                return Err(self.error("Expected a literal script attribute"));
+            }
+            self.skip();
+            let Expr::Lit(Value::Text(value)) = self.value()? else {
+                return Err(self.error("Script attributes must be static strings"));
+            };
+            match key.as_str() {
+                "src" if zidren_runtime::local_path(&value) => src = Some(value),
+                "src" => return Err(self.error("Use a local script path such as /site.js")),
+                "type" => kind = Some(value),
+                "defer" if value.is_empty() || value.eq_ignore_ascii_case("defer") => defer = true,
+                _ => return Err(self.error("External scripts accept only src, type and defer")),
+            }
+        }
+        let src = src.ok_or_else(|| self.error("External script requires src"))?;
+        self.skip();
+        if !self.take("</") || !self.name()?.eq_ignore_ascii_case("script") {
+            return Err(self.error("Expected </script> without inline content"));
+        }
+        self.skip();
+        if !self.take(">") {
+            return Err(self.error("Expected </script>"));
+        }
+        Ok(Op::Script(src, kind, defer))
+    }
     fn element(&mut self, out: &mut Vec<Op>, depth: usize) -> Result<()> {
         let tag = self.name()?;
+        if tag.eq_ignore_ascii_case("script") {
+            out.push(self.external_script(depth)?);
+            return Ok(());
+        }
         let component = tag.as_bytes()[0].is_ascii_uppercase();
-        if ["script", "style"].contains(&tag) {
+        if tag.eq_ignore_ascii_case("style") {
             return Err(self.error("Place <script> first and <style> last"));
         }
         if component && !self.sig.contains_key(tag) {

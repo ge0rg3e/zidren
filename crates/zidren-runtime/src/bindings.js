@@ -1,5 +1,22 @@
 let queue, listeners, state = new Map();
 
+// Keep track across body replacements, including history traversal.
+let loadedScripts;
+function loadScripts(scripts) {
+  loadedScripts ??= new Set([...document.scripts].map(node => node.src));
+  for (const [src, type, defer] of scripts) {
+    const url = new URL(src, location.origin);
+    if (url.origin !== location.origin || loadedScripts.has(url.href)) continue;
+    loadedScripts.add(url.href);
+    const script = document.createElement("script");
+    script.async = false;
+    if (type !== null) script.type = type;
+    script.defer = defer;
+    script.src = url.href;
+    document.head.append(script);
+  }
+}
+
 function update(node, key, value) {
   if (key === "#text") {
     if (node.textContent !== String(value)) node.textContent = String(value);

@@ -55,6 +55,12 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
     for op in ops {
         let code = match op {
             Op::Slot => "Op::Slot".into(),
+            Op::Script(src, kind, defer) => {
+                let kind = kind
+                    .as_ref()
+                    .map_or_else(|| "None".into(), |s| format!("Some({})", string(s)));
+                format!("Op::Script({},{kind},{defer})", string(src))
+            }
             Op::Html(t) => {
                 let tag = t
                     .split([' ', '>'])

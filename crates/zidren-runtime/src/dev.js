@@ -1,5 +1,6 @@
 // Development only. Keep the last working page mounted through compile errors.
 function watchDev(version, navigation) {
+  loadScripts([]);
   const events = new EventSource("/_zidren/events");
   let overlay, controller;
 
@@ -72,6 +73,7 @@ function watchDev(version, navigation) {
       if (reset) document.body.replaceChildren(next.content);
       else patch(document.body, next.content);
       mount(page.program, Boolean(reset));
+      loadScripts(page.scripts);
       if (active?.isConnected && active !== document.activeElement) active.focus({preventScroll:true});
       if (!reset) window.scrollTo(x, y);
       version = revision;

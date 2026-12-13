@@ -29,6 +29,7 @@ pub enum Expr {
 
 #[derive(Debug)]
 pub enum Op {
+    Script(String, Option<String>, bool),
     Html(String),
     Print(Expr),
     Attr(String, Expr),
@@ -40,6 +41,13 @@ pub enum Op {
     If(Expr, Vec<Op>, Vec<Op>),
     Each(Expr, String, Vec<Op>),
     Component(String, Bindings, Vec<Op>),
+}
+
+pub fn local_path(raw: &str) -> bool {
+    raw.starts_with('/')
+        && !raw.starts_with("//")
+        && !raw.contains(['\\', '#'])
+        && !raw.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
 pub fn escape(raw: &str) -> String {
@@ -302,6 +310,12 @@ impl Frame<'_, '_> {
         let params = self.renderer.params;
         for op in ops {
             match op {
+                Op::Script(src, kind, defer) => {
+                    let scripts = &mut self.client.fragment.scripts;
+                    if !scripts.iter().any(|s| s.0 == *src) {
+                        scripts.push((src.clone(), kind.clone(), *defer));
+                    }
+                }
                 Op::Html(s) if s == ">" => self.client.close_tag(out),
                 Op::Html(s) => out.push_str(s),
                 Op::Slot => out.push_str(self.slot),
