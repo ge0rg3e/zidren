@@ -1,0 +1,191 @@
+<script>
+  let mut filter = "all"
+</script>
+
+{#if data.signed_in}
+  <main class="workspace">
+    <header>
+      <a class="brand" href="/"><img src="/favicon.svg" width="32" alt="" />Daymark</a>
+      <div class="account">
+        <span>{data.account}</span>
+        <form action={actions.logout}><button class="link">Sign out</button></form>
+      </div>
+    </header>
+    <section class="summary">
+      <div>
+        <small>MY WORKSPACE</small>
+        <h1>Tasks</h1>
+        <p>{data.completed} of {data.total} complete</p>
+        <progress value={data.percent} max="100" aria-label="Task progress"></progress>
+      </div>
+    </section>
+    <form class="composer" action={actions.add}>
+      <input name="title" placeholder="What needs doing?" aria-label="New task" maxlength="120" required />
+      <select name="category" aria-label="Category">
+        <option>Product</option><option>Design</option><option>Engineering</option><option>Marketing</option>
+      </select>
+      <button class="primary">+ Add task</button>
+    </form>
+    {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+    <nav aria-label="Filter tasks">
+      <button aria-pressed={filter == "all"} onclick={() => filter = "all"}>All <span>{data.total}</span></button>
+      <button aria-pressed={filter == "open"} onclick={() => filter = "open"}>Open <span>{data.remaining}</span></button>
+      <button aria-pressed={filter == "done"} onclick={() => filter = "done"}>Done <span>{data.completed}</span></button>
+    </nav>
+    <noscript>All tasks are visible. Enable JavaScript for filters.</noscript>
+    {#each data.tasks as task}
+      <article hidden={(filter == "open" && task.done) || (filter == "done" && !task.done)}>
+        <form action={actions.toggle}>
+          <input type="hidden" name="id" value={task.id} />
+          <button class="task" aria-pressed={task.done}>
+            <span class="box">{#if task.done}✓{/if}</span>
+            <span class="title">{task.title}</span>
+          </button>
+        </form>
+        <span class="category" data-category={task.category}>{task.category}</span>
+        <details>
+          <summary aria-label="Task options">•••</summary>
+          <form action={actions.delete}>
+            <input type="hidden" name="id" value={task.id} />
+            <button>Delete task</button>
+          </form>
+        </details>
+      </article>
+    {/each}
+    {#if data.total == 0}
+      <p class="empty">Add your first task above.</p>
+    {:else}
+      {#if filter == "open" && data.remaining == 0}<p class="empty">All caught up.</p>{/if}
+      {#if filter == "done" && data.completed == 0}<p class="empty">Check off a task to see it here.</p>{/if}
+    {/if}
+    <footer>Built with Zidren · Rust &amp; SQLite</footer>
+  </main>
+{:else}
+  <main class="welcome">
+    <section class="cover">
+      <a class="brand" href="/"><img src="/favicon.svg" width="32" alt="" />Daymark</a>
+      <h1>Make room<br/>for focus.</h1>
+      <img class="art" src="/sunrise.svg" alt="" />
+    </section>
+    <section class="access">
+      <div>
+        <h2>Your workspace</h2>
+        <p>Keep track of your next release.</p>
+        {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+        <form action={actions.demo}>
+          <button class="primary">Try the live demo <span>→</span></button>
+        </form>
+        <small class="note">Private sample tasks. Signing out clears this demo.</small>
+        <div class="or">or use your account</div>
+        <form action={actions.login}>
+          <label>Email<input type="email" name="email" autocomplete="username" placeholder="name@company.com" required /></label>
+          <label>Password<input type="password" name="password" autocomplete="current-password" required /></label>
+          <button class="outline">Sign in</button>
+        </form>
+        <details class="register" open={form.error != ""}>
+          <summary>Create an account</summary>
+          <form action={actions.register}>
+            <label>Email<input type="email" name="email" autocomplete="username" required /></label>
+            <label>Password · 12+ characters<input type="password" name="password" minlength="12" autocomplete="new-password" required /></label>
+            <button class="outline">Create account</button>
+          </form>
+        </details>
+      </div>
+    </section>
+  </main>
+{/if}
+
+<style>
+  :global(*) { box-sizing:border-box }
+  :global([hidden]) { display:none !important }
+  :global(body) { margin:0; background:#f7f6f2; font:16px/1.5 "Segoe UI",system-ui,sans-serif; color:#211f20 }
+  :global(:focus-visible) { outline:3px solid #ee682c; outline-offset:3px }
+  a { text-decoration:none; color:inherit }
+  button, input, select { font:inherit; border:1px solid #dad8d4; color:inherit; padding:11px 14px; border-radius:10px; min-width:0; background:white }
+  button, summary, select { cursor:pointer }
+  button { font-weight:600; transition:background .15s }
+  button:hover, summary:hover { background:#f1efeb }
+  .primary { background:#212023; border-color:#212023; color:white }
+  .primary:hover { background:#413d40 }
+  .welcome { margin:4vh auto; width: min(94%,1220px); min-height:92vh; display:grid; grid-template-columns:1.04fr 1fr; background:white; border:1px solid #e8e5de; border-radius:28px; overflow:hidden }
+  .brand { display:flex; align-items:center; gap:9px; font-size:24px; font-weight:700; letter-spacing:-.05em }
+  .cover { display:flex; flex-direction:column; background:#fff0d9; padding:46px 8% 0; justify-content:space-between }
+  h1, h2 { font-weight:650; line-height:1; letter-spacing:-.055em; margin:0 }
+  .cover h1 { font-size:clamp(54px,6.1vw,88px); margin:68px 0 0; position:relative; z-index:1 }
+  .art { width:119.05%; margin:-2% -9.525% 0; display:block }
+  .access { padding:60px 10%; display:grid; place-items:center }
+  .access > div { width:100%; max-width:365px }
+  .access h2 { font-size:36px }
+  .access p { color:#6c6969; margin:12px 0 32px }
+  .access button, .access input { width:100% }
+  .access .primary { display:flex; justify-content:space-between; padding-inline:20px }
+  .access input { margin-top:7px; font-weight:400; font-size:16px }
+  .note { display:block; font-size:13px; color:#686567; margin:12px 0 }
+  label { display:block; font-weight:600; font-size:14px; margin:18px 0 }
+  .or { display:flex; align-items:center; gap:14px; color:#716f70; font-size:13px; margin:30px 0 24px }
+  .or::before, .or::after { content:""; height:1px; background:#ece9e6; flex:1 }
+  summary { list-style:none; border-radius:8px; padding:6px; text-align:center }
+  .register summary { margin-top:18px; font-size:14px; font-weight:600; color:#b0390d }
+  .workspace { max-width:900px; margin:auto; padding:0 24px 60px }
+  header,.account,.composer,article,nav,.task { display:flex; align-items:center; gap:14px }
+  header { justify-content:space-between; padding:27px 0 }
+  .account { font-size:14px; color:#686566; min-width:0 }
+  .account span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  .link { padding:7px 12px; white-space:nowrap }
+  .summary { border-radius:20px; background:#fff0d9 url('/sunrise.svg') no-repeat right center / auto 100%; padding:35px }
+  .summary small { font-size:11px; font-weight:700; letter-spacing:.12em }
+  .summary h1 { font-size:56px; margin:12px 0 }
+  .summary p { margin:22px 0 0; font-size:14px; font-weight:600 }
+  progress { accent-color:#e75019; width:182px; height:12px }
+  .composer { margin:22px 0 30px; background:white; padding:10px; border-radius:14px; border:1px solid #dedcd9; gap:8px }
+  .composer input { flex:1; border:none }
+  .composer button { white-space:nowrap }
+  nav { border-bottom:1px solid #dad8d5; gap:6px; margin-bottom:8px }
+  nav button { font-size:14px; padding:12px; border:0; border-bottom:2px solid transparent; border-radius:0; color:#666; background:transparent }
+  nav span { background:#e9e7e2; padding:1px 6px; font-size:12px; border-radius:5px; margin-left:3px }
+  nav button[aria-pressed=true] { border-color:#f34d12; color:#212023 }
+  article { border-bottom:1px solid #dedcd7; padding:14px 5px }
+  article > form { flex:1; min-width:0 }
+  .task { padding:8px 0; background:transparent; border:none; font-weight:500; text-align:left; width:100% }
+  .box { width:22px; height:22px; flex:none; border-radius:7px; border:1.5px solid #aaa7a3; display:grid; place-content:center }
+  .title { overflow-wrap:anywhere }
+  .task[aria-pressed=true] .title { color:#736f69; text-decoration:line-through }
+  .task[aria-pressed=true] .box { color:white; background:#393733; border-color:#393733 }
+  .category { font-size:12px; font-weight:600; padding:3px 9px; background:#ffe5cf; color:#8f4113; border-radius:7px }
+  .category[data-category=Engineering] { background:#dfe9ff; color:#264f90 }
+  .category[data-category=Design] { background:#eee2ff; color:#724091 }
+  .category[data-category=Marketing] { background:#ddeee2; color:#355f41 }
+  article details { position:relative }
+  article summary { font-size:12px; color:#64615c; padding:10px }
+  article details form { position:absolute; z-index:2; right:0; top:95%; white-space:nowrap }
+  article details button { font-size:14px; color:#b22a09; box-shadow:0 6px 20px #0001 }
+  .empty, footer { text-align:center; color:#686461; margin-top:38px; font-size:14px }
+  p[role=alert] { padding:10px; color:#912d13; background:#fff1df; border-radius:8px }
+  @media (max-width: 800px) {
+    .welcome { grid-template-columns:1fr; max-width:520px; min-height:0; margin:14px auto; border-radius:18px }
+    .cover { padding:26px; background:#fff0d9 url('/sunrise.svg') right bottom / auto 75% no-repeat }
+    .cover h1 { font-size:36px; margin:35px 0 0; letter-spacing:-.04em }
+    .art { display:none }
+    .access { padding:36px 7% }
+    .access h2 { font-size:30px }
+    .workspace { padding-inline:16px }
+    .summary { background-size:55% auto; background-position:right bottom; padding:24px }
+    .summary h1 { font-size:40px }
+    progress { width:120px }
+  }
+  @media (max-width: 560px) {
+    .account span { display:none }
+    .cover { background-size:52% auto }
+    .composer { flex-wrap:wrap }
+    .composer input { flex:1 0 100% }
+    .composer select { flex:1 }
+    .composer button, .composer select { font-size:14px; padding:10px }
+    article { flex-wrap:wrap; gap:3px 8px }
+    article > form { flex-basis:80% }
+    article details { order:1 }
+    .category { order:2; margin-left:36px }
+    nav button { padding:10px 6px }
+    .summary { padding:16px; background-size:46% auto }
+    .summary p { margin-top:12px }
+  }
+</style>

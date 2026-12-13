@@ -8,7 +8,7 @@ use std::{
 use zidren::{Mode, config, load};
 
 #[derive(Parser)]
-#[command(version, about = "Zidren Â· Rust web framework")]
+#[command(name = "zidren", version, about = "Zidren · Rust web framework")]
 struct Cli {
     #[command(subcommand)]
     command: Action,
@@ -16,7 +16,11 @@ struct Cli {
 #[derive(Subcommand)]
 enum Action {
     /// Create a new application in a fresh directory.
-    New { path: PathBuf },
+    New {
+        path: PathBuf,
+        #[arg(long, value_enum, default_value = "minimal")]
+        template: Template,
+    },
     /// Compile and serve pages locally. Refresh after saving.
     Dev {
         #[arg(long, default_value = "127.0.0.1")]
@@ -42,13 +46,17 @@ enum Database {
     /// Apply pending migrations to ZIDREN_DB or .zidren/app.sqlite3.
     Migrate,
 }
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Template {
+    Minimal,
+    Studio,
+}
 macro_rules! template {
-    ($($file:literal),+ $(,)?)=>{
-        &[$(($file,include_str!(concat!("../../../templates/minimal/",$file)))),+]
+    ($root:literal; $($file:literal),+ $(,)?)=>{
+        &[$(($file,include_str!(concat!("../../../",$root,"/",$file)))),+]
     }
 }
-const STARTER: &[(&str, &str)] = template![
-    "zidren.toml",
+const STARTER: &[(&str, &str)] = template!["templates/minimal";
     "app/routes/layout.zidren",
     "app/routes/page.zidren",
     "app/components/Card.zidren",
@@ -63,7 +71,12 @@ const STARTER: &[(&str, &str)] = template![
     "public/zidren.svg",
 ];
 
-fn new(path: &Path) -> Result<()> {
+const STUDIO: &[(&str, &str)] = template!["examples/studio";
+    "app/routes/page.zidren", "app/routes/server.rs", "public/favicon.svg",
+    "public/sunrise.svg","database/migrations/001_tasks.sql"
+];
+
+fn new(path: &Path, template: Template) -> Result<()> {
     let name = path
         .file_name()
         .and_then(|v| v.to_str())
@@ -77,7 +90,11 @@ fn new(path: &Path) -> Result<()> {
     );
     fs::create_dir(path)
         .with_context(|| format!("Cannot create {}. Choose a new directory.", path.display()))?;
-    for (name, content) in STARTER {
+    let files = match template {
+        Template::Minimal => STARTER,
+        Template::Studio => STUDIO,
+    };
+    for (name, content) in files {
         let file = path.join(name);
         fs::create_dir_all(file.parent().unwrap())?;
         fs::write(file, content)?;
@@ -99,7 +116,7 @@ fn new(path: &Path) -> Result<()> {
 async fn main() -> Result<()> {
     let root = std::env::current_dir()?;
     match Cli::parse().command {
-        Action::New { path } => new(&path)?,
+        Action::New { path, template } => new(&path, template)?,
         Action::Db {
             command: Database::Migrate,
         } => {
@@ -122,7 +139,7 @@ async fn main() -> Result<()> {
                 println!("  {route}")
             }
             println!(
-                "OK Â· {} routes, {} templates",
+                "OK · {} routes, {} templates",
                 site.routes.len(),
                 site.templates.len()
             );
