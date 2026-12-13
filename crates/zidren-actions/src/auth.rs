@@ -17,6 +17,7 @@ pub struct Context {
     pub(super) token: String,
     pub(super) changed: bool,
     pub(super) mailer: mail::Mailer,
+    providers: Arc<[AuthProvider]>,
     pub(super) notice: String,
     pub(super) redirect: Option<Uri>,
 }
@@ -34,6 +35,7 @@ impl Context {
         query: Query,
         token: Option<&str>,
         mailer: mail::Mailer,
+        providers: Arc<[AuthProvider]>,
     ) -> Result<Self> {
         let mut ctx = Self {
             db,
@@ -44,6 +46,7 @@ impl Context {
             token: String::new(),
             changed: false,
             mailer,
+            providers,
             notice: String::new(),
             redirect: None,
         };
@@ -65,26 +68,43 @@ impl Context {
         ctx.rotate(None)?;
         Ok(ctx)
     }
+    /// Enabled sign-in choices, safe to serialize into the page.
+    pub fn auth_providers(&self) -> &[AuthProvider] {
+        &self.providers
+    }
+
     fn rotate(&mut self, user: Option<User>) -> Result<()> {
         self.rotate_checked(user, None)
     }
     fn rotate_checked(&mut self, user: Option<User>, checked_hash: Option<&str>) -> Result<()> {
+        self.rotate_with(|tx| {
+            // A concurrent reset must win over a login that checked the old hash.
+            if let (Some(user), Some(hash)) = (&user, checked_hash)
+                && !tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM zidren_users WHERE id=?1 AND password_hash=?2)",
+                    params![user.id, hash],
+                    |r| r.get::<_, bool>(0),
+                )?
+            {
+                return Err(invalid("Invalid email or password."));
+            }
+            Ok(user)
+        })
+    }
+
+    pub(super) fn rotate_with(
+        &mut self,
+        resolve: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<Option<User>>,
+    ) -> Result<()> {
         let token = random_token();
-        let tx = self.db.transaction()?;
+        let tx = self
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let user = resolve(&tx)?;
         tx.execute(
             "DELETE FROM zidren_sessions WHERE token_hash=?1 OR expires<=unixepoch()",
             [digest(&self.token)],
         )?;
-        // A concurrent reset must win over a login that checked the old hash.
-        if let (Some(user), Some(hash)) = (&user, checked_hash)
-            && !tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM zidren_users WHERE id=?1 AND password_hash=?2)",
-                params![user.id, hash],
-                |r| r.get::<_, bool>(0),
-            )?
-        {
-            return Err(invalid("Invalid email or password."));
-        }
         let ttl = if user.is_some() { 604800 } else { 3600 };
         tx.execute(
             "INSERT INTO zidren_sessions VALUES(?1,?2,unixepoch()+?3)",

@@ -21,7 +21,11 @@ struct Rename {
 
 pub fn load(ctx: &Context) -> Result<Data> {
     let Some(user) = &ctx.user else {
-        return Ok(json!({"signed_in":false,"mail":ctx.mail_enabled()}));
+        return Ok(json!({
+            "signed_in": false,
+            "mail": ctx.mail_enabled(),
+            "providers": ctx.auth_providers()
+        }));
     };
     let tasks = app::tasks(ctx)?;
     let completed = tasks.iter().filter(|t| t["done"] == true).count();

@@ -177,6 +177,10 @@ version="2"
     if native {
         bundle!("zidren-actions");
         write(
+            &dir.join("zidren-actions/src/oauth.rs"),
+            include_str!("../../zidren-actions/src/oauth.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/orm.rs"),
             include_str!("../../zidren-actions/src/orm.rs"),
         )?;

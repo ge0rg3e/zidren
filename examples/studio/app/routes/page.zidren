@@ -77,6 +77,9 @@
         </form>
         <small class="note">Private sample tasks. Signing out clears this demo.</small>
         <div class="or">or use your account</div>
+        {#each data.providers as provider}
+          <a class="provider" href={provider.url} data-reload>Continue with {provider.name}</a>
+        {/each}
         <form action={actions.login}>
           <label>Email<input type="email" name="email" autocomplete="username" placeholder="name@company.com" required /></label>
           <label>Password<input type="password" name="password" autocomplete="current-password" required /></label>
@@ -121,6 +124,8 @@
   .access p { color:#6c6969; margin:12px 0 32px }
   .access button, .access input { width:100% }
   .access .primary { display:flex; justify-content:space-between; padding-inline:20px }
+  .provider { display:block; text-align:center; font-weight:600; padding:11px 14px; margin-bottom:10px; border:1px solid #dad8d4; border-radius:10px }
+  .provider:hover { background:#f1efeb }
   .access input { margin-top:7px; font-weight:400; font-size:16px }
   .note { display:block; font-size:13px; color:#686567; margin:12px 0 }
   label { display:block; font-weight:600; font-size:14px; margin:18px 0 }
