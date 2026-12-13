@@ -11,6 +11,7 @@ pub use oauth::AuthProvider;
 pub mod orm;
 mod recovery;
 mod sessions;
+mod two_factor;
 pub use auth::{Context, User};
 use axum::{
     Router,
@@ -32,6 +33,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+pub use two_factor::TwoFactorSetup;
 use zidren_router::{Params, decode, resolve};
 pub use zidren_runtime::Query;
 use zidren_runtime::{ParamsData, RenderMode, Value, local_path};
@@ -102,6 +104,7 @@ struct App {
     mailer: mail::Mailer,
     oauth: oauth::Providers,
     auth_api: auth_api::Endpoints,
+    factor_key: Option<Arc<two_factor::Key>>,
     secure: bool,
     site: LiveSite,
 }
@@ -213,6 +216,7 @@ impl App {
         let enhanced = post && headers.get("x-zidren-action").is_some_and(|v| v == "1");
         let response = if post
             && validation_error.is_none()
+            && ctx.recovery_codes.is_empty()
             && (!enhanced || ctx.redirect.is_some())
         {
             let destination = ctx.redirect.as_ref().unwrap_or(uri);
@@ -261,6 +265,8 @@ impl App {
                 let mut public = json!({
                     "signed_in": session.is_some(),
                     "session": session,
+                    "two_factor_available": ctx.factor_key.is_some(),
+                    "recovery_codes": ctx.recovery_codes,
                     "providers": ctx.auth().providers(),
                     "mail_enabled": ctx.mail_enabled(),
                     "mail_preview": ctx.mail_preview()
@@ -268,6 +274,13 @@ impl App {
                 if site.session_routes.contains(route) {
                     public["sessions"] = json!(ctx.auth().list_sessions()?);
                 }
+                let setup =
+                    if auth.is_some_and(|actions| actions.contains("auth.confirm_two_factor")) {
+                        ctx.auth().two_factor_setup()?
+                    } else {
+                        None
+                    };
+                public["two_factor_setup"] = json!(setup.unwrap_or_default());
                 data.insert(
                     "$auth".into(),
                     Value::try_from(public).map_err(Error::Internal)?,
@@ -339,6 +352,7 @@ impl App {
             self.oauth.public.clone(),
         )?;
         ctx.device = sessions::device_label(headers);
+        ctx.factor_key = self.factor_key.clone();
         Ok(ctx)
     }
 }
@@ -415,7 +429,16 @@ pub async fn serve_with_orm(
             "Bind to loopback or configure HTTPS and set ZIDREN_HTTPS=1",
         ));
     }
+    let local_setup = dev
+        && listener.local_addr()?.ip().is_loopback()
+        && site.borrow().as_ref().is_ok_and(|s| {
+            s.auth_routes
+                .values()
+                .any(|a| a.contains("auth.begin_two_factor"))
+        });
+    let factor_key = two_factor::configure(&db, local_setup)?;
     let app = Arc::new(App {
+        factor_key,
         db,
         orm,
         routes,

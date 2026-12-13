@@ -110,8 +110,18 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         for field in ["id", "email"] {
             add(field, 10, "Signed-in user");
         }
+    } else if prefix.ends_with("auth.two_factor_setup.") {
+        for field in ["pending", "secret", "qr_path", "view_box"] {
+            add(field, 10, "Pending authenticator setup");
+        }
     } else if prefix.ends_with("auth.session.") {
-        for field in ["user", "guest", "email_verified", "has_password"] {
+        for field in [
+            "user",
+            "guest",
+            "email_verified",
+            "has_password",
+            "two_factor_enabled",
+        ] {
             add(field, 10, "Current session (guard with auth.signed_in)");
         }
     } else if prefix.ends_with("auth.") {

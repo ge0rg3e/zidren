@@ -7,6 +7,7 @@ pub struct Session {
     pub email_verified: bool,
     pub guest: bool,
     pub has_password: bool,
+    pub two_factor_enabled: bool,
 }
 
 pub struct Auth<'a>(&'a Context);
@@ -23,6 +24,10 @@ impl Context {
 }
 
 impl<'a> Auth<'a> {
+    pub fn two_factor_setup(&self) -> Result<Option<TwoFactorSetup>> {
+        two_factor::setup(self.0)
+    }
+
     pub fn list_sessions(&self) -> Result<Vec<ActiveSession>> {
         sessions::list(self.0)
     }
@@ -36,7 +41,8 @@ impl<'a> Auth<'a> {
             .query_row(
                 "SELECT password_hash<>'',
                 EXISTS(SELECT 1 FROM zidren_verified WHERE user_id=?1 AND email=?2),
-                EXISTS(SELECT 1 FROM zidren_guests WHERE id=?1)
+                EXISTS(SELECT 1 FROM zidren_guests WHERE id=?1),
+                EXISTS(SELECT 1 FROM zidren_totp WHERE user_id=?1)
              FROM zidren_users WHERE id=?1 AND email=?2",
                 rusqlite::params![user.id, user.email],
                 |row| {
@@ -45,6 +51,7 @@ impl<'a> Auth<'a> {
                         has_password: row.get(0)?,
                         email_verified: row.get(1)?,
                         guest: row.get(2)?,
+                        two_factor_enabled: row.get(3)?,
                     })
                 },
             )
@@ -58,6 +65,32 @@ impl<'a> Auth<'a> {
 }
 
 impl AuthMut<'_> {
+    pub fn sign_in_email_with_code(
+        &mut self,
+        email: &str,
+        password: &str,
+        code: &str,
+    ) -> Result<()> {
+        self.require_anonymous()?;
+        self.0.login_with_code(email, password, code)
+    }
+
+    pub fn begin_two_factor(&mut self, password: &str) -> Result<()> {
+        two_factor::begin(self.0, password)
+    }
+
+    pub fn confirm_two_factor(&mut self, code: &str) -> Result<Vec<String>> {
+        two_factor::change(self.0, two_factor::Change::Confirm, code)
+    }
+
+    pub fn regenerate_recovery_codes(&mut self, password: &str, code: &str) -> Result<Vec<String>> {
+        two_factor::change(self.0, two_factor::Change::Regenerate(password), code)
+    }
+
+    pub fn disable_two_factor(&mut self, password: &str, code: &str) -> Result<()> {
+        two_factor::change(self.0, two_factor::Change::Disable(password), code).map(|_| ())
+    }
+
     /// Revoke one other active session belonging to this account.
     pub fn revoke_session(&mut self, id: &str) -> Result<()> {
         sessions::revoke(self.0, Some(id)).map(|_| ())
@@ -173,6 +206,15 @@ impl Endpoints {
 struct Credentials {
     email: String,
     password: String,
+    #[serde(default)]
+    code: String,
+}
+
+#[derive(serde::Deserialize)]
+struct FactorChange {
+    current_password: String,
+    #[serde(default)]
+    code: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -209,12 +251,37 @@ pub(super) fn submit(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
         "auth.sign_in_email" | "auth.sign_up_email" => {
             let input: Credentials = form.parse()?;
             if name == "auth.sign_in_email" {
-                ctx.auth_mut().sign_in_email(&input.email, &input.password)
+                ctx.auth_mut()
+                    .sign_in_email_with_code(&input.email, &input.password, &input.code)
             } else {
                 ctx.auth_mut().sign_up_email(&input.email, &input.password)
             }
         }
         "auth.sign_out" => ctx.auth_mut().sign_out(),
+        "auth.begin_two_factor" => {
+            let input: FactorChange = form.parse()?;
+            ctx.auth_mut().begin_two_factor(&input.current_password)
+        }
+        "auth.confirm_two_factor" => {
+            ctx.recovery_codes = ctx
+                .auth_mut()
+                .confirm_two_factor(&form.parse::<Verification>()?.code)?;
+            Ok(())
+        }
+        "auth.regenerate_recovery_codes" => {
+            let input: FactorChange = form.parse()?;
+            ctx.recovery_codes = ctx
+                .auth_mut()
+                .regenerate_recovery_codes(&input.current_password, &input.code)?;
+            Ok(())
+        }
+        "auth.disable_two_factor" => {
+            let input: FactorChange = form.parse()?;
+            ctx.auth_mut()
+                .disable_two_factor(&input.current_password, &input.code)?;
+            ctx.success("Two-factor authentication disabled.");
+            Ok(())
+        }
         "auth.revoke_session" => {
             let target: SessionTarget = form.parse()?;
             ctx.auth_mut().revoke_session(&target.id)?;
@@ -338,7 +405,11 @@ impl Endpoint {
                         serde_json::from_slice(body).map_err(|_| Error::BadJson)?;
                     let mut auth = ctx.auth_mut();
                     if matches!(self, Self::SignIn) {
-                        auth.sign_in_email(&credentials.email, &credentials.password)?;
+                        auth.sign_in_email_with_code(
+                            &credentials.email,
+                            &credentials.password,
+                            &credentials.code,
+                        )?;
                     } else {
                         auth.sign_up_email(&credentials.email, &credentials.password)?;
                     }

@@ -178,6 +178,10 @@ version="2"
     if native {
         bundle!("zidren-actions");
         write(
+            &dir.join("zidren-actions/src/two_factor.rs"),
+            include_str!("../../zidren-actions/src/two_factor.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/auth_api.rs"),
             include_str!("../../zidren-actions/src/auth_api.rs"),
         )?;

@@ -75,7 +75,9 @@ def main(root):
     fields = {entry["label"] for entry in replies[10]["result"]}
     assert {"request_verification", "verify_email", "request_password_reset", "reset_password"} <= actions
     assert {"revoke_session", "revoke_other_sessions", "change_password"} <= actions
-    assert "has_password" in {entry["label"] for entry in replies[11]["result"]}
+    assert {"begin_two_factor", "confirm_two_factor", "regenerate_recovery_codes", "disable_two_factor"} <= actions
+    assert {"two_factor_available", "two_factor_setup", "recovery_codes"} <= fields
+    assert {"has_password", "two_factor_enabled"} <= {entry["label"] for entry in replies[11]["result"]}
     assert {"mail_enabled", "mail_preview", "sessions"} <= fields and not fields & actions
     assert replies[7]["error"]["code"] == -32601 and replies[8]["result"] is None
     assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 0, 1, 0, 0], diagnostics

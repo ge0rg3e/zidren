@@ -19,6 +19,10 @@ pub const AUTH_ACTIONS: &[&str] = &[
     "request_password_reset",
     "reset_password",
     "change_password",
+    "begin_two_factor",
+    "confirm_two_factor",
+    "disable_two_factor",
+    "regenerate_recovery_codes",
 ];
 pub const AUTH_FIELDS: &[&str] = &[
     "signed_in",
@@ -27,6 +31,9 @@ pub const AUTH_FIELDS: &[&str] = &[
     "providers",
     "mail_enabled",
     "mail_preview",
+    "two_factor_available",
+    "two_factor_setup",
+    "recovery_codes",
 ];
 
 /// Keep source offsets for editors without parsing the CLI's formatted error.

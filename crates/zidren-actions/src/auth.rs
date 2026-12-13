@@ -16,6 +16,8 @@ pub struct Context {
     pub user: Option<User>,
     pub(super) token: String,
     pub(super) device: String,
+    pub(super) factor_key: Option<Arc<two_factor::Key>>,
+    pub(super) recovery_codes: Vec<String>,
     pub(super) changed: bool,
     pub(super) mailer: mail::Mailer,
     providers: Arc<[AuthProvider]>,
@@ -46,6 +48,8 @@ impl Context {
             user: None,
             token: String::new(),
             device: "Unknown device".into(),
+            factor_key: None,
+            recovery_codes: Vec::new(),
             changed: false,
             mailer,
             providers,
@@ -76,22 +80,7 @@ impl Context {
     }
 
     fn rotate(&mut self, user: Option<User>) -> Result<()> {
-        self.rotate_checked(user, None)
-    }
-    fn rotate_checked(&mut self, user: Option<User>, checked_hash: Option<&str>) -> Result<()> {
-        self.rotate_with(|tx| {
-            // A concurrent reset must win over a login that checked the old hash.
-            if let (Some(user), Some(hash)) = (&user, checked_hash)
-                && !tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM zidren_users WHERE id=?1 AND password_hash=?2)",
-                    params![user.id, hash],
-                    |r| r.get::<_, bool>(0),
-                )?
-            {
-                return Err(invalid("Invalid email or password."));
-            }
-            Ok(user)
-        })
+        self.rotate_with(|_| Ok(user))
     }
 
     pub(super) fn rotate_with(
@@ -200,6 +189,10 @@ impl Context {
         self.rotate(Some(User { id, email }))
     }
     pub fn login(&mut self, email: &str, password: &str) -> Result<()> {
+        self.login_with_code(email, password, "")
+    }
+
+    pub fn login_with_code(&mut self, email: &str, password: &str, code: &str) -> Result<()> {
         let email = normalize(email)?;
         self.limit(&email)?;
         if password.len() > 512 {
@@ -220,11 +213,19 @@ impl Context {
             return Err(invalid("Invalid email or password."));
         };
         verify_password(password, &hash, "Invalid email or password.")?;
-        self.db.execute(
-            "DELETE FROM zidren_attempts WHERE account=?1",
-            [digest(&email)],
-        )?;
-        self.rotate_checked(Some(User { id, email }), Some(&hash))
+        let key = self.factor_key.clone();
+        self.rotate_with(|tx| {
+            // Recheck the password hash and factor under the same lock as session issuance.
+            if !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM zidren_users WHERE id=?1 AND password_hash=?2 AND email=?3)",
+                params![id, hash, email], |row| row.get::<_,bool>(0),
+            )? {
+                return Err(invalid("Invalid email or password."));
+            }
+            two_factor::check_login(tx, id, key.as_deref(), code)?;
+            tx.execute("DELETE FROM zidren_attempts WHERE account=?1", [digest(&email)])?;
+            Ok(Some(User { id, email }))
+        })
     }
 
     /// Replace the password and all sessions atomically, issuing a fresh session to this caller.
@@ -272,7 +273,7 @@ impl Context {
     }
 }
 
-fn verify_password(password: &str, hash: &str, message: &str) -> Result<()> {
+pub(super) fn verify_password(password: &str, hash: &str, message: &str) -> Result<()> {
     if password.len() > 512 {
         return Err(invalid(message));
     }

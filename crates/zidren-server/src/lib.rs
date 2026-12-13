@@ -287,7 +287,9 @@ impl Site {
                     (
                         "$auth",
                         serde_json::json!({"signed_in":false,"session":null,"sessions":[],"providers":[],
-                            "mail_enabled":false,"mail_preview":false}),
+                            "mail_enabled":false,"mail_preview":false,
+                            "two_factor_available":false,"two_factor_setup":{"pending":false},
+                            "recovery_codes":[]}),
                     ),
                     (
                         "form",

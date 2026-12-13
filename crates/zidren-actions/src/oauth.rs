@@ -403,7 +403,12 @@ impl Provider {
             )? {
                 return Err(Error::Forbidden);
             }
-            identity.resolve(tx, &self.namespace).map(Some)
+            let user = identity.resolve(tx, &self.namespace)?;
+            // A provider callback alone cannot satisfy a local second factor.
+            if two_factor::enabled(tx, user.id)? {
+                return Err(Error::Forbidden);
+            }
+            Ok(Some(user))
         })
     }
 
