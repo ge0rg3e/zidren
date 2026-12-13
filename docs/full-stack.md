@@ -68,7 +68,17 @@ The loader returns JSON. Template fields resolve at render time. Supported value
 
 The [Studio example](../examples/studio) uses `ctx.register`, `ctx.login`, `ctx.guest` and `ctx.logout`. `ctx.require_user()?` returns an authenticated identity. Scope every private query to that identity. Guest users are authenticated and can be distinguished with `ctx.is_guest()?`. Signing out of a guest workspace deletes the guest user and dependent records with cascading foreign keys. A new guest sign-in also removes expired guest accounts.
 
-Passwords use Argon2id. Session tokens rotate at sign-in and sign-out. Login and registration share an eight-attempt limit per email address per five minutes. There is no email verification, password recovery, MFA or OAuth in this preview.
+Passwords use Argon2id. Session tokens rotate at sign-in and sign-out. Login and registration share an eight-attempt limit per email address per five minutes. Studio also supports email verification and password recovery. MFA and OAuth are still planned.
+
+## Email and recovery
+
+In Studio, create an account, choose **Verify email** and request a code. Open another terminal in the app directory and run `zidren mail`. Copy the newest code into the form. To try password recovery, sign out and choose **Forgot password?**. Local development on loopback writes test messages under `.zidren/mail/`. These files contain plaintext codes. Keep the directory private and out of version control. The CLI shows the last 15 minutes. A subsequent delivery removes expired previews.
+
+The [account handler](../examples/studio/app/routes/account/server.rs) uses `ctx.request_verification()` and `ctx.verify_email(code)` for a signed-in account. Call `ctx.email_verified()?` in any handler that requires verification. Studio allows unverified users to manage their own tasks.
+
+Use `ctx.request_password_reset(email)` and `ctx.reset_password(code, password)` for recovery. Studio returns the same confirmation for registered and unknown addresses. Codes expire in 15 minutes. Issuing another code for the same purpose replaces the first. Resetting the password revokes all sessions and outstanding codes for the account. Use `ctx.success(message)` to show `{form.success}` after a successful action.
+
+Production builds disable delivery by default. Configure `ZIDREN_SMTP_HOST`, `ZIDREN_SMTP_USER`, `ZIDREN_SMTP_PASSWORD` and `ZIDREN_MAIL_FROM` together for authenticated SMTP with implicit TLS on port 465. Use a bare sender address. A bounded in-memory queue decouples delivery from the request. Queued mail is lost on shutdown and failed deliveries are logged without retries. Add upstream request limits and monitor delivery failures before deployment.
 
 ## Operations
 

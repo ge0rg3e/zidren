@@ -43,7 +43,7 @@ Run `zidren dev` from either of these directories. You can run both in separate 
 | [Playground](examples/playground) | [Interface kit](http://127.0.0.1:3000/ui) | Toggle switches, dismiss a notice and inspect component source |
 | [Studio](examples/studio) | [Daymark](http://127.0.0.1:3001/) | Try a private guest workspace or register to save tasks across sessions |
 
-The Studio template includes native Rust handlers, password registration, session cookies, SQLite migrations and a working task manager. The initial Rust build can take a few minutes. In a fresh directory, create your own copy with
+Studio includes Rust handlers, registration, email verification, password recovery, session cookies and a SQLite task manager. Run `zidren mail` in the app directory to see local codes. The initial Rust build can take a few minutes. In a fresh directory, create your own copy with
 
 ```sh
 zidren new dashboard --template studio
@@ -77,6 +77,12 @@ Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `d
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
 - [Brand assets](brand/)
 
+### Production assets
+
+`zidren build` minifies the runtime and component styles, compacts template indentation and optimizes JavaScript and CSS in `public/`. Static pages load no client runtime. Interactive pages load the smaller bindings module or the version with form actions. Generated assets use content hashes and a one-year immutable cache. Component CSS with relative URLs stays inline to preserve the base path.
+
+The executable serves precompressed static assets to clients that accept gzip when compression reduces the size. `zidren dev` keeps sources readable. The optimizers are part of the CLI and run at build time.
+
 ## Verify a checkout
 
 ```sh
@@ -86,3 +92,5 @@ cargo test --workspace --locked
 ```
 
 After installing the current CLI, run `python tests/smoke.py` to verify scaffolding, live compilation, recovery and standalone rendering. Build the Studio example with `zidren build` from `examples/studio`, then run `python tests/studio.py` from the repository root to verify migrations, form validation, account isolation and persistence in a temporary directory.
+
+With Playwright for Python and Chromium installed, `python tests/studio_browser.py` verifies that actions update the current page without navigation. After running `zidren dev` in `examples/studio` at least once with the current CLI, use `python tests/recovery.py` to exercise the development binary and local mail in a disposable project.
