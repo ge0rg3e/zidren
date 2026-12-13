@@ -11,6 +11,10 @@
     "prefix": "zeach",
     "body": ["{#each $1 as $2}", "  {$2}", "{/each}"]
   },
+  "Indexed loop with empty state": {
+    "prefix": "zeachindex",
+    "body": ["{#each ${1:items} as ${2:item}, ${3:i}}", "  <p>{$3 + 1}. {$2}</p>", "{:else}", "  <p>${4:No items yet.}</p>", "{/each}"]
+  },
   "Document head": {
     "prefix": "zhead",
     "body": "<zidren:head title=\"$1\" description=\"$2\" />"

@@ -27,6 +27,7 @@ def main(root):
     source += '\r\n{auth.organization.name}'
     source += '\r\n{auth.organization.transfer.status}'
     source += '\r\n{name.trim().contains("z")}'
+    source += '\r\n{#each ["a as b"] as item, i (item)}\r\n{i + 1} {item}\r\n{:else}{name}{/each}'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -50,6 +51,10 @@ def main(root):
         request(13, "completion", line=7, char=len("{auth.organization.transfer.")),
         request(14, "completion", line=8, char=len("{name.trim().")),
         request(15, "hover", line=8, char=len("{name.trim().con")),
+        request(16, "completion", line=10, char=1),
+        request(17, "definition", line=10, char=1),
+        request(18, "hover", line=10, char=1),
+        request(19, "completion", line=11, char=len("{:else}{")),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source),
@@ -81,6 +86,10 @@ def main(root):
     assert {item["label"] for item in replies[14]["result"]} == {
         "trim", "is_empty", "contains", "starts_with", "ends_with", "to_uppercase", "to_lowercase"}
     assert "contains(text)" in replies[15]["result"]["contents"]["value"]
+    assert {"item", "i"} <= {item["label"] for item in replies[16]["result"]}
+    assert replies[17]["result"]["range"]["start"] == {"line": 9, "character": len('{#each ["a as b"] as item, ')}
+    assert "Zero-based" in replies[18]["result"]["contents"]["value"]
+    assert not {"item", "i"} & {item["label"] for item in replies[19]["result"]}
     actions = {entry["label"] for entry in replies[9]["result"]}
     fields = {entry["label"] for entry in replies[10]["result"]}
     assert {"request_verification", "verify_email", "request_password_reset", "reset_password"} <= actions

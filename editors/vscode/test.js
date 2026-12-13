@@ -23,6 +23,9 @@ async function main() {
     ['{#if count > 0}', "#if", "keyword.control.zidren"],
     ['<p>{query.q}</p>', "query", "variable.language.zidren"],
     ['{/if}', "/if", "keyword.control.zidren"],
+    ['{#each items as item, i (item.id)}', "#each", "keyword.control.zidren"],
+    ['{:else}', ":else", "keyword.control.zidren"],
+    ['{/each}', "/each", "keyword.control.zidren"],
     ['<style>p { color: red }</style>', "color", "source.css"]
   ]) {
     const result = language.tokenizeLine(line, state);

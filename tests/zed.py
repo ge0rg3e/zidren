@@ -33,6 +33,7 @@ def main():
 </script>
 <zidren:head title={label} />
 {#if count > 0}<Card title={label} />{/if}
+{#each items as item, i (item.id)}<p>{i + 1}</p>{:else}Empty{/each}
 <style>p { color: red }</style>"""
     tree = parser.parse(fixture)
     assert not tree.root_node.has_error
@@ -43,7 +44,7 @@ def main():
         captures[path.stem] = {key: {node.text.strip() for node in nodes}
                                for key, nodes in groups.items()}
     assert b"Card" in captures["highlights"]["type"]
-    assert {b"if", b"zidren:head"} <= captures["highlights"]["keyword"]
+    assert {b"if", b"each", b"else", b"zidren:head"} <= captures["highlights"]["keyword"]
     assert {b"Card", b"script", b"style"} <= captures["outline"]["name"]
     assert {b"count > 0", b"label", b"p { color: red }",
             b"prop label\n  let mut count = 0"} <= captures["injections"]["content"]

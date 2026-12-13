@@ -251,7 +251,7 @@ pub(super) fn answer(server: &Server, method: &str, params: &Json) -> Option<Jso
     let doc = server.open.get(&path)?;
     let project = server.projects.get(&doc.root)?;
     let text = &doc.text;
-    let symbols = declarations(text);
+    let mut symbols = declarations(text);
     if method == "textDocument/documentSymbol" {
         return Some(Json::Array(
             symbols
@@ -264,6 +264,21 @@ pub(super) fn answer(server: &Server, method: &str, params: &Json) -> Option<Jso
         ));
     }
     let at = offset(text, &params["position"])?;
+    let file = path.to_string_lossy().replace('\\', "/");
+    if text[..at].contains("{#each ") {
+        for binding in zidren_compiler::loop_bindings_at(&file, text, &project.signatures, at) {
+            symbols.push(Symbol {
+                name: binding.name,
+                detail: if binding.is_index {
+                    "Zero-based row index"
+                } else {
+                    "Current list item"
+                },
+                start: binding.start,
+                kind: 13,
+            });
+        }
+    }
     if method == "textDocument/completion" {
         return Some(completions(doc, project, at, &symbols));
     }
