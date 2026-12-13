@@ -36,7 +36,7 @@
   ],
   "repository": {
     "expression": {
-      "begin": "\\{([#/:](?:if|else|each)\\b)?", "end": "\\}",
+      "begin": "\\{(:else if\\b|[#/:](?:if|else|each)\\b)?", "end": "\\}",
       "beginCaptures": { "1": { "name": "keyword.control.zidren" } },
       "contentName": "source.zidren",
       "patterns": [{ "include": "#code" }]

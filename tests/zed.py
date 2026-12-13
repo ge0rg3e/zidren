@@ -32,7 +32,7 @@ def main():
   let mut count = 0
 </script>
 <zidren:head title={label} />
-{#if count > 0}<Card title={label} />{/if}
+{#if count > 0}<Card title={label} />{:else if count == 0}Zero{:else}Negative{/if}
 {#each items as item, i (item.id)}<p>{i + 1}</p>{:else}Empty{/each}
 <style>p { color: red }</style>"""
     tree = parser.parse(fixture)
@@ -46,7 +46,7 @@ def main():
     assert b"Card" in captures["highlights"]["type"]
     assert {b"if", b"each", b"else", b"zidren:head"} <= captures["highlights"]["keyword"]
     assert {b"Card", b"script", b"style"} <= captures["outline"]["name"]
-    assert {b"count > 0", b"label", b"p { color: red }",
+    assert {b"count > 0", b"count == 0", b"label", b"p { color: red }",
             b"prop label\n  let mut count = 0"} <= captures["injections"]["content"]
     assert b"{" in captures["brackets"]["open"] and b"}" in captures["brackets"]["close"]
     assert captures["indents"]["indent"]

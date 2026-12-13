@@ -22,6 +22,7 @@ async function main() {
     ['<input bind:value={count} />', "bind:value", "support.function.zidren"],
     ['{#if count > 0}', "#if", "keyword.control.zidren"],
     ['<p>{query.q}</p>', "query", "variable.language.zidren"],
+    ['{:else if count == 0}', "if", "keyword.control.zidren"],
     ['{/if}', "/if", "keyword.control.zidren"],
     ['{#each items as item, i (item.id)}', "#each", "keyword.control.zidren"],
     ['{:else}', ":else", "keyword.control.zidren"],
