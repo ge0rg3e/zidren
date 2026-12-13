@@ -53,6 +53,14 @@ pub struct PendingInvitation {
     pub expires_at: String,
 }
 
+enum InvitationRequest<'a> {
+    New {
+        email: String,
+        team: Option<&'a str>,
+    },
+    Resend(&'a str),
+}
+
 enum InvitationResponse<'a> {
     Code(&'a str),
     Accept(&'a str),
@@ -416,19 +424,32 @@ impl AuthMut<'_> {
     }
 
     pub fn invite_member(&mut self, id: &str, email: &str) -> Result<()> {
-        self.send_invitation(id, email, None)
+        self.send_invitation(
+            id,
+            InvitationRequest::New {
+                email: auth::normalize(email)?,
+                team: None,
+            },
+        )
     }
 
     /// Invite a new organization member and add them to this team on acceptance.
     pub fn invite_to_team(&mut self, id: &str, team: &str, email: &str) -> Result<()> {
-        self.send_invitation(id, email, Some(team))
+        self.send_invitation(
+            id,
+            InvitationRequest::New {
+                email: auth::normalize(email)?,
+                team: Some(team),
+            },
+        )
     }
 
-    fn send_invitation(&mut self, id: &str, email: &str, team: Option<&str>) -> Result<()> {
-        let email = auth::normalize(email)?;
-        let to = email
-            .parse()
-            .map_err(|_| invalid("Enter a valid email address."))?;
+    /// Replace a live invitation with a fresh ID and code for the same recipient and team.
+    pub fn resend_invitation(&mut self, id: &str, invitation_id: &str) -> Result<()> {
+        self.send_invitation(id, InvitationRequest::Resend(invitation_id))
+    }
+
+    fn send_invitation(&mut self, id: &str, request: InvitationRequest<'_>) -> Result<()> {
         let user = self.0.require_user()?.clone();
         if !self.0.mail_enabled() {
             return Err(invalid("Email delivery is disabled."));
@@ -441,7 +462,22 @@ impl AuthMut<'_> {
         let hash = digest(&code);
         let mailer = self.0.mailer.clone();
         self.0.with_organization(id, Role::Admin, |tx, org| {
-            let (target, destination) = if let Some(team) = team {
+            // Claim the exact invitation under the write lock so a stale form cannot
+            // revive a revoked, accepted or superseded invitation.
+            let (email, team, event) = match request {
+                InvitationRequest::New { email, team } => (email, team.map(str::to_owned), "member.invited"),
+                InvitationRequest::Resend(invite) => {
+                    let (email, team): (String, Option<String>) = tx.query_row(
+                        "DELETE FROM zidren_invitations
+                         WHERE organization_id=?1 AND id=?2 AND expires>unixepoch()
+                         RETURNING email,team_id",
+                        params![id, invite], |r| Ok((r.get(0)?, r.get(1)?)),
+                    ).optional()?.ok_or_else(|| invalid("This invitation is no longer pending."))?;
+                    (email, team, "invitation.resent")
+                }
+            };
+            let to = email.parse().map_err(|_| invalid("Enter a valid email address."))?;
+            let (target, destination) = if let Some(team) = team.as_deref() {
                 let name = team_name(tx, id, team)?;
                 (format!("{email} ({name})"), format!(" and the team \"{name}\""))
             } else {
@@ -463,7 +499,7 @@ impl AuthMut<'_> {
                 code_hash=excluded.code_hash,expires=excluded.expires,team_id=excluded.team_id",
                 params![id, user.id, email, hash, team],
             )?;
-            audit::record(tx, id, user.id, "member.invited", &target)?;
+            audit::record(tx, id, user.id, event, &target)?;
             // A failed enqueue rolls back the invitation and its event together,
             // including any previous invitation that this one would replace.
             mailer.send(mail::Mail {
@@ -861,6 +897,10 @@ pub(super) fn submit(ctx: &mut Context, action: &str, form: &Form) -> Result<()>
                 auth.invite_to_team(id, team, &input.email)?;
             }
             "Invitation sent."
+        }
+        "auth.resend_invitation" => {
+            auth.resend_invitation(id, &input.invitation_id)?;
+            "Invitation resent. The new code is valid for 15 minutes."
         }
         "auth.accept_invitation" => {
             auth.accept_invitation(&input.code)?;

@@ -13,6 +13,7 @@ pub const AUTH_ACTIONS: &[&str] = &[
     "rename_organization",
     "switch_organization",
     "invite_member",
+    "resend_invitation",
     "accept_invitation",
     "accept_pending_invitation",
     "decline_invitation",

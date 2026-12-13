@@ -112,7 +112,18 @@ mod tests {
         ctx.mailer = mail::Mailer::Smtp(sender);
         let address = "invitee@example.invalid";
         ctx.auth_mut().invite_member(&second, address).unwrap();
+        let invite = ctx
+            .auth()
+            .organization_directory()
+            .unwrap()
+            .unwrap()
+            .invitations
+            .remove(0);
         // The queue is full. A failed replacement must keep the original code valid.
+        assert!(matches!(
+            ctx.auth_mut().resend_invitation(&second, &invite.id),
+            Err(Error::Invalid(_))
+        ));
         assert!(matches!(
             ctx.auth_mut().invite_member(&second, address),
             Err(Error::Invalid(_))
@@ -125,6 +136,22 @@ mod tests {
         assert_eq!(stored, digest(&original.code));
         let events = ctx.auth().organization_audit_log().unwrap();
         assert_eq!(events.len(), 2);
+        assert_eq!(events[0].category, "people");
+        assert_eq!(events[0].target, address);
+        ctx.auth_mut()
+            .resend_invitation(&second, &invite.id)
+            .unwrap();
+        let replacement = inbox.try_recv().unwrap();
+        assert_ne!(replacement.code, original.code);
+        assert_eq!(replacement.to.to_string(), address);
+        assert!(matches!(
+            ctx.auth_mut().resend_invitation(&second, &invite.id),
+            Err(Error::Invalid(_))
+        ));
+        assert!(inbox.try_recv().is_err());
+        let events = ctx.auth().organization_audit_log().unwrap();
+        assert_eq!(events.len(), 3);
+        assert_eq!(events[0].action, "invitation.resent");
         assert_eq!(events[0].category, "people");
         assert_eq!(events[0].target, address);
         ctx.auth_mut().switch_organization(&first).unwrap();

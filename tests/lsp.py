@@ -80,7 +80,7 @@ def main(root):
     assert {"request_verification", "verify_email", "request_password_reset", "reset_password"} <= actions
     assert {"revoke_session", "revoke_other_sessions", "change_password"} <= actions
     assert {"create_organization", "switch_organization", "invite_member", "accept_invitation",
-            "revoke_invitation", "change_member_role", "remove_member", "leave_organization",
+            "resend_invitation", "revoke_invitation", "change_member_role", "remove_member", "leave_organization",
             "create_team", "add_team_member", "remove_team_member", "delete_team"} <= actions
     assert {"organizations", "has_organization", "organization", "organization_audit_log"} <= fields
     assert {"rename_organization", "rename_team"} <= actions
