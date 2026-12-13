@@ -8,7 +8,7 @@
     <div>
       <span class="version">ZIDREN / V{version}</span>
       <h1>Hello, {framework}<span>.</span></h1>
-      <p>Your first page is running. Edit <code>app/routes/page.zidren</code> and refresh to see your changes.</p>
+      <p>Your first page is running. Edit <code>app/routes/page.zidren</code> and save to see your changes.</p>
       <a class="button" href="/guide/start">Get started <span>→</span></a>
       <a class="demo" href="/pricing">Try live demo ↗</a>
     </div>

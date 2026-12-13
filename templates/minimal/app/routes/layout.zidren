@@ -5,7 +5,7 @@
 
 <slot />
 
-<footer><span>Built with Zidren</span><span>Rust · Server-rendered</span></footer>
+<footer><span>Built with Zidren</span><span>Full-stack Rust</span></footer>
 
 <style>
   :global(*) { box-sizing: border-box }

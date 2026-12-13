@@ -16,7 +16,7 @@
       <p>Use a Field inside a form to submit its value.</p>
     </Panel>
     <Panel title="Disclosure">
-      <Disclosure title="Where is the source?">Inside app/components. Edit a file, save and refresh.</Disclosure>
+      <Disclosure title="Where is the source?">Inside app/components. Save a file to see the changes.</Disclosure>
       <Disclosure title="Can I change the colors?">Set --z-accent, --z-on-accent, --z-panel and --z-text or edit the scoped styles.</Disclosure>
     </Panel>
   </div>

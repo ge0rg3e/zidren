@@ -5,7 +5,7 @@
 
 # Zidren 0.2.0
 
-Zidren is an experimental Rust web framework for building server-rendered applications with single-file components. Write the UI in `.zidren`, keep Rust handlers in a neighboring `server.rs`, and ship the server and assets as one executable. Interactive components generate browser JavaScript. Static pages need no client runtime by default.
+Zidren is an experimental full-stack Rust framework with single-file components. Choose server, client or hybrid rendering for each page. Write the UI in `.zidren`, keep Rust handlers in a neighboring `server.rs`, and ship the server and assets as one executable. Interactive components generate browser JavaScript. Static pages need no client runtime by default.
 
 ## Get started
 
@@ -19,7 +19,7 @@ cd my-app
 zidren dev
 ```
 
-Open [localhost:3000](http://127.0.0.1:3000/). Edit `app/routes/page.zidren`, save and refresh. The dev server recompiles templates and displays diagnostics in the browser. Restart it after editing Rust or migrations. To use another port, run `zidren dev --port 3100`.
+Open [localhost:3000](http://127.0.0.1:3000/). Edit `app/routes/page.zidren` and save. The dev server updates open pages and displays diagnostics in the browser. Restart it after editing Rust or migrations. To use another port, run `zidren dev --port 3100`.
 
 ### A first component
 
@@ -33,6 +33,10 @@ Open [localhost:3000](http://127.0.0.1:3000/). Edit `app/routes/page.zidren`, sa
 <p>{seats} seats · ${total} per month</p>
 ```
 
+## Choose how a page renders
+
+Set `render = "server"`, `"client"` or `"hybrid"` in `zidren.toml`. Hybrid is the default. Override it in any `page.zidren` with `<zidren:options render="client" />`. See [rendering modes](docs/components.md#rendering-modes), [page metadata](docs/components.md#page-metadata) and [external layout scripts](docs/components.md#external-layout-scripts).
+
 ## Navigate without a page reload
 
 Enable client-side navigation with `navigation = true` in `zidren.toml`. Write ordinary links such as `<a href="/pricing">Pricing</a>`. The browser requests the next page from the Rust server, switches styles and updates the URL. Add `data-reload` to a link to force a full load.
@@ -41,10 +45,11 @@ The Playground, Studio demo and new Studio projects enable this setting. Minimal
 
 ## Run the demos
 
-Run `zidren dev` from either of these directories. You can run both in separate terminals.
+Run `zidren dev` from any example directory. Use separate terminals to run multiple demos.
 
 | Directory | Local page | Try it |
 | --- | --- | --- |
+| [Rendering](examples/rendering) | [Rendering modes](http://127.0.0.1:3003/) | Compare the same estimate in hybrid, client and server modes |
 | [Playground](examples/playground) | [Navigation](http://127.0.0.1:3000/guide/routing) | Open the calculator, then go back to restore the scroll position |
 | [Playground](examples/playground) | [Calculator](http://127.0.0.1:3000/pricing) | Change seat counts and billing cycles independently |
 | [Playground](examples/playground) | [Interface kit](http://127.0.0.1:3000/ui) | Toggle switches, dismiss a notice and inspect component source |
@@ -86,7 +91,7 @@ Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `d
 
 ### Production assets
 
-`zidren build` minifies the runtime and component styles, compacts template indentation and optimizes JavaScript and CSS in `public/`. With native navigation, static pages load no client runtime. Interactive pages load the bindings module or the version with form actions. With client-side navigation, every route loads the same cached module. Each route includes styles from its own template, its layouts and their component dependencies. Identical stylesheets share a URL. Generated assets use content hashes and a one-year immutable cache. Component CSS with relative URLs stays inline to preserve the base path.
+`zidren build` minifies the runtime and component styles, compacts template indentation and optimizes JavaScript and CSS in `public/`. With native navigation, static pages load no client runtime. Interactive pages load the bindings module or the version with form actions. With client-side navigation, hybrid and client routes share a cached module. Server routes skip the runtime. Each route includes styles from its own template, its layouts and their component dependencies. Identical stylesheets share a URL. Generated assets use content hashes and a one-year immutable cache. Component CSS with relative URLs stays inline to preserve the base path.
 
 The executable serves precompressed static assets to clients that accept gzip when compression reduces the size. `zidren dev` keeps sources readable. The optimizers are part of the CLI and run at build time.
 
@@ -97,6 +102,8 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
+
+With the current CLI, Playwright for Python and Chromium installed, run `python tests/rendering.py` to check all three modes, metadata and script loading in development and standalone builds.
 
 After installing the current CLI, run `python tests/smoke.py` to verify scaffolding, live compilation, recovery and standalone rendering. Build the Studio example with `zidren build` from `examples/studio`, then run `python tests/studio.py` from the repository root to verify migrations, form validation, account isolation and persistence in a temporary directory.
 

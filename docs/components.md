@@ -26,6 +26,51 @@ Create `app/routes/people/[name]/page.zidren` and visit `/people/Ada`.
 </style>
 ```
 
+## Rendering modes
+
+Set `render = "hybrid"` in `zidren.toml` to choose the project default. Override it for a route with one top-level tag in `page.zidren`. Put it after the optional leading script block.
+
+```zidren
+<zidren:options render="client" />
+```
+
+| Mode | Initial document | Browser behavior |
+| --- | --- | --- |
+| `hybrid` (default) | Full HTML from Rust | Zidren attaches bindings and handlers to the existing DOM. Static production pages with native navigation need no runtime. |
+| `client` | Metadata, styles and a compiled view | The browser evaluates interpolations, builds the page and activates bindings. The body requires JavaScript. |
+| `server` | Full HTML from Rust | No Zidren browser runtime. Links and forms use native requests. Local events, reactive state updates and live previews are disabled. |
+
+The choice covers the page and its layouts. Explicit external scripts still run on server pages. Rendering and navigation are separate settings. Client navigation between hybrid and client pages preserves the document. Entering a server page loads a new document.
+
+In all modes Rust handles route matching, loaders, access checks, initial data and template structure such as loops. Client rendering still needs the Zidren server. Only use public values in browser expressions.
+
+## Page metadata
+
+Place one optional `<zidren:head />` in a page or custom error page. Each field is optional. Expressions read the values available at that point in the template.
+
+```zidren
+<zidren:head
+  title="Installation · Zidren"
+  description="Set up the CLI and create your first app."
+  markdown="/docs/installation.md"
+/>
+```
+
+The server escapes these values and writes the title, description and alternate Markdown link into the initial head in every mode. A missing or blank title uses the project name. Use a root-relative Markdown path and provide the file under `public/` or serve it yourself. Navigation and enhanced form responses update the head and remove fields absent from the next page. Local state changes do not recompute metadata.
+
+## External layout scripts
+
+Place trusted JavaScript in `public/site.js` and reference it at the top level of `layout.zidren`.
+
+```zidren
+<slot />
+<script src="/site.js" type="module" defer></script>
+```
+
+Use a static root-relative `src`, optional `type` and optional boolean `defer`. Keep the closing tag and leave the body empty. The compiler recognizes external script tags and attributes regardless of ASCII case. A leading plain `<script>` remains the Zidren language block.
+
+Zidren collects scripts at the end of the document. The innermost layout takes precedence for duplicate URLs. Client-rendered pages load scripts after mounting. A client navigation loads any newly required URL once and keeps existing scripts active across visits. Use delegated event listeners on `document` for elements that may be replaced. Use native navigation if setup must run afresh on each page. Reload the document after editing a script.
+
 ## Components
 
 Save this component as `app/components/Notice.zidren`.
@@ -107,7 +152,7 @@ Use regular links in a component.
 <a href="/projects/42" data-reload>Open with a full page load</a>
 ```
 
-A direct visit still renders the full HTML document. With JavaScript enabled, ordinary same-origin clicks request the next route from the server. It runs the loader with the current session and returns markup, bindings and the stylesheet reference. The frontend waits for new styles, replaces the body and starts the new route with fresh state. This also resets layout state and unsaved form fields. Keep persistent data on the server.
+A direct visit uses the selected rendering mode. With JavaScript enabled, ordinary same-origin clicks request the next route from the server. It runs the loader with the current session and returns markup or a compiled view, metadata, bindings and the stylesheet reference. The frontend waits for new styles, replaces the body and starts the new route with fresh state. This also resets layout state and unsaved form fields. Keep persistent data on the server.
 
 The browser restores scroll positions on Back and Forward. History visits request fresh content. Only the latest navigation can update the page, and pending form actions finish before the next loader runs. The document root has `aria-busy="true"` while waiting. The runtime moves focus to the fragment target or main content.
 

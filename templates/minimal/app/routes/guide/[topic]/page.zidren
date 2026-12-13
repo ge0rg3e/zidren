@@ -5,7 +5,7 @@
 
 {#if topic == "start"}
   <h1>Quickstart</h1>
-  <p>Open <code>app/routes/page.zidren</code> and change the value of <code>framework</code>. Save, then reload the homepage.</p>
+  <p>Open <code>app/routes/page.zidren</code> and change the value of <code>framework</code>. Save to update the homepage.</p>
   <p>Next, create <code>app/routes/about/page.zidren</code> with a heading and visit <code>/about</code>. The root layout wraps every page.</p>
   <a href="/guide/components">Explore components →</a>
 {:else}
