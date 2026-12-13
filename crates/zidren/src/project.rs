@@ -165,10 +165,14 @@ pub fn load(root: &Path) -> Result<Site> {
     }
     let mut css = BTreeMap::new();
     let mut auth = BTreeMap::new();
+    let mut organizations = BTreeMap::new();
     let mut passkey_lists = BTreeSet::new();
     let mut session_lists = BTreeSet::new();
     for (name, (file, source)) in sources {
         let unit = compile_template(&file, &source, &signatures)?;
+        if let Some(details) = unit.reads_organizations {
+            organizations.insert(name.clone(), details);
+        }
         if unit.reads_passkeys {
             passkey_lists.insert(name.clone());
         }
@@ -224,6 +228,9 @@ pub fn load(root: &Path) -> Result<Site> {
         }
         if path.starts_with('/') {
             for name in &used {
+                if let Some(details) = organizations.get(*name) {
+                    *site.organization_routes.entry(path.clone()).or_default() |= *details;
+                }
                 if passkey_lists.contains(*name) {
                     site.passkey_routes.insert(path.clone());
                 }

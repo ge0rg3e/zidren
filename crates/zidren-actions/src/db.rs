@@ -23,6 +23,41 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
             expires INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS zidren_expiry ON zidren_sessions(expires);
+        CREATE TABLE IF NOT EXISTS zidren_organizations(
+            id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS zidren_memberships(
+            organization_id TEXT NOT NULL REFERENCES zidren_organizations(id) ON DELETE CASCADE,
+            user_id INTEGER NOT NULL REFERENCES zidren_users(id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK(role IN ('owner','admin','member')),
+            PRIMARY KEY(organization_id,user_id)
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS zidren_single_owner
+            ON zidren_memberships(organization_id) WHERE role='owner';
+        CREATE INDEX IF NOT EXISTS zidren_user_organizations ON zidren_memberships(user_id);
+        CREATE TABLE IF NOT EXISTS zidren_active_organizations(
+            session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
+            organization_id TEXT NOT NULL, user_id INTEGER NOT NULL,
+            FOREIGN KEY(organization_id,user_id) REFERENCES zidren_memberships ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS zidren_invitations(
+            id TEXT PRIMARY KEY NOT NULL, organization_id TEXT NOT NULL, sender INTEGER NOT NULL,
+            email TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE, expires INTEGER NOT NULL,
+            UNIQUE(organization_id,email),
+            FOREIGN KEY(organization_id,sender) REFERENCES zidren_memberships ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS zidren_invite_expiry ON zidren_invitations(expires);
+        CREATE TABLE IF NOT EXISTS zidren_teams(
+            organization_id TEXT NOT NULL REFERENCES zidren_organizations(id) ON DELETE CASCADE,
+            id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
+            PRIMARY KEY(organization_id,id), UNIQUE(organization_id,name)
+        );
+        CREATE TABLE IF NOT EXISTS zidren_team_members(
+            organization_id TEXT NOT NULL, team_id TEXT NOT NULL, user_id INTEGER NOT NULL,
+            PRIMARY KEY(organization_id,team_id,user_id),
+            FOREIGN KEY(organization_id,team_id) REFERENCES zidren_teams ON DELETE CASCADE,
+            FOREIGN KEY(organization_id,user_id) REFERENCES zidren_memberships ON DELETE CASCADE
+        );
         CREATE TABLE IF NOT EXISTS zidren_passkey_users(
             user_id INTEGER PRIMARY KEY REFERENCES zidren_users(id) ON DELETE CASCADE,
             handle TEXT NOT NULL UNIQUE

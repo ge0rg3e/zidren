@@ -213,7 +213,7 @@ impl AuthMut<'_> {
         let tx = ctx
             .db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        two_factor::active(&tx, user.id, &session)?;
+        sessions::active(&tx, user.id, &session)?;
         two_factor::check_login(&tx, user.id, ctx.factor_key.as_deref(), code)?;
         store(
             &tx,
@@ -245,7 +245,7 @@ impl AuthMut<'_> {
             .map_err(|_| rejected())?;
         let session = digest(&ctx.token);
         ctx.rotate_with(|tx| {
-            two_factor::active(tx, owner, &session)?;
+            sessions::active(tx, owner, &session)?;
             let id: &[u8] = key.cred_id().as_ref();
             if tx.execute(
                 "INSERT INTO zidren_passkeys(credential_id,public_id,user_id,name,data,created)
@@ -346,7 +346,7 @@ impl AuthMut<'_> {
         let factor = ctx.factor_key.clone();
         ctx.limit(&format!("factor-code:{}", user.id))?;
         ctx.rotate_with(|tx| {
-            two_factor::active(tx, user.id, &session)?;
+            sessions::active(tx, user.id, &session)?;
             two_factor::check_login(tx, user.id, factor.as_deref(), code)?;
             if tx.execute(
                 "DELETE FROM zidren_passkeys WHERE public_id=?1 AND user_id=?2",

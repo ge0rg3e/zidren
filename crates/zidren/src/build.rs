@@ -178,6 +178,10 @@ version="2"
     if native {
         bundle!("zidren-actions");
         write(
+            &dir.join("zidren-actions/src/organizations.rs"),
+            include_str!("../../zidren-actions/src/organizations.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/passkeys.rs"),
             include_str!("../../zidren-actions/src/passkeys.rs"),
         )?;
@@ -384,6 +388,12 @@ if dev || migrate{
             writeln!(src, "site.templates.insert({key:?}.into(),{});", emit(ops))?;
         }
         for route in &site.routes {
+            if let Some(details) = site.organization_routes.get(route) {
+                writeln!(
+                    src,
+                    "site.organization_routes.insert({route:?}.into(),{details});"
+                )?;
+            }
             if site.passkey_routes.contains(route) {
                 writeln!(src, "site.passkey_routes.insert({route:?}.into());")?;
             }

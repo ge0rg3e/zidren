@@ -10,7 +10,7 @@ pub struct Session {
     pub two_factor_enabled: bool,
 }
 
-pub struct Auth<'a>(&'a Context);
+pub struct Auth<'a>(pub(super) &'a Context);
 pub struct AuthMut<'a>(pub(super) &'a mut Context);
 
 impl Context {
@@ -348,7 +348,7 @@ pub(super) fn submit(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
             ctx.success("Password updated. Sign in with your new password.");
             Ok(())
         }
-        _ => Err(Error::Forbidden),
+        _ => organizations::submit(ctx, name, form),
     }
 }
 

@@ -8,6 +8,7 @@ mod db;
 mod mail;
 mod oauth;
 pub use oauth::AuthProvider;
+pub mod organizations;
 pub mod orm;
 mod passkeys;
 pub use passkeys::PasskeyInfo;
@@ -298,6 +299,9 @@ impl App {
                     "mail_enabled": ctx.mail_enabled(),
                     "mail_preview": ctx.mail_preview()
                 });
+                if let Some(details) = site.organization_routes.get(route) {
+                    organizations::render(&ctx, &mut public, *details)?;
+                }
                 if site.passkey_routes.contains(route) {
                     public["passkeys"] = json!(ctx.auth().list_passkeys()?);
                 }
@@ -327,7 +331,8 @@ impl App {
                     .fragment_for(route, &ctx.params, data, &ctx.query)
                     .map_err(Error::Internal)?;
                 let mut payload = fragment.payload(&site.title);
-                payload["reset"] = ctx.changed.into();
+                // Drafts and client state must not carry over to another organization.
+                payload["reset"] = (ctx.changed || ctx.organization_changed).into();
                 (
                     [(header::CONTENT_TYPE, "application/json")],
                     payload.to_string(),

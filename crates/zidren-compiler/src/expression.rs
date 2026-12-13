@@ -66,6 +66,13 @@ fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> Result<Expr
                     )
                 }
                 auth.any.set(true);
+                if key == "organization" {
+                    auth.organizations.set(Some(true));
+                } else if (key == "organizations" || key == "has_organization")
+                    && auth.organizations.get().is_none()
+                {
+                    auth.organizations.set(Some(false));
+                }
                 if key == "sessions" {
                     auth.sessions.set(true);
                 } else if key == "passkeys" {

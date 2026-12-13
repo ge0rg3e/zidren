@@ -65,7 +65,26 @@ fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
         "{#each auth.passkeys as key (key.id)}{key.name}{/each}<form action={auth.register_passkey}></form>",
     );
     write(root, "app/routes/keys/page.zidren", "<Keys />");
+    write(
+        root,
+        "app/components/Directory.zidren",
+        "{#if auth.has_organization}{auth.organization.name}{/if}",
+    );
+    write(
+        root,
+        "app/routes/organizations/page.zidren",
+        "<Directory />{#each auth.organizations as org}{org.name}{/each}",
+    );
+    write(
+        root,
+        "app/routes/switch/page.zidren",
+        "{#if auth.has_organization}Choose another organization{/if}",
+    );
     let updated = zidren::load(root).unwrap();
+    assert_eq!(
+        updated.organization_routes,
+        [("/organizations".into(), true), ("/switch".into(), false)].into()
+    );
     assert_eq!(updated.passkey_routes, ["/keys".into()].into());
     assert_eq!(
         updated.auth_routes["/keys"],

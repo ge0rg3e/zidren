@@ -24,6 +24,7 @@ def main(root):
         uri = uri.replace(":", "%3A").replace("file%3A", "file:")
     source = '<script>\r\n  let name = params.slug\r\n</script>\r\n🎯ă<Card title={name}/>'
     source += '\r\n<form action={auth.reset_password}></form>\r\n{auth.mail_enabled}'
+    source += '\r\n{auth.organization.name}'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -43,6 +44,7 @@ def main(root):
         request(6, "completion", line=1, char=20),
         request(9, "completion", line=4, char=len("<form action={auth.")),
         request(10, "completion", line=5, char=len("{auth.")),
+        request(12, "completion", line=6, char=len("{auth.organization.")),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source),
@@ -75,6 +77,12 @@ def main(root):
     fields = {entry["label"] for entry in replies[10]["result"]}
     assert {"request_verification", "verify_email", "request_password_reset", "reset_password"} <= actions
     assert {"revoke_session", "revoke_other_sessions", "change_password"} <= actions
+    assert {"create_organization", "switch_organization", "invite_member", "accept_invitation",
+            "revoke_invitation", "change_member_role", "remove_member", "leave_organization",
+            "create_team", "add_team_member", "remove_team_member", "delete_team"} <= actions
+    assert {"organizations", "has_organization", "organization"} <= fields
+    directory = {entry["label"] for entry in replies[12]["result"]}
+    assert {"id", "name", "role", "active", "members", "invitations", "teams"} <= directory
     assert {"register_passkey", "sign_in_passkey", "remove_passkey"} <= actions
     assert {"passkeys_available", "passkeys"} <= fields
     assert {"begin_two_factor", "confirm_two_factor", "regenerate_recovery_codes", "disable_two_factor"} <= actions

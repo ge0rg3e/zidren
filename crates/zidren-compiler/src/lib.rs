@@ -9,6 +9,18 @@ use zidren_runtime::{Bindings, Expr, Op, Value};
 pub type Signatures = BTreeMap<String, BTreeSet<String>>;
 
 pub const AUTH_ACTIONS: &[&str] = &[
+    "create_organization",
+    "switch_organization",
+    "invite_member",
+    "accept_invitation",
+    "revoke_invitation",
+    "change_member_role",
+    "remove_member",
+    "leave_organization",
+    "create_team",
+    "add_team_member",
+    "remove_team_member",
+    "delete_team",
     "sign_in_email",
     "sign_up_email",
     "sign_out",
@@ -28,6 +40,9 @@ pub const AUTH_ACTIONS: &[&str] = &[
     "regenerate_recovery_codes",
 ];
 pub const AUTH_FIELDS: &[&str] = &[
+    "organizations",
+    "has_organization",
+    "organization",
     "signed_in",
     "session",
     "sessions",
@@ -59,6 +74,8 @@ impl std::error::Error for Diagnostic {}
 pub struct Unit {
     /// None for static templates, an empty set for read-only authentication.
     pub auth: Option<BTreeSet<String>>,
+    /// None for unrelated templates, Some(true) for the full directory.
+    pub reads_organizations: Option<bool>,
     pub reads_sessions: bool,
     pub reads_passkeys: bool,
     pub render: Option<zidren_runtime::RenderMode>,
@@ -94,6 +111,7 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
     }
     Ok(Unit {
         auth: (p.reads_auth.any.get() || !p.auth_actions.is_empty()).then_some(p.auth_actions),
+        reads_organizations: p.reads_auth.organizations.get(),
         reads_sessions: p.reads_auth.sessions.get(),
         reads_passkeys: p.reads_auth.passkeys.get(),
         render: p.render,
@@ -106,6 +124,7 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
 #[derive(Default)]
 struct AuthReads {
     any: Cell<bool>,
+    organizations: Cell<Option<bool>>,
     sessions: Cell<bool>,
     passkeys: Cell<bool>,
 }

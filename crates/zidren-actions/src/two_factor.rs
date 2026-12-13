@@ -223,14 +223,6 @@ pub(super) fn password(ctx: &Context, value: &str) -> Result<User> {
     Ok(user.clone())
 }
 
-pub(super) fn active(tx: &Transaction<'_>, id: i64, session: &str) -> Result<()> {
-    if !tx.query_row("SELECT EXISTS(SELECT 1 FROM zidren_sessions WHERE token_hash=?1 AND user_id=?2 AND expires>unixepoch())",
-        params![session,id], |row|row.get::<_,bool>(0))? {
-        return Err(Error::Forbidden);
-    }
-    Ok(())
-}
-
 pub(super) fn begin(ctx: &mut Context, current: &str) -> Result<()> {
     let key = ctx.factor_key.as_ref().ok_or_else(unavailable)?;
     let user = password(ctx, current)?;
@@ -238,7 +230,7 @@ pub(super) fn begin(ctx: &mut Context, current: &str) -> Result<()> {
     let tx = ctx
         .db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    active(&tx, user.id, &session)?;
+    sessions::active(&tx, user.id, &session)?;
     if enabled(&tx, user.id)? {
         return Err(Error::Forbidden);
     }
@@ -316,7 +308,7 @@ pub(super) fn change(ctx: &mut Context, change: Change<'_>, code: &str) -> Resul
     let session = digest(&ctx.token);
     let mut codes = Vec::new();
     ctx.rotate_with(|tx| {
-        active(tx, id, &session)?;
+        sessions::active(tx, id, &session)?;
         match change {
             Change::Confirm => {
                 if enabled(tx, id)? {

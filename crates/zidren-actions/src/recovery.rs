@@ -64,7 +64,16 @@ impl Context {
             } else {
                 "Reset your password"
             };
-            if self.mailer.send(mail::Mail { to, subject, code }).is_err() {
+            if self
+                .mailer
+                .send(mail::Mail {
+                    to,
+                    subject,
+                    code,
+                    invitation: None,
+                })
+                .is_err()
+            {
                 eprintln!("Zidren could not queue an account email");
                 self.db
                     .execute("DELETE FROM zidren_codes WHERE code_hash=?1", [hash])?;

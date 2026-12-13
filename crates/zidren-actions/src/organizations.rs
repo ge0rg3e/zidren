@@ -1,0 +1,645 @@
+//! Account memberships and session-scoped organization selection.
+use super::*;
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Member,
+    Admin,
+    Owner,
+}
+
+fn role(value: &str) -> rusqlite::Result<Role> {
+    match value {
+        "member" => Ok(Role::Member),
+        "admin" => Ok(Role::Admin),
+        "owner" => Ok(Role::Owner),
+        _ => Err(rusqlite::Error::InvalidQuery),
+    }
+}
+
+#[derive(Serialize, Debug)]
+pub struct Organization {
+    pub id: String,
+    pub name: String,
+    pub role: Role,
+    pub active: bool,
+}
+
+#[derive(Serialize)]
+pub struct Member {
+    pub id: i64,
+    pub email: String,
+    pub role: Role,
+}
+
+#[derive(Serialize)]
+pub struct Invitation {
+    pub id: String,
+    pub email: String,
+    pub expires_at: String,
+}
+
+#[derive(Serialize)]
+pub struct Team {
+    pub id: String,
+    pub name: String,
+    pub members: Vec<User>,
+}
+
+#[derive(Serialize)]
+pub struct Directory {
+    #[serde(flatten)]
+    pub organization: Organization,
+    pub members: Vec<Member>,
+    pub invitations: Vec<Invitation>,
+    pub teams: Vec<Team>,
+}
+
+fn label(name: &str) -> Result<&str> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+        return Err(invalid("Enter a name of up to 80 characters."));
+    }
+    Ok(name)
+}
+
+// Never authorize a write from a cached template or a client-supplied role.
+fn account(db: &Connection, session: &str, user: i64) -> Result<()> {
+    sessions::active(db, user, session)?;
+    if db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM zidren_guests WHERE id=?1)",
+        [user],
+        |r| r.get::<_, bool>(0),
+    )? {
+        return Err(Error::Forbidden);
+    }
+    Ok(())
+}
+
+fn choose(tx: &Transaction<'_>, session: &str, user: i64, id: &str) -> Result<()> {
+    if tx.execute(
+        "INSERT OR REPLACE INTO zidren_active_organizations(session,organization_id,user_id)
+         SELECT ?1,organization_id,user_id FROM zidren_memberships
+         WHERE user_id=?2 AND organization_id=?3",
+        params![session, user, id],
+    )? != 1
+    {
+        return Err(Error::Forbidden);
+    }
+    Ok(())
+}
+
+fn organizations(db: &Connection, session: &str, user: i64) -> Result<Vec<Organization>> {
+    let mut stmt = db.prepare(
+        "SELECT o.id,o.name,m.role,a.session IS NOT NULL
+         FROM zidren_memberships m JOIN zidren_organizations o ON o.id=m.organization_id
+         JOIN zidren_sessions s ON s.token_hash=?1 AND s.user_id=m.user_id AND s.expires>unixepoch()
+         LEFT JOIN zidren_active_organizations a ON a.session=s.token_hash
+            AND a.organization_id=o.id AND a.user_id=m.user_id
+         WHERE m.user_id=?2 ORDER BY o.name COLLATE NOCASE,o.id",
+    )?;
+    let rows = stmt.query_map(params![session, user], |r| {
+        Ok(Organization {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            role: role(&r.get::<_, String>(2)?)?,
+            active: r.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+fn directory(db: &Connection, current: Organization) -> Result<Directory> {
+    let id = &current.id;
+    let mut members = db.prepare(
+        "SELECT u.id,u.email,m.role FROM zidren_memberships m JOIN zidren_users u ON u.id=m.user_id
+         WHERE m.organization_id=?1 ORDER BY u.email",
+    )?;
+    let members = members
+        .query_map([id], |row| {
+            Ok(Member {
+                id: row.get(0)?,
+                email: row.get(1)?,
+                role: role(&row.get::<_, String>(2)?)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let invitations = if current.role >= Role::Admin {
+        db.prepare(
+            "SELECT id,email,datetime(expires,'unixepoch') FROM zidren_invitations
+          WHERE organization_id=?1 AND expires>unixepoch() ORDER BY email",
+        )?
+        .query_map([id], |row| {
+            Ok(Invitation {
+                id: row.get(0)?,
+                email: row.get(1)?,
+                expires_at: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?
+    } else {
+        Vec::new()
+    };
+    let mut stmt = db.prepare(
+        "SELECT t.id,t.name,u.id,u.email FROM zidren_teams t
+         LEFT JOIN zidren_team_members m ON m.team_id=t.id AND m.organization_id=t.organization_id
+         LEFT JOIN zidren_users u ON u.id=m.user_id WHERE t.organization_id=?1
+         ORDER BY t.name,t.id,u.email",
+    )?;
+    let mut rows = stmt.query([id])?;
+    let mut teams: Vec<Team> = vec![];
+    while let Some(row) = rows.next()? {
+        let team_id: String = row.get(0)?;
+        if teams.last().is_none_or(|t| t.id != team_id) {
+            teams.push(Team {
+                id: team_id,
+                name: row.get(1)?,
+                members: vec![],
+            });
+        }
+        if let Some(id) = row.get::<_, Option<i64>>(2)? {
+            teams.last_mut().unwrap().members.push(User {
+                id,
+                email: row.get(3)?,
+            });
+        }
+    }
+    Ok(Directory {
+        organization: current,
+        members,
+        invitations,
+        teams,
+    })
+}
+
+fn current_organization(db: &Connection, session: &str, user: i64) -> Result<Option<Organization>> {
+    db.query_row(
+        "SELECT o.id,o.name,m.role FROM zidren_active_organizations a
+         JOIN zidren_sessions s ON s.token_hash=a.session AND s.user_id=a.user_id
+         JOIN zidren_memberships m ON m.organization_id=a.organization_id AND m.user_id=a.user_id
+         JOIN zidren_organizations o ON o.id=a.organization_id
+         WHERE a.session=?1 AND a.user_id=?2 AND s.expires>unixepoch()",
+        params![session, user],
+        |r| {
+            Ok(Organization {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                role: role(&r.get::<_, String>(2)?)?,
+                active: true,
+            })
+        },
+    )
+    .optional()
+    .map_err(Error::from)
+}
+
+impl Auth<'_> {
+    pub fn list_organizations(&self) -> Result<Vec<Organization>> {
+        let Some(user) = &self.0.user else {
+            return Ok(vec![]);
+        };
+        organizations(&self.0.db, &digest(&self.0.token), user.id)
+    }
+
+    pub fn active_organization(&self) -> Result<Option<Organization>> {
+        let Some(user) = &self.0.user else {
+            return Ok(None);
+        };
+        current_organization(&self.0.db, &digest(&self.0.token), user.id)
+    }
+
+    pub fn organization_directory(&self) -> Result<Option<Directory>> {
+        let tx = self.0.db.unchecked_transaction()?;
+        let result = self
+            .active_organization()?
+            .map(|o| directory(&tx, o))
+            .transpose()?;
+        tx.commit()?;
+        Ok(result)
+    }
+}
+
+pub(super) fn render(ctx: &Context, public: &mut Data, details: bool) -> Result<()> {
+    let tx = ctx.db.unchecked_transaction()?;
+    let list = ctx.auth().list_organizations()?;
+    public["organizations"] = json!(list);
+    public["has_organization"] = json!(list.iter().any(|o| o.active));
+    if details {
+        let current = list.into_iter().find(|o| o.active);
+        public["organization"] = json!(current.map(|org| directory(&tx, org)).transpose()?);
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+impl Context {
+    /// Check the live session, expected selection and minimum role under the
+    /// same SQLite write lock as the application operation.
+    pub fn with_organization<T>(
+        &mut self,
+        expected: &str,
+        minimum: Role,
+        op: impl FnOnce(&Transaction<'_>, &Organization) -> Result<T>,
+    ) -> Result<T> {
+        let user = self.require_user()?.id;
+        let session = digest(&self.token);
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        account(&tx, &session, user)?;
+        let current = current_organization(&tx, &session, user)?
+            .filter(|o| o.id == expected && o.role >= minimum)
+            .ok_or(Error::Forbidden)?;
+        let result = op(&tx, &current)?;
+        tx.commit()?;
+        Ok(result)
+    }
+}
+
+impl AuthMut<'_> {
+    pub fn create_organization(&mut self, name: &str) -> Result<String> {
+        let name = label(name)?;
+        let user = self.0.require_user()?.id;
+        self.0.limit(&format!("org-create:{user}"))?;
+        let session = digest(&self.0.token);
+        let tx = self
+            .0
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        account(&tx, &session, user)?;
+        let id = auth::random_token()[..32].to_string();
+        tx.execute(
+            "INSERT INTO zidren_organizations(id,name) VALUES(?1,?2)",
+            params![id, name],
+        )?;
+        tx.execute(
+            "INSERT INTO zidren_memberships(organization_id,user_id,role) VALUES(?1,?2,'owner')",
+            params![id, user],
+        )?;
+        choose(&tx, &session, user, &id)?;
+        tx.commit()?;
+        self.0.organization_changed = true;
+        Ok(id)
+    }
+
+    pub fn switch_organization(&mut self, id: &str) -> Result<()> {
+        let user = self.0.require_user()?.id;
+        let session = digest(&self.0.token);
+        let tx = self
+            .0
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        account(&tx, &session, user)?;
+        choose(&tx, &session, user, id)?;
+        tx.commit()?;
+        self.0.organization_changed = true;
+        Ok(())
+    }
+
+    pub fn invite_member(&mut self, id: &str, email: &str) -> Result<()> {
+        let email = auth::normalize(email)?;
+        let to = email
+            .parse()
+            .map_err(|_| invalid("Enter a valid email address."))?;
+        let user = self.0.require_user()?.clone();
+        if !self.0.mail_enabled() {
+            return Err(invalid("Email delivery is disabled."));
+        }
+        if !self.0.email_verified()? {
+            return Err(invalid("Verify your email before inviting members."));
+        }
+        self.0.limit(&format!("org-invite:{}", user.id))?;
+        let code = auth::random_token()[..32].to_owned();
+        let hash = digest(&code);
+        let org_name = self.0.with_organization(id, Role::Admin, |tx, org| {
+            if tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM zidren_memberships m
+                JOIN zidren_users u ON u.id=m.user_id
+                WHERE m.organization_id=?1 AND u.email=?2)",
+                params![id, email], |r| r.get::<_, bool>(0),
+            )? {
+                return Err(invalid("That address is already a member."));
+            }
+            tx.execute("DELETE FROM zidren_invitations WHERE expires<=unixepoch()", [])?;
+            tx.execute(
+                "INSERT INTO zidren_invitations(id,organization_id,sender,email,code_hash,expires)
+                VALUES(lower(hex(randomblob(16))),?1,?2,?3,?4,unixepoch()+900)
+                ON CONFLICT(organization_id,email) DO UPDATE SET id=excluded.id,sender=excluded.sender,
+                code_hash=excluded.code_hash,expires=excluded.expires",
+                params![id, user.id, email, hash],
+            )?;
+            Ok(org.name.clone())
+        })?;
+        let mail = mail::Mail {
+            to,
+            subject: "Organization invitation",
+            code,
+            invitation: Some(format!(
+                "{} invited you to join \"{}\" as a member. Sign in with the invited address to accept.",
+                user.email, org_name
+            )),
+        };
+        if self.0.mailer.send(mail).is_err() {
+            self.0
+                .db
+                .execute("DELETE FROM zidren_invitations WHERE code_hash=?1", [hash])?;
+            return Err(invalid("Could not send invitation. Try again later."));
+        }
+        Ok(())
+    }
+
+    pub fn accept_invitation(&mut self, code: &str) -> Result<String> {
+        let user = self.0.require_user()?.clone();
+        let session = digest(&self.0.token);
+        self.0.limit(&format!("org-accept:{}", user.id))?;
+        let tx = self
+            .0
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        account(&tx, &session, user.id)?;
+        let id: String = tx.query_row(
+            "DELETE FROM zidren_invitations
+            WHERE code_hash=?1 AND email=?2 AND expires>unixepoch()
+              AND EXISTS(SELECT 1 FROM zidren_memberships m WHERE m.organization_id=zidren_invitations.organization_id
+                  AND m.user_id=zidren_invitations.sender AND m.role IN ('owner','admin'))
+            RETURNING organization_id",
+            params![digest(code.trim()), user.email], |r| r.get(0),
+        )
+            .optional()?.ok_or_else(|| invalid("Invalid or expired invitation for this email."))?;
+        tx.execute(
+            "INSERT INTO zidren_memberships(organization_id,user_id,role)
+            VALUES(?1,?2,'member') ON CONFLICT DO NOTHING",
+            params![id, user.id],
+        )?;
+        choose(&tx, &session, user.id, &id)?;
+        tx.commit()?;
+        self.0.organization_changed = true;
+        Ok(id)
+    }
+
+    pub fn revoke_invitation(&mut self, id: &str, invite: &str) -> Result<()> {
+        self.0.with_organization(id, Role::Admin, |tx, _| {
+            one(tx.execute(
+                "DELETE FROM zidren_invitations WHERE organization_id=?1 AND id=?2",
+                params![id, invite],
+            )?)
+        })
+    }
+
+    pub fn change_member_role(&mut self, id: &str, member: i64, next: Role) -> Result<()> {
+        let value = match next {
+            Role::Admin => "admin",
+            Role::Member => "member",
+            Role::Owner => return Err(Error::Forbidden),
+        };
+        self.0.with_organization(id, Role::Owner, |tx, _| {
+            one(tx.execute(
+                "UPDATE zidren_memberships SET role=?1
+                 WHERE organization_id=?2 AND user_id=?3 AND role<>'owner'",
+                params![value, id, member],
+            )?)?;
+            if next == Role::Member {
+                tx.execute(
+                    "DELETE FROM zidren_invitations WHERE organization_id=?1 AND sender=?2",
+                    params![id, member],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn remove_member(&mut self, id: &str, member: i64) -> Result<()> {
+        self.0.with_organization(id, Role::Admin, |tx, org| {
+            one(tx.execute(
+                "DELETE FROM zidren_memberships WHERE organization_id=?1 AND user_id=?2
+                AND (role='member' OR (role='admin' AND ?3))",
+                params![id, member, org.role == Role::Owner],
+            )?)
+        })
+    }
+
+    pub fn leave_organization(&mut self, id: &str) -> Result<()> {
+        let user = self.0.require_user()?.id;
+        self.0.with_organization(id, Role::Member, |tx, _| {
+            one(tx.execute(
+                "DELETE FROM zidren_memberships WHERE organization_id=?1 AND user_id=?2 AND role<>'owner'",
+                params![id, user],
+            )?)
+        })?;
+        self.0.organization_changed = true;
+        Ok(())
+    }
+
+    pub fn create_team(&mut self, id: &str, name: &str) -> Result<String> {
+        let name = label(name)?;
+        self.0.with_organization(id, Role::Admin, |tx, _| {
+            let team = auth::random_token()[..32].to_string();
+            if tx.execute(
+                "INSERT INTO zidren_teams(organization_id,id,name) VALUES(?1,?2,?3)
+                ON CONFLICT(organization_id,name) DO NOTHING",
+                params![id, team, name],
+            )? != 1
+            {
+                return Err(invalid("Choose a different team name."));
+            }
+            Ok(team)
+        })
+    }
+
+    pub fn add_team_member(&mut self, id: &str, team: &str, member: i64) -> Result<()> {
+        self.0.with_organization(id, Role::Admin, |tx, _| {
+            if tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM zidren_team_members
+                  WHERE organization_id=?1 AND team_id=?2 AND user_id=?3)",
+                params![id, team, member],
+                |row| row.get::<_, bool>(0),
+            )? {
+                return Err(invalid("That member is already on this team."));
+            }
+            one(tx.execute(
+                "INSERT INTO zidren_team_members(organization_id,team_id,user_id)
+                SELECT t.organization_id,t.id,m.user_id FROM zidren_teams t
+                JOIN zidren_memberships m ON m.organization_id=t.organization_id
+                WHERE t.organization_id=?1 AND t.id=?2 AND m.user_id=?3",
+                params![id, team, member],
+            )?)
+        })
+    }
+
+    pub fn remove_team_member(&mut self, id: &str, team: &str, member: i64) -> Result<()> {
+        self.0.with_organization(id, Role::Admin, |tx, _| {
+            one(tx.execute(
+                "DELETE FROM zidren_team_members
+                 WHERE organization_id=?1 AND team_id=?2 AND user_id=?3",
+                params![id, team, member],
+            )?)
+        })
+    }
+
+    pub fn delete_team(&mut self, id: &str, team: &str) -> Result<()> {
+        self.0.with_organization(id, Role::Admin, |tx, _| {
+            one(tx.execute(
+                "DELETE FROM zidren_teams WHERE organization_id=?1 AND id=?2",
+                params![id, team],
+            )?)
+        })
+    }
+}
+
+fn one(rows: usize) -> Result<()> {
+    if rows == 1 {
+        Ok(())
+    } else {
+        Err(Error::Forbidden)
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Input {
+    organization_id: String,
+    name: String,
+    email: String,
+    code: String,
+    invitation_id: String,
+    member_id: Option<i64>,
+    role: Option<Role>,
+    team_id: String,
+}
+
+pub(super) fn submit(ctx: &mut Context, action: &str, form: &Form) -> Result<()> {
+    let input: Input = form.parse()?;
+    let id = &input.organization_id;
+    let team = &input.team_id;
+    let member = || input.member_id.ok_or_else(|| invalid("Choose a member."));
+    let mut auth = ctx.auth_mut();
+    let message = match action {
+        "auth.create_organization" => {
+            auth.create_organization(&input.name)?;
+            "Organization created."
+        }
+        "auth.switch_organization" => {
+            auth.switch_organization(id)?;
+            "Organization switched."
+        }
+        "auth.invite_member" => {
+            auth.invite_member(id, &input.email)?;
+            "Invitation sent."
+        }
+        "auth.accept_invitation" => {
+            auth.accept_invitation(&input.code)?;
+            "Invitation accepted."
+        }
+        "auth.revoke_invitation" => {
+            auth.revoke_invitation(id, &input.invitation_id)?;
+            "Invitation revoked."
+        }
+        "auth.change_member_role" => {
+            auth.change_member_role(
+                id,
+                member()?,
+                input.role.ok_or_else(|| invalid("Choose a role."))?,
+            )?;
+            "Role updated."
+        }
+        "auth.remove_member" => {
+            auth.remove_member(id, member()?)?;
+            "Member removed."
+        }
+        "auth.leave_organization" => {
+            auth.leave_organization(id)?;
+            "You left the organization."
+        }
+        "auth.create_team" => {
+            auth.create_team(id, &input.name)?;
+            "Team created."
+        }
+        "auth.add_team_member" => {
+            auth.add_team_member(id, team, member()?)?;
+            "Team member added."
+        }
+        "auth.remove_team_member" => {
+            auth.remove_team_member(id, team, member()?)?;
+            "Team member removed."
+        }
+        "auth.delete_team" => {
+            auth.delete_team(id, team)?;
+            "Team deleted."
+        }
+        _ => return Err(Error::Forbidden),
+    };
+    ctx.success(message);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn scoped_work_rechecks_sessions_and_rolls_back() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        db::migrate(file.path(), &[]).unwrap();
+        db::migrate(file.path(), &[]).unwrap();
+        let start = || {
+            Context::start(
+                db::open(file.path()).unwrap(),
+                Orm::test_pool(),
+                Params::new(),
+                Query::default(),
+                None,
+                mail::Mailer::Off,
+                Arc::from([]),
+            )
+            .unwrap()
+        };
+        let mut ctx = start();
+        let mut peer = start();
+        ctx.guest().unwrap();
+        assert!(matches!(
+            ctx.auth_mut().create_organization("Guest"),
+            Err(Error::Forbidden)
+        ));
+        ctx.logout().unwrap();
+        let email = "owner@example.invalid";
+        let password = "original passphrase";
+        ctx.register(email, password).unwrap();
+        let first = ctx.auth_mut().create_organization("First").unwrap();
+        let second = ctx.auth_mut().create_organization("Second").unwrap();
+        assert_eq!(
+            ctx.auth().active_organization().unwrap().unwrap().id,
+            second
+        );
+        assert!(matches!(
+            ctx.with_organization(&first, Role::Member, |_, _| Ok(())),
+            Err(Error::Forbidden)
+        ));
+        ctx.auth_mut().switch_organization(&first).unwrap();
+        let result = ctx.with_organization(&first, Role::Owner, |tx, org| {
+            tx.execute(
+                "UPDATE zidren_organizations SET name='Changed' WHERE id=?1",
+                [&org.id],
+            )?;
+            Err::<(), _>(invalid("abort"))
+        });
+        assert!(matches!(result, Err(Error::Invalid(_))));
+        let dir = ctx.auth().organization_directory().unwrap().unwrap();
+        assert_eq!(dir.organization.name, "First");
+        assert_eq!(dir.members.len(), 1);
+        peer.login(email, password).unwrap();
+        peer.auth_mut().revoke_other_sessions().unwrap();
+        assert!(ctx.auth().active_organization().unwrap().is_none());
+        assert!(ctx.auth().organization_directory().unwrap().is_none());
+        assert!(matches!(
+            ctx.auth_mut().create_team(&first, "Denied"),
+            Err(Error::Forbidden)
+        ));
+        assert!(matches!(
+            ctx.auth_mut().switch_organization(&second),
+            Err(Error::Forbidden)
+        ));
+    }
+}

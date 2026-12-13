@@ -52,6 +52,14 @@ pub(super) fn device_label(headers: &HeaderMap) -> String {
     }
 }
 
+pub(super) fn active(tx: &rusqlite::Connection, id: i64, session: &str) -> Result<()> {
+    if !tx.query_row("SELECT EXISTS(SELECT 1 FROM zidren_sessions WHERE token_hash=?1 AND user_id=?2 AND expires>unixepoch())",
+        params![session,id], |row|row.get::<_,bool>(0))? {
+        return Err(Error::Forbidden);
+    }
+    Ok(())
+}
+
 pub(super) fn list(ctx: &Context) -> Result<Vec<ActiveSession>> {
     let Some(user) = &ctx.user else {
         return Ok(Vec::new());

@@ -110,6 +110,22 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         for field in ["id", "email"] {
             add(field, 10, "Signed-in user");
         }
+    } else if prefix.ends_with("auth.organization.") {
+        for field in [
+            "id",
+            "name",
+            "role",
+            "active",
+            "members",
+            "invitations",
+            "teams",
+        ] {
+            add(
+                field,
+                10,
+                "Active organization (guard with auth.has_organization)",
+            );
+        }
     } else if prefix.ends_with("auth.two_factor_setup.") {
         for field in ["pending", "secret", "qr_path", "view_box"] {
             add(field, 10, "Pending authenticator setup");
