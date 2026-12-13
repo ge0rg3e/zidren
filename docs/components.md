@@ -137,6 +137,25 @@ Bind `value` to a string or integer and `checked` to a boolean. Keep reactive ar
 
 See [the calculator](../examples/playground/app/components/Plan.zidren) and [Rust handlers](full-stack.md) for examples.
 
+## Keyed lists
+
+When a server action can insert, remove or reorder records, give each row a stable key. The Studio example uses the database ID so each task keeps its own draft title when completing a task moves it down the list.
+
+```zidren
+{#each data.tasks as task (task.id)}
+  <article>
+    <span>{task.title}</span>
+    <TaskEditor id={task.id} title={task.title} form={form} />
+  </article>
+{/each}
+```
+
+Use an immutable string or integer unique within the current list. Keys can repeat in separate lists or under different keyed parents. Duplicate keys in one list cause a render error. Keys appear in the browser, so choose public values.
+
+On in-place updates, Zidren matches the row's elements and child component state by key. Removing a row discards its state. Changing the key starts a fresh row. Navigation, session changes and full reloads reset local state. Plain `{#each items as item}` uses positional matching.
+
+In Studio, open **Task options**, edit the title, close the panel and check the task. Reopen its options to see the draft. **Undo** restores the saved title and **Save** writes it to SQLite. See the [editor component](../examples/studio/app/components/TaskEditor.zidren).
+
 ## Client-side navigation
 
 Add this line to `zidren.toml`, restart `zidren dev` and load the page once. For deployment, rebuild with `zidren build`.
