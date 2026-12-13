@@ -1,4 +1,6 @@
-# Rust handlers and SQLite
+# Rust handlers and databases
+
+Use [Zidren ORM](orm.md) through `ctx.orm` for models backed by SQLite, PostgreSQL, MySQL or MariaDB. The examples below use the local SQLite connection `ctx.db`, which also stores accounts and sessions.
 
 A route can pair `page.zidren` with `server.rs`. For an existing page, use `zidren make server /` or substitute its route. Zidren compiles the Rust module on the server. No database access code ships to the browser.
 
@@ -162,7 +164,7 @@ Production builds disable delivery by default. Configure `ZIDREN_SMTP_HOST`, `ZI
 
 ## Operations
 
-- Development applies migrations at startup. The default database lives at `.zidren/app.sqlite3`, outside the generated build and dev workspaces. Treat the database as persistent data.
+- Development applies local SQLite migrations at startup. Run `zidren db migrate` explicitly for remote ORM migrations. The default database lives at `.zidren/app.sqlite3`, outside the generated build and dev workspaces. Treat the database as persistent data.
 - Use numbered SQL files in `database/migrations`. Zidren applies them in filename order, records checksums and rejects changes to applied files. Add a new migration to change a deployed schema. Back up the database before applying changes.
 - The standalone server uses `HOST` and `PORT`. The default host is loopback. Keep development local. For a full-stack deployment behind a trusted HTTPS proxy, configure TLS termination and set `ZIDREN_HTTPS=1` for secure, host-only cookies. This environment setting does not configure TLS.
 - Run the production executable with `migrate` before starting it on a new database or deploying new migrations. Set the same absolute `ZIDREN_DB` path in both commands. The app needs write access to the database directory.
