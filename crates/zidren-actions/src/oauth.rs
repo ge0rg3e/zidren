@@ -179,6 +179,7 @@ impl Providers {
             let custom = entry.strip_prefix("oidc:");
             let id = custom.unwrap_or(entry);
             if id.is_empty()
+                || matches!(id, "session" | "providers" | "sign_out")
                 || id.len() > 40
                 || !id
                     .bytes()

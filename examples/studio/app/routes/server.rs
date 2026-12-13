@@ -20,11 +20,11 @@ struct Rename {
 }
 
 pub fn load(ctx: &Context) -> Result<Data> {
-    let Some(user) = &ctx.user else {
+    let Some(session) = ctx.auth().get_session()? else {
         return Ok(json!({
             "signed_in": false,
             "mail": ctx.mail_enabled(),
-            "providers": ctx.auth_providers()
+            "providers": ctx.auth().providers()
         }));
     };
     let tasks = app::tasks(ctx)?;
@@ -32,9 +32,9 @@ pub fn load(ctx: &Context) -> Result<Data> {
     let total = tasks.len();
     Ok(json!({
         "signed_in": true,
-        "mail": ctx.mail_enabled() && !ctx.is_guest()?,
-        "verified": ctx.email_verified()?,
-        "account": if ctx.is_guest()? { "Guest workspace" } else { &user.email },
+        "mail": ctx.mail_enabled() && !session.guest,
+        "verified": session.email_verified,
+        "account": if session.guest { "Guest workspace" } else { &session.user.email },
         "tasks": tasks,
         "total": total,
         "remaining": total - completed,
@@ -48,9 +48,9 @@ pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
         "login" | "register" if ctx.user.is_none() => {
             let input: Credentials = form.parse()?;
             if name == "login" {
-                ctx.login(&input.email, &input.password)
+                ctx.auth_mut().sign_in_email(&input.email, &input.password)
             } else {
-                ctx.register(&input.email, &input.password)
+                ctx.auth_mut().sign_up_email(&input.email, &input.password)
             }
         }
         "demo" if ctx.user.is_none() => {
@@ -72,7 +72,7 @@ pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
             tx.commit()?;
             Ok(())
         }
-        "logout" => ctx.logout(),
+        "logout" => ctx.auth_mut().sign_out(),
         "add" => {
             app::add(ctx, form.parse()?)?;
             Ok(())

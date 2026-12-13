@@ -2,6 +2,8 @@
 mod api;
 pub use api::{Api, ApiRoutes};
 mod auth;
+mod auth_api;
+pub use auth_api::{Auth, AuthMut, Session};
 mod db;
 mod mail;
 mod oauth;
@@ -97,6 +99,7 @@ struct App {
     apis: ApiRoutes,
     mailer: mail::Mailer,
     oauth: oauth::Providers,
+    auth_api: auth_api::Endpoints,
     secure: bool,
     site: LiveSite,
 }
@@ -115,6 +118,13 @@ impl App {
             return Ok(StatusCode::BAD_REQUEST.into_response());
         };
         if let Some(route) = path.strip_prefix("/_zidren/auth/") {
+            if let Some(endpoint) = self.auth_api.endpoint(route) {
+                return Ok(
+                    endpoint.respond(method, headers, body, self.secure, |write| {
+                        self.context(Params::new(), uri, headers, write)
+                    }),
+                );
+            }
             return self.oauth.handle(route, method, headers, self.secure, || {
                 self.context(Params::new(), uri, headers, false)
             });
@@ -372,6 +382,7 @@ pub async fn serve_with_orm(
         apis,
         mailer: mail::Mailer::configure(dev, listener.local_addr()?.ip().is_loopback())?,
         oauth: oauth::Providers::configure(secure).await?,
+        auth_api: auth_api::Endpoints::configure()?,
         secure,
         site,
     });

@@ -1,0 +1,205 @@
+//! Request-scoped Rust API and opt-in JSON endpoints for first-party clients.
+use super::*;
+
+#[derive(Debug, serde::Serialize)]
+pub struct Session {
+    pub user: User,
+    pub email_verified: bool,
+    pub guest: bool,
+}
+
+pub struct Auth<'a>(&'a Context);
+pub struct AuthMut<'a>(&'a mut Context);
+
+impl Context {
+    pub fn auth(&self) -> Auth<'_> {
+        Auth(self)
+    }
+
+    pub fn auth_mut(&mut self) -> AuthMut<'_> {
+        AuthMut(self)
+    }
+}
+
+impl<'a> Auth<'a> {
+    pub fn get_session(&self) -> Result<Option<Session>> {
+        let Some(user) = &self.0.user else {
+            return Ok(None);
+        };
+        Ok(Some(Session {
+            user: user.clone(),
+            email_verified: self.0.email_verified()?,
+            guest: self.0.is_guest()?,
+        }))
+    }
+
+    pub fn providers(&self) -> &'a [AuthProvider] {
+        self.0.auth_providers()
+    }
+}
+
+impl AuthMut<'_> {
+    pub fn sign_in_email(&mut self, email: &str, password: &str) -> Result<()> {
+        self.require_anonymous()?;
+        self.0.login(email, password)
+    }
+
+    pub fn sign_up_email(&mut self, email: &str, password: &str) -> Result<()> {
+        self.require_anonymous()?;
+        self.0.register(email, password)
+    }
+
+    pub fn sign_out(&mut self) -> Result<()> {
+        self.0.logout()
+    }
+
+    fn require_anonymous(&self) -> Result<()> {
+        if self.0.user.is_some() {
+            return Err(Error::Forbidden);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Endpoints {
+    enabled: bool,
+    email: bool,
+    register: bool,
+}
+
+pub(super) enum Endpoint {
+    Session,
+    Providers,
+    SignIn,
+    SignUp,
+    SignOut,
+}
+
+impl Endpoints {
+    pub fn configure() -> std::io::Result<Self> {
+        let settings = std::env::var("ZIDREN_AUTH_API").unwrap_or_default();
+        let mut endpoints = Self::default();
+        if settings.trim().is_empty() {
+            return Ok(endpoints);
+        }
+        endpoints.enabled = true;
+        for capability in settings.split(',').map(str::trim) {
+            match capability {
+                "session" => {}
+                "email" => endpoints.email = true,
+                "register" => endpoints.register = true,
+                _ => {
+                    return Err(std::io::Error::other(
+                        "Expected session, email or register in ZIDREN_AUTH_API.",
+                    ));
+                }
+            }
+        }
+        if endpoints.register && !endpoints.email {
+            return Err(std::io::Error::other(
+                "ZIDREN_AUTH_API requires email to enable register.",
+            ));
+        }
+        Ok(endpoints)
+    }
+
+    pub fn endpoint(&self, path: &str) -> Option<Endpoint> {
+        if !self.enabled {
+            return None;
+        }
+        match path {
+            "session" => Some(Endpoint::Session),
+            "providers" => Some(Endpoint::Providers),
+            "sign-in/email" if self.email => Some(Endpoint::SignIn),
+            "sign-up/email" if self.register => Some(Endpoint::SignUp),
+            "sign-out" => Some(Endpoint::SignOut),
+            _ => None,
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Credentials {
+    email: String,
+    password: String,
+}
+
+impl Endpoint {
+    pub fn respond(
+        &self,
+        method: &Method,
+        headers: &HeaderMap,
+        body: &[u8],
+        secure: bool,
+        start: impl FnOnce(bool) -> Result<Context>,
+    ) -> Response {
+        let write = !matches!(self, Self::Session | Self::Providers);
+        if method != if write { Method::POST } else { Method::GET } {
+            return api::error(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed.");
+        }
+        if write
+            && !headers
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|s| {
+                    s.split(';')
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .eq_ignore_ascii_case("application/json")
+                })
+        {
+            return api::error(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "Expected application/json.",
+            );
+        }
+        let run = || {
+            let mut ctx = start(write)?;
+            if write
+                && !headers
+                    .get("x-zidren-csrf")
+                    .is_some_and(|v| v == ctx.csrf().as_str())
+            {
+                return Err(Error::Forbidden);
+            }
+            match self {
+                Self::SignIn | Self::SignUp => {
+                    let credentials: Credentials =
+                        serde_json::from_slice(body).map_err(|_| Error::BadJson)?;
+                    let mut auth = ctx.auth_mut();
+                    if matches!(self, Self::SignIn) {
+                        auth.sign_in_email(&credentials.email, &credentials.password)?;
+                    } else {
+                        auth.sign_up_email(&credentials.email, &credentials.password)?;
+                    }
+                }
+                Self::SignOut => ctx.auth_mut().sign_out()?,
+                _ => {}
+            }
+            let data = if matches!(self, Self::Providers) {
+                json!(ctx.auth().providers())
+            } else {
+                json!(ctx.auth().get_session()?)
+            };
+            let mut response = api::json_response(StatusCode::OK, data);
+            response
+                .headers_mut()
+                .insert("x-zidren-csrf", ctx.csrf().parse().unwrap());
+            Ok(finish(response, &ctx, secure))
+        };
+        match run() {
+            Ok(response) => response,
+            Err(Error::BadJson) => {
+                api::error(StatusCode::BAD_REQUEST, "Expected email and password.")
+            }
+            Err(Error::Invalid(message)) => api::error(StatusCode::UNPROCESSABLE_ENTITY, &message),
+            Err(Error::Forbidden) => api::error(StatusCode::FORBIDDEN, "Forbidden."),
+            Err(_) => api::error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Authentication unavailable.",
+            ),
+        }
+    }
+}

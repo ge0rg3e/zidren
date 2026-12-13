@@ -146,7 +146,7 @@ pub(super) fn error(status: StatusCode, message: &str) -> Response {
     json_response(status, json!({"error":message}))
 }
 
-fn json_response(status: StatusCode, data: Data) -> Response {
+pub(super) fn json_response(status: StatusCode, data: Data) -> Response {
     (
         status,
         [

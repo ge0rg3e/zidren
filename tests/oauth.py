@@ -19,6 +19,28 @@ def main():
             browser = Browser(port)
             assert "Continue with" not in browser.request()
             browser.request(path="/_zidren/auth/github", status=404)
+            browser.request(path="/_zidren/auth/session", status=404)
+        env["ZIDREN_AUTH_API"] = "email"
+        with serve(binary, env) as port:
+            conn = HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("GET", "/_zidren/auth/session")
+            response = conn.getresponse()
+            assert response.status == 200 and response.read() == b"null"
+            cookie = response.getheader("Set-Cookie").split(";", 1)[0]
+            token = response.getheader("X-Zidren-CSRF")
+            assert token and "no-store" in response.getheader("Cache-Control")
+            headers = {"Content-Type": "application/json", "Cookie": cookie}
+            for path, extra, status in [
+                ("sign-in/email", {}, 403),
+                ("sign-in/email", {"X-Zidren-CSRF": token, "Sec-Fetch-Site": "cross-site"}, 403),
+                ("sign-in/email", {"X-Zidren-CSRF": token}, 400),
+                ("sign-up/email", {"X-Zidren-CSRF": token}, 404),
+            ]:
+                conn.request("POST", "/_zidren/auth/" + path, "{}", {**headers, **extra})
+                response = conn.getresponse()
+                assert response.status == status, (path, response.status)
+                response.read()
+            conn.close()
         env.update(ZIDREN_AUTH_PROVIDERS="github,google", ZIDREN_AUTH_URL="http://127.0.0.1:3000",
                    ZIDREN_GITHUB_CLIENT_ID="id1", ZIDREN_GITHUB_CLIENT_SECRET="never-expose",
                    ZIDREN_GOOGLE_CLIENT_ID="id2")
