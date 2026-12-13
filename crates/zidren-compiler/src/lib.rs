@@ -8,6 +8,23 @@ use zidren_runtime::{Bindings, Expr, Op, Value};
 
 pub type Signatures = BTreeMap<String, BTreeSet<String>>;
 
+pub const AUTH_ACTIONS: &[&str] = &[
+    "sign_in_email",
+    "sign_up_email",
+    "sign_out",
+    "request_verification",
+    "verify_email",
+    "request_password_reset",
+    "reset_password",
+];
+pub const AUTH_FIELDS: &[&str] = &[
+    "signed_in",
+    "session",
+    "providers",
+    "mail_enabled",
+    "mail_preview",
+];
+
 /// Keep source offsets for editors without parsing the CLI's formatted error.
 #[derive(Debug)]
 pub struct Diagnostic {

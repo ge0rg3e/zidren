@@ -20,10 +20,7 @@ pub fn parse(
         && let syn::Member::Named(key) = &field.member
     {
         let name = key.to_string();
-        if !matches!(
-            name.as_str(),
-            "sign_in_email" | "sign_up_email" | "sign_out"
-        ) {
+        if !super::AUTH_ACTIONS.contains(&name.as_str()) {
             bail!("Unknown authentication action 'auth.{name}'")
         }
         return Ok(Expr::Field(
@@ -62,12 +59,10 @@ fn lower(e: E, known: &BTreeSet<String>, auth: &Cell<bool>) -> Result<Expr> {
             if matches!(&*f.base, E::Path(base) if base.path.is_ident("auth"))
                 && !known.contains("auth")
             {
-                if !matches!(
-                    key.to_string().as_str(),
-                    "signed_in" | "session" | "providers"
-                ) {
+                if !super::AUTH_FIELDS.contains(&key.to_string().as_str()) {
                     bail!(
-                        "Expected auth.signed_in, auth.session or auth.providers. Use authentication actions on <form action={{...}}>"
+                        "Expected auth.{{{}}}. Use authentication actions on <form action={{...}}>",
+                        super::AUTH_FIELDS.join(", ")
                     )
                 }
                 auth.set(true);

@@ -53,6 +53,23 @@ impl AuthMut<'_> {
         self.0.logout()
     }
 
+    pub fn request_verification(&mut self) -> Result<()> {
+        self.0.request_verification()
+    }
+
+    pub fn verify_email(&mut self, code: &str) -> Result<()> {
+        self.0.verify_email(code)
+    }
+
+    pub fn request_password_reset(&mut self, email: &str) -> Result<()> {
+        self.require_anonymous()?;
+        self.0.request_password_reset(email)
+    }
+
+    pub fn reset_password(&mut self, code: &str, password: &str) -> Result<()> {
+        self.0.reset_password(code, password)
+    }
+
     fn require_anonymous(&self) -> Result<()> {
         if self.0.user.is_some() {
             return Err(Error::Forbidden);
@@ -125,6 +142,23 @@ struct Credentials {
     password: String,
 }
 
+#[derive(serde::Deserialize)]
+struct Address {
+    email: String,
+}
+
+#[derive(serde::Deserialize)]
+struct Verification {
+    code: String,
+}
+
+#[derive(serde::Deserialize)]
+struct PasswordReset {
+    code: String,
+    password: String,
+    confirmation: Option<String>,
+}
+
 pub(super) fn submit(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
     match name {
         "auth.sign_in_email" | "auth.sign_up_email" => {
@@ -136,6 +170,36 @@ pub(super) fn submit(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
             }
         }
         "auth.sign_out" => ctx.auth_mut().sign_out(),
+        "auth.request_verification" => {
+            ctx.auth_mut().request_verification()?;
+            ctx.success("Check your inbox for a verification code.");
+            Ok(())
+        }
+        "auth.verify_email" => {
+            ctx.auth_mut()
+                .verify_email(&form.parse::<Verification>()?.code)?;
+            ctx.success("Email verified.");
+            Ok(())
+        }
+        "auth.request_password_reset" => {
+            ctx.auth_mut()
+                .request_password_reset(&form.parse::<Address>()?.email)?;
+            ctx.success("If the account exists, a reset code is on its way.");
+            Ok(())
+        }
+        "auth.reset_password" => {
+            let input: PasswordReset = form.parse()?;
+            if input
+                .confirmation
+                .is_some_and(|value| value != input.password)
+            {
+                return Err(invalid("Passwords do not match."));
+            }
+            ctx.auth_mut()
+                .reset_password(&input.code, &input.password)?;
+            ctx.success("Password updated. Sign in with your new password.");
+            Ok(())
+        }
         _ => Err(Error::Forbidden),
     }
 }

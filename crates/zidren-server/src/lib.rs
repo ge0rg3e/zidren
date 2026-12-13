@@ -285,7 +285,8 @@ impl Site {
                 for (key, value) in [
                     (
                         "$auth",
-                        serde_json::json!({"signed_in":false,"session":null,"providers":[]}),
+                        serde_json::json!({"signed_in":false,"session":null,"providers":[],
+                            "mail_enabled":false,"mail_preview":false}),
                     ),
                     (
                         "form",

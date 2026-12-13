@@ -23,6 +23,7 @@ def main(root):
     if os.name == "nt":
         uri = uri.replace(":", "%3A").replace("file%3A", "file:")
     source = '<script>\r\n  let name = params.slug\r\n</script>\r\n🎯ă<Card title={name}/>'
+    source += '\r\n<form action={auth.reset_password}></form>\r\n{auth.mail_enabled}'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -40,6 +41,8 @@ def main(root):
         request(1, "hover"), request(2, "definition"), request(3, "completion", char=9),
         request(4, "documentSymbol"), request(5, "definition", char=17),
         request(6, "completion", line=1, char=20),
+        request(9, "completion", line=4, char=len("<form action={auth.")),
+        request(10, "completion", line=5, char=len("{auth.")),
         change(2, "🎯ă{oops}"), change(3, source),
         {"method": "textDocument/didOpen", "params": {"textDocument": {
             "uri": card.as_uri(), "version": 1, "text": "<script>prop other</script>"}}},
@@ -66,6 +69,10 @@ def main(root):
     assert replies[4]["result"][0]["name"] == "name"
     assert replies[5]["result"]["range"]["start"] == {"line": 1, "character": 6}
     assert replies[6]["result"][0]["label"] == "slug"
+    actions = {entry["label"] for entry in replies[9]["result"]}
+    fields = {entry["label"] for entry in replies[10]["result"]}
+    assert {"request_verification", "verify_email", "request_password_reset", "reset_password"} <= actions
+    assert {"mail_enabled", "mail_preview"} <= fields and not fields & actions
     assert replies[7]["error"]["code"] == -32601 and replies[8]["result"] is None
     assert [len(d["diagnostics"]) for d in diagnostics] == [0, 1, 0, 1, 0, 0], diagnostics
     error = diagnostics[1]["diagnostics"][0]

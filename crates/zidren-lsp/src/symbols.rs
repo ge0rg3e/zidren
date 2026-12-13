@@ -120,11 +120,11 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             .trim_end()
             .ends_with("action={")
         {
-            for field in ["sign_in_email", "sign_up_email", "sign_out"] {
+            for field in zidren_compiler::AUTH_ACTIONS {
                 add(field, 3, "Built-in POST form action");
             }
         } else {
-            for field in ["signed_in", "session", "providers"] {
+            for field in zidren_compiler::AUTH_FIELDS {
                 add(field, 10, "Built-in authentication");
             }
         }

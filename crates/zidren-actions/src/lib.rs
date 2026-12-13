@@ -259,7 +259,9 @@ impl App {
                 let public = json!({
                     "signed_in": session.is_some(),
                     "session": session,
-                    "providers": ctx.auth().providers()
+                    "providers": ctx.auth().providers(),
+                    "mail_enabled": ctx.mail_enabled(),
+                    "mail_preview": ctx.mail_preview()
                 });
                 data.insert(
                     "$auth".into(),
