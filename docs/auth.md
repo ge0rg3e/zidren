@@ -58,6 +58,10 @@ match name {
 
 Registration signs the new account in immediately. Signing in and registering require an anonymous session. See [email verification and password recovery](full-stack.md#email-and-recovery) for verification codes and mail setup.
 
+## Organizations and teams
+
+Use [organizations and teams](organizations.md) to switch workspaces, invite members by email and manage roles. Protect custom writes with `ctx.with_organization` so a stale form cannot write to a different organization.
+
 ## Passkeys
 
 Run `zidren dev` in [examples/auth](../examples/auth) and open `http://localhost:3007`. Use the port printed by your server. Keep the hostname as `localhost` throughout. Register a password account, open **Manage passkeys**, name your key and follow the device prompt. Sign out and choose **Continue with a passkey**. Enter a second factor first if the account has 2FA enabled.
@@ -280,6 +284,8 @@ python tests/two_factor.py
 python tests/two_factor.py --release
 python tests/passkeys.py
 python tests/passkeys.py --release
+python tests/organizations.py
+python tests/organizations.py --release
 cargo test --release --locked -p zidren-actions oauth
 ```
 
