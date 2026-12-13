@@ -130,6 +130,47 @@ Each action below also requires `organization_id`. Call the matching method on `
 
 The owner cannot leave, be removed or transfer ownership. Team deletion leaves organization memberships intact.
 
+## Audit log
+
+Open **Organizations**, select an organization you own or administer and choose [View audit log](../examples/auth/app/routes/organizations/audit/page.zidren). Create a team or invite someone to see the first entry. The Accounts demo filters the latest 100 events by category without reloading the page.
+
+Use `auth.organization_audit_log` on a dedicated page. Zidren loads the log only for routes that reference this field, including through a component or layout. The server checks the current session, selected organization and role together. Members, signed-out visitors and sessions without a selection receive an empty list. A role change takes effect on the next request.
+
+**Client**
+
+```svelte
+{#each auth.organization_audit_log as event (event.id)}
+  <article>
+    <strong>{event.action}</strong>
+    <p>{event.target}</p>
+    <small>By {event.actor} · {event.created_at} UTC</small>
+  </article>
+{/each}
+```
+
+**Server**
+
+```rust
+use zidren_actions::{Context, Data, Result, json};
+
+pub fn load(ctx: &Context) -> Result<Data> {
+    let events = ctx.auth().organization_audit_log()?;
+    Ok(json!({ "events": events }))
+}
+```
+
+Each `AuditEvent` has an organization-local `id`, a UTC timestamp (`created_at`), the actor's email, a display target, an action and a category. Events appear newest first.
+
+| Category | Actions |
+| --- | --- |
+| `organization` | `organization.created` |
+| `people` | `member.invited`, `invitation.revoked`, `member.joined`, `member.role_changed`, `member.removed`, `member.left` |
+| `teams` | `team.created`, `team.member_added`, `team.member_removed`, `team.deleted` |
+
+An invitation entry means the local inbox or mail queue accepted the message. SMTP delivery can still fail. The log covers built-in organization changes only. Switching organizations, signing in and custom application writes do not create events.
+
+> **Storage** The 100-event limit applies to reads. SQLite keeps earlier rows, including historical email addresses and team names, until you remove them or delete the organization. Plan retention for this data. Run the new binary's `migrate` command before serving an existing production database. Earlier actions are not backfilled.
+
 ## Protect application data
 
 Include the organization ID shown when the form was rendered. In your own Rust action, pass it to `ctx.with_organization` along with the minimum role. Zidren checks the live session, current selection and membership under the same SQLite write lock as the closure. A form from a tab showing a previous organization fails the check. Returning an error rolls back the transaction.
