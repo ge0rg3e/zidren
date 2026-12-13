@@ -123,7 +123,10 @@ svg[role="img"] { display: block; width: min(100%, 17rem); margin: 0 auto; backg
 .team .inline { margin-top: 1rem }
 .team .position { color: var(--muted); font-variant-numeric: tabular-nums }
 .team details.rename { border: 0; margin: -.55rem 0 .75rem; padding: 0 }
-.directory .member:not([hidden]) ~ .empty, .invite:not([hidden]) ~ .empty, .events:has(article:not([hidden])) > p { display: none }
+.directory .member:not([hidden]) ~ .empty, .invite:not([hidden]) ~ .empty, .events:has(article:not([hidden])) > .no-events { display: none }
+.no-events { text-align: center; padding: .5rem 0 }
+.no-events p { margin: 0 }
+.no-events button { margin-top: .75rem }
 .audit nav { display: flex; gap: .4rem; flex-wrap: wrap; margin: .85rem 0 1rem }
 .audit button { padding: .5rem .75rem; font-size: .9rem }
 .audit button[aria-pressed=false] { color: var(--accent); background: var(--soft) }

@@ -2,6 +2,10 @@
   let mut category = "all"
   let mut search = ""
   let term = derived(search.trim().to_lowercase())
+  fn clear_filters() {
+    search = ""
+    category = "all"
+  }
 </script>
 
 <label>Search audit log
@@ -19,30 +23,40 @@
       (!event.actor.to_lowercase().contains(term) && !event.target.to_lowercase().contains(term))}>
       <small>#{event.id} · {event.created_at}</small>
       <strong>
-        {#if event.action == "organization.created"}Organization created{/if}
-        {#if event.action == "organization.renamed"}Organization renamed{/if}
-        {#if event.action == "ownership.requested"}Transfer requested{/if}
-        {#if event.action == "ownership.offered"}Ownership offered{/if}
-        {#if event.action == "ownership.cancelled"}Transfer cancelled{/if}
-        {#if event.action == "ownership.declined"}Transfer declined{/if}
-        {#if event.action == "ownership.transferred"}Ownership accepted from{/if}
-        {#if event.action == "member.invited"}Member invited{/if}
-        {#if event.action == "invitation.resent"}Invitation resent{/if}
-        {#if event.action == "invitation.revoked"}Invitation revoked{/if}
-        {#if event.action == "invitation.declined"}Invitation declined{/if}
-        {#if event.action == "member.joined"}Member joined{/if}
-        {#if event.action == "member.role_changed"}Role changed{/if}
-        {#if event.action == "member.removed"}Member removed{/if}
-        {#if event.action == "member.left"}Member left{/if}
-        {#if event.action == "team.created"}Team created{/if}
-        {#if event.action == "team.renamed"}Team renamed{/if}
-        {#if event.action == "team.deleted"}Team deleted{/if}
-        {#if event.action == "team.member_added"}Added to team{/if}
-        {#if event.action == "team.member_removed"}Removed from team{/if}
+        {#if event.action == "organization.created"}Organization created
+        {:else if event.action == "organization.renamed"}Organization renamed
+        {:else if event.action == "ownership.requested"}Transfer requested
+        {:else if event.action == "ownership.offered"}Ownership offered
+        {:else if event.action == "ownership.cancelled"}Transfer cancelled
+        {:else if event.action == "ownership.declined"}Transfer declined
+        {:else if event.action == "ownership.transferred"}Ownership accepted from
+        {:else if event.action == "member.invited"}Member invited
+        {:else if event.action == "invitation.resent"}Invitation resent
+        {:else if event.action == "invitation.revoked"}Invitation revoked
+        {:else if event.action == "invitation.declined"}Invitation declined
+        {:else if event.action == "member.joined"}Member joined
+        {:else if event.action == "member.role_changed"}Role changed
+        {:else if event.action == "member.removed"}Member removed
+        {:else if event.action == "member.left"}Member left
+        {:else if event.action == "team.created"}Team created
+        {:else if event.action == "team.renamed"}Team renamed
+        {:else if event.action == "team.deleted"}Team deleted
+        {:else if event.action == "team.member_added"}Added to team
+        {:else if event.action == "team.member_removed"}Removed from team
+        {:else}{event.action}
+        {/if}
       </strong>
       <div>{event.target}</div>
       <small>By {event.actor}</small>
     </article>
   {/each}
-  <p aria-live="polite">{#if term.is_empty()}No changes to show.{:else}No changes match your search.{/if}</p>
+  <div class="no-events">
+    <p aria-live="polite">
+      {#if !term.is_empty()}No changes match your search.
+      {:else if category != "all"}No changes in this category.
+      {:else}No changes to show.
+      {/if}
+    </p>
+    <button class="secondary" hidden={term.is_empty() && category == "all"} onclick={clear_filters}>Clear filters</button>
+  </div>
 </div>
