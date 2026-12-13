@@ -2,6 +2,7 @@ pub mod codegen;
 mod expression;
 mod style;
 use anyhow::{Result, anyhow};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use zidren_runtime::{Bindings, Expr, Op, Value};
 
@@ -23,6 +24,8 @@ impl std::fmt::Display for Diagnostic {
 
 impl std::error::Error for Diagnostic {}
 pub struct Unit {
+    /// None for static templates, an empty set for read-only authentication.
+    pub auth: Option<BTreeSet<String>>,
     pub render: Option<zidren_runtime::RenderMode>,
     pub ops: Vec<Op>,
     pub css: String,
@@ -55,6 +58,7 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
         return Err(p.error("Unexpected closing tag or misplaced block"));
     }
     Ok(Unit {
+        auth: (p.reads_auth.get() || !p.auth_actions.is_empty()).then_some(p.auth_actions),
         render: p.render,
         ops,
         css,
@@ -63,6 +67,8 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
 }
 
 struct Parser<'s> {
+    reads_auth: Cell<bool>,
+    auth_actions: BTreeSet<String>,
     render: Option<zidren_runtime::RenderMode>,
     file: &'s str,
     src: &'s str,
@@ -79,6 +85,8 @@ struct Parser<'s> {
 impl<'s> Parser<'s> {
     fn new(file: &'s str, src: &'s str, sig: &'s Signatures, scope: String) -> Self {
         Self {
+            reads_auth: Cell::new(false),
+            auth_actions: BTreeSet::new(),
             render: None,
             file,
             src,
@@ -238,7 +246,7 @@ impl<'s> Parser<'s> {
         Ok(())
     }
     fn expr(&self, s: &str) -> Result<Expr> {
-        expression::parse(s.trim(), &self.known).map_err(|e| self.error(e))
+        expression::parse(s.trim(), &self.known, &self.reads_auth, false).map_err(|e| self.error(e))
     }
     fn braced(&mut self) -> Result<&'s str> {
         let mut quoted = false;
@@ -583,7 +591,13 @@ impl<'s> Parser<'s> {
             }
             let value = if self.take("=") {
                 self.skip();
-                self.value()?
+                if tag == "form" && key == "action" && self.take("{") {
+                    let raw = self.braced()?;
+                    expression::parse(raw.trim(), &self.known, &self.reads_auth, true)
+                        .map_err(|e| self.error(e))?
+                } else {
+                    self.value()?
+                }
             } else {
                 Expr::Lit(Value::Bool(true))
             };
@@ -645,6 +659,9 @@ impl<'s> Parser<'s> {
             let (_, Expr::Field(_, name)) = attrs.remove(idx) else {
                 unreachable!()
             };
+            if name.starts_with("auth.") {
+                self.auth_actions.insert(name.clone());
+            }
             attrs.push(("method".into(), Expr::Lit(Value::Text("post".into()))));
             attrs.push((
                 "data-zidren-action".into(),

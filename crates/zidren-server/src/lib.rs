@@ -15,6 +15,7 @@ pub struct Site {
     pub title: String,
     pub navigation: bool,
     pub render_modes: BTreeMap<String, RenderMode>,
+    pub auth_routes: BTreeMap<String, std::collections::BTreeSet<String>>,
     pub dev_revision: Option<u128>,
     pub templates: Templates,
     pub routes: Vec<String>,
@@ -277,7 +278,24 @@ impl Site {
     }
     fn error_page(&self, name: &str, fallback: &str) -> Result<Fragment, String> {
         if self.templates.contains_key(name) {
-            self.fragment(name, &Params::new(), ParamsData::new())
+            // A shared layout may read auth even when there is no request
+            // context (unknown path or a failed loader). Never start a session here.
+            let mut data = ParamsData::new();
+            if !self.auth_routes.is_empty() {
+                for (key, value) in [
+                    (
+                        "$auth",
+                        serde_json::json!({"signed_in":false,"session":null,"providers":[]}),
+                    ),
+                    (
+                        "form",
+                        serde_json::json!({"error":"","success":"","csrf":""}),
+                    ),
+                ] {
+                    data.insert(key.into(), zidren_runtime::Value::try_from(value)?);
+                }
+            }
+            self.fragment(name, &Params::new(), data)
         } else {
             Ok(Fragment::plain(fallback))
         }
@@ -351,6 +369,10 @@ pub async fn serve(site: LiveSite, addr: &str, dev: bool) -> std::io::Result<()>
                 }
                 let site = state.borrow().clone();
                 match site {
+                    Ok(site) if dev && !site.auth_routes.is_empty() => development_error(
+                        "Restart zidren dev to activate the authentication backend.",
+                        site.dev_revision,
+                    ),
                     Ok(site) => site.request(&uri, dev, &headers),
                     Err(msg) => compile_failure(&msg, dev),
                 }

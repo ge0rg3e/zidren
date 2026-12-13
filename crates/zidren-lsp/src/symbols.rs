@@ -60,6 +60,10 @@ const BUILTINS: &[(&str, &str)] = &[
     ),
     ("data", "Data returned by the Rust load handler."),
     ("actions", "Named Rust server actions for forms."),
+    (
+        "auth",
+        "Built-in session, providers and authentication forms.",
+    ),
     ("form", "Server form state: error, success and csrf."),
     ("derived", "Compute a value from its reactive dependencies."),
     (
@@ -100,6 +104,28 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         for segment in document_path_parts(doc) {
             if let Some(param) = segment.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
                 add(param, 10, "Route parameter");
+            }
+        }
+    } else if prefix.ends_with("auth.session.user.") {
+        for field in ["id", "email"] {
+            add(field, 10, "Signed-in user");
+        }
+    } else if prefix.ends_with("auth.session.") {
+        for field in ["user", "guest", "email_verified"] {
+            add(field, 10, "Current session (guard with auth.signed_in)");
+        }
+    } else if prefix.ends_with("auth.") {
+        if prefix
+            .trim_end_matches("auth.")
+            .trim_end()
+            .ends_with("action={")
+        {
+            for field in ["sign_in_email", "sign_up_email", "sign_out"] {
+                add(field, 3, "Built-in POST form action");
+            }
+        } else {
+            for field in ["signed_in", "session", "providers"] {
+                add(field, 10, "Built-in authentication");
             }
         }
     } else if prefix.ends_with("form.") {

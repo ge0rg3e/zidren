@@ -365,6 +365,7 @@ impl Renderer<'_> {
         query: &Query,
     ) -> Result<Fragment> {
         let session = Session {
+            auth: data.get("$auth").cloned().zip(data.get("form").cloned()),
             templates: self.templates,
             request: Request {
                 params: self.params,
@@ -403,6 +404,7 @@ impl Renderer<'_> {
 }
 
 struct Session<'a> {
+    auth: Option<(Value, Value)>,
     templates: &'a Templates,
     request: Request<'a>,
 }
@@ -418,6 +420,18 @@ impl Session<'_> {
     ) -> Result<Markup> {
         if depth > 64 {
             return Err("Component nesting limit reached".into());
+        }
+        // Share request auth and form state across layouts and components,
+        // without exposing unrelated loader data or overriding component props.
+        if let Some((auth, form)) = &self.auth {
+            scope
+                .values
+                .entry("$auth".into())
+                .or_insert_with(|| auth.clone());
+            scope
+                .values
+                .entry("form".into())
+                .or_insert_with(|| form.clone());
         }
         let mut html = Markup::default();
         let ops = self

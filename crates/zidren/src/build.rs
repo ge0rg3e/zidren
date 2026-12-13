@@ -62,7 +62,8 @@ fn handlers(root: &Path) -> Result<Vec<PathBuf>> {
         .collect())
 }
 pub fn has_backend(root: &Path) -> Result<bool> {
-    Ok(!handlers(root)?.is_empty())
+    // Let the live compiler report invalid templates in the browser as usual.
+    Ok(!handlers(root)?.is_empty() || super::load(root).is_ok_and(|s| !s.auth_routes.is_empty()))
 }
 
 pub fn backend(root: &Path, mode: Mode) -> Result<PathBuf> {
@@ -76,7 +77,7 @@ pub fn build(root: &Path, site: &Site, port: u16) -> Result<PathBuf> {
 fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> {
     let root = root.canonicalize()?;
     let servers = handlers(&root)?;
-    let native = !servers.is_empty();
+    let native = !servers.is_empty() || !site.auth_routes.is_empty();
     let dev = mode != Mode::Release;
     let dir = root.join(if dev { ".zidren/dev" } else { ".zidren/build" });
     let mut manifest = String::from(MANIFEST);
@@ -363,13 +364,25 @@ if dev || migrate{
         writeln!(src, "site.title={:?}.into();", site.title)?;
         writeln!(src, "site.navigation={};", site.navigation)?;
         if !site.templates.is_empty() {
-            let actions = servers.iter().any(|path| path.ends_with("server.rs"));
+            let actions = !site.auth_routes.is_empty()
+                || servers.iter().any(|path| path.ends_with("server.rs"));
             crate::optimize::frontend(&dir, site, actions, &mut src)?;
         }
         for (key, ops) in &site.templates {
             writeln!(src, "site.templates.insert({key:?}.into(),{});", emit(ops))?;
         }
         for route in &site.routes {
+            if let Some(actions) = site.auth_routes.get(route) {
+                let names = actions
+                    .iter()
+                    .map(|name| format!("{name:?}.into()"))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                writeln!(
+                    src,
+                    "site.auth_routes.insert({route:?}.into(),std::collections::BTreeSet::from([{names}]));"
+                )?;
+            }
             if let Some(mode) = site.render_modes.get(route) {
                 writeln!(
                     src,

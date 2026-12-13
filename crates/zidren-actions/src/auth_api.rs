@@ -125,6 +125,37 @@ struct Credentials {
     password: String,
 }
 
+pub(super) fn submit(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
+    match name {
+        "auth.sign_in_email" | "auth.sign_up_email" => {
+            let input: Credentials = form.parse()?;
+            if name == "auth.sign_in_email" {
+                ctx.auth_mut().sign_in_email(&input.email, &input.password)
+            } else {
+                ctx.auth_mut().sign_up_email(&input.email, &input.password)
+            }
+        }
+        "auth.sign_out" => ctx.auth_mut().sign_out(),
+        _ => Err(Error::Forbidden),
+    }
+}
+
+pub(super) fn same_origin(headers: &HeaderMap, secure: bool) -> bool {
+    if headers
+        .get("sec-fetch-site")
+        .is_some_and(|v| v != "same-origin" && v != "none")
+    {
+        return false;
+    }
+    headers.get(header::ORIGIN).is_none_or(|origin| {
+        let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
+            return false;
+        };
+        let scheme = if secure { "https" } else { "http" };
+        origin == format!("{scheme}://{host}").as_str()
+    })
+}
+
 impl Endpoint {
     pub fn respond(
         &self,
@@ -135,17 +166,7 @@ impl Endpoint {
         start: impl FnOnce(bool) -> Result<Context>,
     ) -> Response {
         let write = !matches!(self, Self::Session | Self::Providers);
-        if headers
-            .get("sec-fetch-site")
-            .is_some_and(|v| v != "same-origin" && v != "none")
-            || headers.get(header::ORIGIN).is_some_and(|origin| {
-                let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
-                    return true;
-                };
-                let scheme = if secure { "https" } else { "http" };
-                origin != format!("{scheme}://{host}").as_str()
-            })
-        {
+        if !same_origin(headers, secure) {
             return api::error(StatusCode::FORBIDDEN, "Forbidden.");
         }
         if method != if write { Method::POST } else { Method::GET } {

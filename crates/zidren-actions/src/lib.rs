@@ -141,9 +141,9 @@ impl App {
         if !post && method != Method::GET && method != Method::HEAD {
             return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
         }
-        let Some((route, params, (load, action))) =
-            matched.and_then(|(route, params)| self.routes.get(route).map(|h| (route, params, h)))
-        else {
+        let Some((route, params)) = matched.filter(|(route, _)| {
+            self.routes.contains_key(*route) || site.auth_routes.contains_key(*route)
+        }) else {
             return Ok(if post {
                 StatusCode::METHOD_NOT_ALLOWED.into_response()
             } else {
@@ -159,12 +159,15 @@ impl App {
         {
             return Ok(site.request(uri, dev, headers));
         }
+        let handlers = self.routes.get(route);
+        let auth = site.auth_routes.get(route);
         let mut ctx = self.context(params, uri, headers, post)?;
         let mut validation_error = None;
         if post {
-            let Some(action) = action else {
+            let action = handlers.and_then(|(_, action)| *action);
+            if action.is_none() && auth.is_none_or(|allowed| allowed.is_empty()) {
                 return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
-            };
+            }
             if !headers
                 .get(header::CONTENT_TYPE)
                 .and_then(|s| s.to_str().ok())
@@ -189,7 +192,17 @@ impl App {
                     .map_err(|e| Error::Internal(e.to_string()))?
                     .into_bytes(),
             );
-            match action(&mut ctx, &action_name, &form) {
+            let result = if action_name.starts_with("auth.") {
+                if !auth.is_some_and(|allowed| allowed.contains(&action_name))
+                    || !auth_api::same_origin(headers, self.secure)
+                {
+                    return Err(Error::Forbidden);
+                }
+                auth_api::submit(&mut ctx, &action_name, &form)
+            } else {
+                action.ok_or(Error::Forbidden)?(&mut ctx, &action_name, &form)
+            };
+            match result {
                 Ok(()) => (),
                 Err(Error::Invalid(s)) => validation_error = Some(s),
                 Err(e) => return Err(e),
@@ -235,10 +248,24 @@ impl App {
                     .unwrap_or_default();
             }
             let mut data = ParamsData::new();
-            data.insert(
-                "data".into(),
-                Value::try_from(load(&ctx)?).map_err(Error::Internal)?,
-            );
+            if let Some((load, _)) = handlers {
+                data.insert(
+                    "data".into(),
+                    Value::try_from(load(&ctx)?).map_err(Error::Internal)?,
+                );
+            }
+            if auth.is_some() {
+                let session = ctx.auth().get_session()?;
+                let public = json!({
+                    "signed_in": session.is_some(),
+                    "session": session,
+                    "providers": ctx.auth().providers()
+                });
+                data.insert(
+                    "$auth".into(),
+                    Value::try_from(public).map_err(Error::Internal)?,
+                );
+            }
             let message = validation_error.as_deref().unwrap_or_default();
             data.insert(
                 "form".into(),

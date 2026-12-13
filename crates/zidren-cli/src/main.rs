@@ -209,7 +209,7 @@ async fn main() -> Result<()> {
         Action::Db { command } => {
             ensure!(
                 zidren::has_backend(&root)?,
-                "Add server.rs or api.rs under app/routes first"
+                "Use auth in a template or add server.rs or api.rs under app/routes first"
             );
             let path = zidren::backend(&root, Mode::Dev)?;
             let arg = match command {

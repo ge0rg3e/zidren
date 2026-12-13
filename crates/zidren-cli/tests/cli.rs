@@ -17,6 +17,55 @@ fn write(root: &Path, name: &str, text: &str) {
     fs::write(file, text).unwrap();
 }
 #[test]
+fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "zidren.toml", "name='Test'");
+    write(root, "app/routes/page.zidren", "<p>auth.sign_up_email</p>");
+    write(
+        root,
+        "app/components/Signup.zidren",
+        "<form action={auth.sign_up_email}></form>",
+    );
+    assert!(!zidren::has_backend(root).unwrap());
+    write(
+        root,
+        "app/routes/account/layout.zidren",
+        "{#if auth.signed_in}{auth.session.user.email}{/if}<slot />",
+    );
+    write(
+        root,
+        "app/routes/account/page.zidren",
+        "{#each auth.providers as p}{p.name}{/each}",
+    );
+    write(
+        root,
+        "app/routes/account/new/page.zidren",
+        "{#if !auth.signed_in}<Signup />{/if}",
+    );
+    assert!(zidren::has_backend(root).unwrap());
+    let site = zidren::load(root).unwrap();
+    assert!(!site.auth_routes.contains_key("/"));
+    assert!(site.auth_routes["/account"].is_empty());
+    assert_eq!(
+        site.auth_routes["/account/new"],
+        ["auth.sign_up_email".into()].into()
+    );
+    write(
+        root,
+        "app/routes/page.zidren",
+        "<form action={auth.register}></form>",
+    );
+    assert!(
+        zidren::load(root)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("auth.register")
+    );
+}
+
+#[test]
 fn scaffold_checks_and_refuses_to_overwrite() {
     let tmp = tempdir().unwrap();
     let root = tmp.path().join("demo");

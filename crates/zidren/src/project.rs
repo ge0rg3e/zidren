@@ -164,8 +164,12 @@ pub fn load(root: &Path) -> Result<Site> {
         )
     }
     let mut css = BTreeMap::new();
+    let mut auth = BTreeMap::new();
     for (name, (file, source)) in sources {
         let unit = compile_template(&file, &source, &signatures)?;
+        if let Some(actions) = unit.auth {
+            auth.insert(name.clone(), actions);
+        }
         if name.starts_with('/') {
             site.render_modes
                 .insert(name.clone(), unit.render.unwrap_or(default_mode));
@@ -208,6 +212,16 @@ pub fn load(root: &Path) -> Result<Site> {
         while let Some(template) = pending.pop() {
             if used.insert(template) {
                 pending.extend(&graph[template]);
+            }
+        }
+        if path.starts_with('/') {
+            for name in &used {
+                if let Some(actions) = auth.get(*name) {
+                    site.auth_routes
+                        .entry(path.clone())
+                        .or_default()
+                        .extend(actions.iter().cloned());
+                }
             }
         }
         let styles: String = used.into_iter().map(|name| css[name].as_str()).collect();

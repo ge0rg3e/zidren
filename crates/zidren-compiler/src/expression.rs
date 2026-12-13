@@ -1,16 +1,40 @@
 use anyhow::{Result, bail};
-use std::collections::BTreeSet;
+use std::{cell::Cell, collections::BTreeSet};
 use syn::{BinOp, Expr as E, Lit, UnOp};
 use zidren_runtime::{Expr, Value};
 
 pub fn ident(s: &str) -> bool {
     !s.is_empty() && s != "_" && !s.starts_with("r#") && syn::parse_str::<syn::Ident>(s).is_ok()
 }
-pub fn parse(input: &str, known: &BTreeSet<String>) -> Result<Expr> {
-    lower(syn::parse_str(input)?, known)
+pub fn parse(
+    input: &str,
+    known: &BTreeSet<String>,
+    auth: &Cell<bool>,
+    form_action: bool,
+) -> Result<Expr> {
+    let expr = syn::parse_str(input)?;
+    if form_action
+        && let E::Field(field) = &expr
+        && matches!(&*field.base, E::Path(base) if base.path.is_ident("auth"))
+        && !known.contains("auth")
+        && let syn::Member::Named(key) = &field.member
+    {
+        let name = key.to_string();
+        if !matches!(
+            name.as_str(),
+            "sign_in_email" | "sign_up_email" | "sign_out"
+        ) {
+            bail!("Unknown authentication action 'auth.{name}'")
+        }
+        return Ok(Expr::Field(
+            Box::new(Expr::Var("actions".into())),
+            format!("auth.{name}"),
+        ));
+    }
+    lower(expr, known, auth)
 }
-fn lower(e: E, known: &BTreeSet<String>) -> Result<Expr> {
-    let sub = |e: Box<E>| lower(*e, known).map(Box::new);
+fn lower(e: E, known: &BTreeSet<String>, auth: &Cell<bool>) -> Result<Expr> {
+    let sub = |e: Box<E>| lower(*e, known, auth).map(Box::new);
     Ok(match e {
         E::Lit(l) => Expr::Lit(match l.lit {
             Lit::Str(s) => Value::Text(s.value()),
@@ -18,11 +42,11 @@ fn lower(e: E, known: &BTreeSet<String>) -> Result<Expr> {
             Lit::Int(n) => Value::Num(n.base10_parse()?),
             _ => bail!("Expected a string, integer or boolean"),
         }),
-        E::Paren(p) => lower(*p.expr, known)?,
+        E::Paren(p) => lower(*p.expr, known, auth)?,
         E::Array(a) => Expr::Array(
             a.elems
                 .into_iter()
-                .map(|e| lower(e, known))
+                .map(|e| lower(e, known, auth))
                 .collect::<Result<_>>()?,
         ),
         E::Field(f) if matches!(&*f.base,E::Path(p) if p.path.is_ident("params")) => {
@@ -35,6 +59,23 @@ fn lower(e: E, known: &BTreeSet<String>) -> Result<Expr> {
             let syn::Member::Named(key) = f.member else {
                 bail!("Expected a field name")
             };
+            if matches!(&*f.base, E::Path(base) if base.path.is_ident("auth"))
+                && !known.contains("auth")
+            {
+                if !matches!(
+                    key.to_string().as_str(),
+                    "signed_in" | "session" | "providers"
+                ) {
+                    bail!(
+                        "Expected auth.signed_in, auth.session or auth.providers. Use authentication actions on <form action={{...}}>"
+                    )
+                }
+                auth.set(true);
+                return Ok(Expr::Field(
+                    Box::new(Expr::Var("$auth".into())),
+                    key.to_string(),
+                ));
+            }
             if let E::Path(base) = &*f.base
                 && let Some(id) = base.path.get_ident()
                 && (id == "query" || id == "query_all")

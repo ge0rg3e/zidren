@@ -48,7 +48,7 @@
           "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.zidren" }] },
         { "match": "\\b(let|mut|prop|fn|as)\\b", "name": "storage.type.zidren" },
         { "match": "\\b(true|false)\\b", "name": "constant.language.zidren" },
-        { "match": "\\b(params|query|query_all|actions|data|form)\\b", "name": "variable.language.zidren" },
+        { "match": "\\b(params|query|query_all|actions|auth|data|form)\\b", "name": "variable.language.zidren" },
         { "match": "\\b\\d+\\b", "name": "constant.numeric.zidren" },
         { "match": "[\\w]+(?=\\s*\\()", "name": "entity.name.function.zidren" },
         { "match": "[\\w]+", "name": "variable.other.zidren" },
