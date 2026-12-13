@@ -21,6 +21,8 @@ zidren dev
 
 Open [localhost:3000](http://127.0.0.1:3000/). Edit `app/routes/page.zidren` and save. The dev server updates open pages and displays diagnostics in the browser. Restart it after editing Rust or migrations. To use another port, run `zidren dev --port 3100`.
 
+For syntax highlighting, completion and compiler diagnostics as you type, [set up Zed, VS Code or another LSP client](docs/editors.md).
+
 ### A first component
 
 ```svelte
@@ -41,7 +43,7 @@ Set `render = "server"`, `"client"` or `"hybrid"` in `zidren.toml`. Hybrid is th
 
 Enable client-side navigation with `navigation = true` in `zidren.toml`. Write ordinary links such as `<a href="/pricing">Pricing</a>`. The browser requests the next page from the Rust server, switches styles and updates the URL. Add `data-reload` to a link to force a full load.
 
-The Playground, Studio demo and new Studio projects enable this setting. Minimal projects default to native navigation. See [navigation behavior](docs/components.md#client-side-navigation).
+The same setting handles [GET forms and URL filters](docs/components.md#url-filters). The Playground, Catalog, Studio demo and new Studio projects enable it. Minimal projects default to native navigation. See [navigation behavior](docs/components.md#client-side-navigation).
 
 ## Run the demos
 
@@ -49,6 +51,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 
 | Directory | Local page | Try it |
 | --- | --- | --- |
+| [Catalog](examples/catalog) | [App directory](http://127.0.0.1:3005/) | Search for a team tool, select multiple categories and share the resulting URL |
 | [Rendering](examples/rendering) | [Rendering modes](http://127.0.0.1:3003/) | Compare the same estimate in hybrid, client and server modes |
 | [Playground](examples/playground) | [Navigation](http://127.0.0.1:3000/guide/routing) | Open the calculator, then go back to restore the scroll position |
 | [Playground](examples/playground) | [Calculator](http://127.0.0.1:3000/pricing) | Change seat counts and billing cycles independently |
@@ -104,6 +107,8 @@ cargo test --workspace --locked
 ```
 
 With the current CLI, Playwright for Python and Chromium installed, run `python tests/rendering.py` to check all three modes, metadata and script loading in development and standalone builds.
+
+Run `python tests/lsp.py` to exercise the installed CLI over stdio. Build the Catalog with `zidren build` inside `examples/catalog`, then run `python tests/catalog.py` from the repository root to verify filtering and history in Chromium with JavaScript enabled and disabled.
 
 After installing the current CLI, run `python tests/smoke.py` to verify scaffolding, live compilation, recovery and standalone rendering. Build the Studio example with `zidren build` from `examples/studio`, then run `python tests/studio.py` from the repository root to verify migrations, form validation, account isolation and persistence in a temporary directory.
 

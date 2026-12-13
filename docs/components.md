@@ -158,6 +158,27 @@ The browser restores scroll positions on Back and Forward. History visits reques
 
 Links with `data-reload`, `download`, `rel="external"`, a different target, or a filename extension use native navigation. Same-page anchors, modified clicks and external links retain normal browser behavior. If the server cannot supply a navigation response, the browser opens the URL normally. Set `navigation = false` or remove the setting to keep native navigation everywhere.
 
+## URL filters
+
+Use a GET form when a search or filter should survive a reload and appear in a shared link. For example, open `/?q=team&tag=Sales&tag=Productivity` with this page.
+
+```zidren
+<form method="get" action="/">
+  <input type="search" name="q" value={query.q} aria-label="Search" />
+  {#each query_all.tag as tag}
+    <input type="hidden" name="tag" value={tag} />
+  {/each}
+  <button>Search</button>
+</form>
+<p>Results for {query.q}</p>
+```
+
+`query.q` reads the first decoded value or an empty string. `query_all.tag` returns every value in request order or an empty list. A route parameter such as `params.slug` is independent of a query key named `slug`.
+
+Submitting a GET form replaces the query string with the submitted fields. The hidden fields above preserve both tags. With `navigation = true`, same-origin GET forms targeting the current window can update the URL and results in place. Add `data-reload` to the form or submit button to force native submission. Server pages and browsers with scripting disabled use native submission.
+
+In a Rust loader or action, `ctx.query.get("q")` returns `Option<&str>` and `ctx.query.all("tag")` returns `&[String]`. See the [Catalog loader](../examples/catalog/app/routes/server.rs) and [checkbox form](../examples/catalog/app/routes/page.zidren) for a complete example.
+
 ## Routing
 
 | File under app/routes | Behavior |
