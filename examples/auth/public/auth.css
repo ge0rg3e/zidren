@@ -138,7 +138,7 @@ svg[role="img"] { display: block; width: min(100%, 17rem); margin: 0 auto; backg
   .tabs a { font-size: clamp(.78rem, 3.65vw, .89rem) }
   .links a, .organizations section:not(#add), .events { padding: 1rem }
   .member, .invite { gap: .4rem }
-  .manage { flex-basis: 100% }
+  .invite > div, .manage { flex-basis: 100% }
   .entry details { padding: .6rem 1rem }
   .profile { gap: .4rem }
 }

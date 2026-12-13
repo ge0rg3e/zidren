@@ -21,6 +21,7 @@
         {#if event.action == "ownership.declined"}Transfer declined{/if}
         {#if event.action == "ownership.transferred"}Ownership accepted from{/if}
         {#if event.action == "member.invited"}Member invited{/if}
+        {#if event.action == "invitation.resent"}Invitation resent{/if}
         {#if event.action == "invitation.revoked"}Invitation revoked{/if}
         {#if event.action == "invitation.declined"}Invitation declined{/if}
         {#if event.action == "member.joined"}Member joined{/if}

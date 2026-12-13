@@ -86,6 +86,7 @@ def check(app, port, browser):
     recipient.request(DECLINE, 422, INBOX, invitation_id=expired)
     if release:
         invitation, token = invite(north, team)
+        assert "Resend invitation" not in owner.request(path=ORG + "/members")
     else:
         manager = browser.new_page(viewport={"width": 375, "height": 780})
         name, value = owner.cookie.split("=", 1)
@@ -98,12 +99,29 @@ def check(app, port, browser):
         manager.get_by_role("button", name="Invite member").click()
         expect(manager.locator(".invite")).to_contain_text("Product")
         assert manager.evaluate("window.original === document && document.documentElement.scrollWidth <= innerWidth")
+        old_code, = set(codes(app)) - before
+        old_id = sql("SELECT id FROM zidren_invitations WHERE organization_id=?", north)[0][0]
+        before = set(codes(app))
+        manager.get_by_role("button", name="Resend invitation").click()
+        expect(manager.get_by_role("status")).to_contain_text("Invitation resent")
+        expect(manager.locator(".invite")).to_have_count(1)
         token, = set(codes(app)) - before
-        invitation = sql("SELECT id FROM zidren_invitations WHERE organization_id=?", north)[0][0]
+        (invitation, email, team_id), = sql(
+            "SELECT id,email,team_id FROM zidren_invitations WHERE organization_id=?", north)
+        assert invitation != old_id and (email, team_id) == (address, team)
+        expect(manager.locator(".invite form").first.locator('[name="invitation_id"]')).to_have_value(invitation)
+        assert manager.evaluate("window.original === document && document.documentElement.scrollWidth <= innerWidth")
+        assert "Invitation resent" in owner.request(path=ORG + "/audit")
+        recipient.request(ACCEPT, 422, INBOX, invitation_id=old_id)
+        recipient.request("auth.accept_invitation", 422, ORG, code=old_code)
         manager.close()
     owner.request("auth.create_organization", 303, ORG, name="South Studio")
     south = sql("SELECT id FROM zidren_organizations WHERE name='South Studio'")[0][0]
     if not release:
+        other.request("auth.create_organization", 303, ORG, name="Other Studio")
+        other_org = sql("SELECT id FROM zidren_organizations WHERE name='Other Studio'")[0][0]
+        other.request("auth.resend_invitation", 422, ORG + "/members",
+                      organization_id=other_org, invitation_id=invitation)
         owner.request("auth.invite_member", 403, ORG + "/members", organization_id=south, email=address, team_id=team)
     owner.request("auth.create_team", 303, ORG + "/teams", organization_id=south, name="Temporary")
     deleted = sql("SELECT id FROM zidren_teams WHERE organization_id=?", south)[0][0]
@@ -112,6 +130,11 @@ def check(app, port, browser):
     recipient.request(ACCEPT, 422, INBOX, invitation_id=revoked)
     recipient.request("auth.accept_invitation", 422, ORG, code=old_code)
     declined, second_code = invite(south)
+    if not release:
+        # The eight previous sends and resends share one limit across organizations.
+        limited = owner.request("auth.resend_invitation", 422, ORG + "/members",
+                                organization_id=south, invitation_id=declined)
+        assert "Too many attempts" in limited
     recipient.request("auth.create_organization", 303, ORG, name="Personal")
 
     page = browser.new_page(viewport={"width": 320, "height": 760})
@@ -160,4 +183,4 @@ def check(app, port, browser):
 if __name__ == "__main__":
     release = "--release" in sys.argv
     run_accounts_test(check, release=release)
-    print("Verified inbox, account isolation, stale invitations, decline and in-place acceptance passed.")
+    print("Verified inbox, account isolation, invitation rotation, decline and in-place acceptance passed.")

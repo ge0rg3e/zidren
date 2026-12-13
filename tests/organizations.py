@@ -27,7 +27,7 @@ def check(app, port, browser):
 
     def action(client, operation, status=303, **fields):
         route = PATH
-        if operation in {"invite_member", "revoke_invitation", "change_member_role", "remove_member"}:
+        if operation in {"invite_member", "resend_invitation", "revoke_invitation", "change_member_role", "remove_member"}:
             route = MEMBERS
         elif operation in {"create_team", "rename_team", "delete_team", "add_team_member", "remove_team_member"}:
             route = TEAMS
@@ -125,6 +125,7 @@ def check(app, port, browser):
         action(stranger, "accept_invitation", 422, code=token)
         invite_id = scalar("SELECT id FROM zidren_invitations")
         action(owner, "revoke_invitation", organization_id=north, invitation_id=invite_id)
+        action(owner, "resend_invitation", 422, organization_id=north, invitation_id=invite_id)
         assert history(north)[-1] == ("invitation.revoked", email, recipient)
         action(admin, "accept_invitation", 422, code=token)
         expired = invite()
@@ -132,6 +133,8 @@ def check(app, port, browser):
             db.execute("UPDATE zidren_invitations SET expires=0")
             db.commit()
         action(admin, "accept_invitation", 422, code=expired)
+        action(owner, "resend_invitation", 422, organization_id=north,
+               invitation_id=scalar("SELECT id FROM zidren_invitations"))
         token = invite()
         joined = action(admin, "accept_invitation", code=token, role="owner", team_id=team)
         assert scalar("SELECT count(*) FROM zidren_team_members") == 0
@@ -172,8 +175,18 @@ def check(app, port, browser):
         ]
         action(admin, "add_team_member", organization_id=north, team_id=team, member_id=member)
         verify(admin)
+        invite_id = scalar("SELECT id FROM zidren_invitations WHERE email=?", hidden)
+        action(admin, "resend_invitation", 403, organization_id=north, invitation_id=invite_id, _csrf=visitor.csrf)
+        email_code(lambda: action(admin, "resend_invitation", organization_id=north, invitation_id=invite_id,
+                                  email=recipient, team_id=team))
+        assert history(north)[-1] == ("invitation.resent", recipient, hidden)
+        assert scalar("SELECT sender FROM zidren_invitations WHERE email=? AND team_id IS NULL", hidden) == member
+        action(admin, "resend_invitation", 422, organization_id=north, invitation_id=invite_id)
         cancelled = invite(admin, "other@example.invalid")
+        pending = scalar("SELECT id FROM zidren_invitations WHERE email=?", hidden)
         action(owner, "change_member_role", organization_id=north, member_id=member, role="member")
+        action(admin, "resend_invitation", 403, organization_id=north, invitation_id=pending)
+        assert scalar("SELECT count(*) FROM zidren_invitations WHERE email=?", hidden) == 0
         assert hidden not in admin.request(path=AUDIT)
         action(stranger, "accept_invitation", 422, code=cancelled)
         action(admin, "delete_team", 403, organization_id=north, team_id=team)

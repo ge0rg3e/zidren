@@ -66,6 +66,9 @@
 {#if auth.organization.role != "member"}
   <section class="invitations">
     <h2>Pending invitations</h2>
+    {#if auth.mail_enabled && auth.session.email_verified && auth.organization.invitations != []}
+      <small>Resending replaces the previous code and gives the recipient another 15 minutes to join.</small>
+    {/if}
     {#each auth.organization.invitations as invite (invite.id)}
       <article class="invite row">
         <div>
@@ -73,6 +76,13 @@
           {#if invite.team_name != ""}<small>Team &middot; {invite.team_name}</small>{/if}
           <small>Expires {invite.expires_at} UTC</small>
         </div>
+        {#if auth.mail_enabled && auth.session.email_verified}
+          <form action={auth.resend_invitation}>
+            <OrganizationId />
+            <input type="hidden" name="invitation_id" value={invite.id} />
+            <button class="secondary">Resend invitation</button>
+          </form>
+        {/if}
         <details class="manage">
           <summary>Revoke invitation</summary>
           <p>The code sent to {invite.email} will stop working.</p>
