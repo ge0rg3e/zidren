@@ -11,6 +11,8 @@ The editor starts the server automatically. You can edit a component without run
 
 Inside `{#each items as item, i}`, completion suggests both `item` and `i`. Hover over either name or use **Go to Definition** to find its declaration. These names leave scope at `{:else}` or `{/each}`.
 
+Type `class:` inside an HTML tag to see local bindings. Choose a boolean binding for a shorthand directive such as `class:active`. In VS Code, `zclass` inserts an explicit class condition.
+
 ## Zed
 
 1. Open the Extensions view and choose **Install Dev Extension**.

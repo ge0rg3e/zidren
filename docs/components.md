@@ -105,6 +105,31 @@ Use it from any page or component. Component names come from PascalCase filename
 - An optional trailing `<style>` scopes ordinary selectors to the component. Use `:global(body)` for a global selector. Simple selector lists, media queries and supports rules are supported. Complex selector arguments, nested CSS, keyframes and preprocessors are outside this first subset.
 - The server evaluates the initial state. By default, only templates with interactive state, handlers or action forms need generated browser code.
 
+## Conditional classes
+
+Use `class:name={condition}` on an HTML element to add a CSS class when a boolean expression is true. When the binding and the class have the same name, `class:active` is shorthand for `class:active={active}`.
+
+```zidren
+<script>
+  let mut active = false
+</script>
+
+<button class="filter" class:active class:is-idle={!active}
+        aria-pressed={active} onclick={() => active = !active}>
+  Favorites
+</button>
+
+<style>
+  .filter { padding: .6rem 1rem; border: 0; border-radius: .5rem }
+  .active { background: #5535be; color: white }
+  .is-idle { background: #f1eefe; color: #5535be }
+</style>
+```
+
+Zidren keeps the base `class` value first and appends enabled classes in source order. Each name appears once. A false directive leaves a matching base class intact. Use an explicit condition for hyphenated names like `is-idle`. Pass a boolean prop to apply a directive inside a component.
+
+Server rendering evaluates classes on each request. In hybrid and client modes, changing the binding also updates the element in place. Use the same binding for `aria-pressed` to expose the button state to assistive technology.
+
 ## Styles across routes
 
 Zidren collects the CSS of the current route, its layouts and every component they reference, including nested components, slots and conditional branches. Each template contributes its rules once. This works the same way in development and production. A form action can reveal another branch without downloading more CSS.
