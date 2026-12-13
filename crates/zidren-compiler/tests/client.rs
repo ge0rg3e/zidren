@@ -2,6 +2,32 @@ use zidren_compiler::{Signatures, compile};
 use zidren_runtime::{Params, ParamsData, RenderMode, Renderer, Templates, Value};
 
 #[test]
+fn static_else_if_stops_at_the_first_match_and_keeps_row_keys() {
+    let source = concat!(
+        r#"{#each ["a","b","c"] as item, i (item)}"#,
+        r#"{#if i == 0}<b>A</b>"#,
+        r#"{:else if item == "b"}<b>{#if false}X{:else if true}B{/if}</b>"#,
+        r#"{:else if "}" == "}"}<b>C</b>"#,
+        r#"{:else if data.missing}unreachable{:else}unused{/if}{/each}"#,
+        "{#if false}X{:else if false}Y{/if}",
+    );
+    let page = compile("page", source, &Signatures::new()).unwrap();
+    let templates = Templates::from([("page".into(), page.ops)]);
+    let page = Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    }
+    .fragment_with("page", "", &[], ParamsData::new())
+    .unwrap();
+    assert!(page.program.is_empty());
+    assert_eq!(page.html.matches("data-zidren-key=").count(), 3);
+    for label in [">A</b>", ">B</b>", ">C</b>"] {
+        assert!(page.html.contains(label));
+    }
+    assert!(!page.html.contains(['X', 'Y']) && !page.html.contains("unused"));
+}
+
+#[test]
 fn each_indexes_restart_per_list_and_empty_branches_see_the_parent() {
     let source = concat!(
         "{#each [[10,20],[],[30]] as group, i (i)}",

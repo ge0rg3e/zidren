@@ -574,9 +574,23 @@ impl Frame<'_, '_> {
                         self.client.bind(attr, k, scope)?;
                     }
                 }
-                Op::If(test, yes, no) => {
-                    let show = test.evaluate(&scope.values, request)?.boolean()?;
-                    if test.reactive(scope) {
+                Op::If(..) => {
+                    let mut branch = op;
+                    while let Op::If(test, yes, no) = branch {
+                        let show = test.evaluate(&scope.values, request)?.boolean()?;
+                        if !test.reactive(scope) {
+                            let body = if show { yes } else { no };
+                            // Follow a static chain without copying the loader data for
+                            // every failed condition. Only the selected body needs a scope.
+                            if let [next @ Op::If(..)] = body.as_slice() {
+                                branch = next;
+                                continue;
+                            }
+                            if !body.is_empty() {
+                                self.run(body, &mut scope.clone(), markup)?;
+                            }
+                            break;
+                        }
                         for (hidden, cond, body) in [
                             (!show, Expr::Not(Box::new(test.clone())), yes),
                             (show, test.clone(), no),
@@ -595,8 +609,7 @@ impl Frame<'_, '_> {
                             self.run(body, &mut scope.clone(), markup)?;
                             markup.html.push_str("</z-when>");
                         }
-                    } else {
-                        self.run(if show { yes } else { no }, &mut scope.clone(), markup)?
+                        break;
                     }
                 }
                 Op::Each {

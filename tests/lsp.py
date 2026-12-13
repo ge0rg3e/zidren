@@ -28,6 +28,7 @@ def main(root):
     source += '\r\n{auth.organization.transfer.status}'
     source += '\r\n{name.trim().contains("z")}'
     source += '\r\n{#each ["a as b"] as item, i (item)}\r\n{i + 1} {item}\r\n{:else}{name}{/each}'
+    source += '\r\n{#if false}A\r\n{:else if name.is_empty()}B{:else}C{/if}'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -55,6 +56,7 @@ def main(root):
         request(17, "definition", line=10, char=1),
         request(18, "hover", line=10, char=1),
         request(19, "completion", line=11, char=len("{:else}{")),
+        request(20, "definition", line=13, char=len("{:else if na")),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source),
@@ -90,6 +92,7 @@ def main(root):
     assert replies[17]["result"]["range"]["start"] == {"line": 9, "character": len('{#each ["a as b"] as item, ')}
     assert "Zero-based" in replies[18]["result"]["contents"]["value"]
     assert not {"item", "i"} & {item["label"] for item in replies[19]["result"]}
+    assert replies[20]["result"]["range"]["start"] == {"line": 1, "character": 6}
     actions = {entry["label"] for entry in replies[9]["result"]}
     fields = {entry["label"] for entry in replies[10]["result"]}
     assert {"request_verification", "verify_email", "request_password_reset", "reset_password"} <= actions

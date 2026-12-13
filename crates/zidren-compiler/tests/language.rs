@@ -29,6 +29,28 @@ fn rejects_broken_templates() {
     }
 }
 #[test]
+fn else_if_requires_a_condition_and_a_single_final_else() {
+    for src in [
+        "{#if true}A{:else if}B{/if}",
+        "{#if true}A{:else if  }B{/if}",
+        "{#if false}A{:else iftrue}B{/if}",
+        "{#if true}A{:else if true}B",
+        "{#if true}A{:else if true}B{:else}C{:else}D{/if}",
+        "{#if true}A{:else}B{:else if true}C{/if}",
+        "{#each [] as item}{item}{:else if false}B{/each}",
+    ] {
+        assert!(!error(src).is_empty());
+    }
+    let message = error("{#if true}A\n{:else if  missing}B{/if}");
+    assert!(
+        message.contains("page.zidren:2:12: Unknown binding 'missing'"),
+        "{message}"
+    );
+    let deep = format!("{{#if false}}{}{{/if}}", "{:else if false}".repeat(96));
+    assert!(error(&deep).contains("too deeply nested"));
+}
+
+#[test]
 fn each_bindings_are_local_to_the_nonempty_branch() {
     for invalid in [
         "{#each [1] as x, x}{/each}",

@@ -420,16 +420,7 @@ impl<'s> Parser<'s> {
                 };
                 if let Some(test) = raw.strip_prefix("#if ") {
                     let cond = parse(self, test)?;
-                    let yes = self.nodes(depth + 1, root)?;
-                    let no = if self.take("{:else}") {
-                        self.nodes(depth + 1, root)?
-                    } else {
-                        vec![]
-                    };
-                    if !self.take("{/if}") {
-                        return Err(self.error("Expected {/if}"));
-                    }
-                    out.push(Op::If(cond, yes, no));
+                    out.push(self.conditional(cond, depth, root)?);
                 } else if let Some(s) = raw.strip_prefix("#each ") {
                     // Skip separators inside quoted strings in the list or key.
                     let Some((list, binding)) = each_binding(s) else {
@@ -519,6 +510,42 @@ impl<'s> Parser<'s> {
         }
         Ok(out)
     }
+    fn conditional(&mut self, test: Expr, depth: usize, root: bool) -> Result<Op> {
+        let yes = self.nodes(depth + 1, root)?;
+        let mut branches = Vec::new();
+        while self.take("{:else if") {
+            let start = self.pos;
+            let raw = self.braced()?;
+            if !raw.starts_with(char::is_whitespace) || raw.trim().is_empty() {
+                self.pos = start;
+                return Err(self.error("Expected a condition in {:else if ...}"));
+            }
+            let end = self.pos;
+            self.pos = start + raw.len() - raw.trim_start().len();
+            let condition = self.expr(raw)?;
+            self.pos = end;
+            // Each branch lowers to another if inside the preceding else.
+            let body = self.nodes(depth + 2 + branches.len(), root)?;
+            branches.push((condition, body));
+        }
+        let mut no = if self.take("{:else}") {
+            let body = self.nodes(depth + 1 + branches.len(), root)?;
+            if self.rest().starts_with("{:else") {
+                return Err(self.error("The {:else} branch must be last"));
+            }
+            body
+        } else {
+            vec![]
+        };
+        if !self.take("{/if}") {
+            return Err(self.error("Expected {/if}"));
+        }
+        for (condition, body) in branches.into_iter().rev() {
+            no = vec![Op::If(condition, body, no)];
+        }
+        Ok(Op::If(test, yes, no))
+    }
+
     fn name(&mut self) -> Result<&'s str> {
         let s = self.rest();
         let n = s

@@ -63,6 +63,12 @@ def fixture(root):
             </ol>
             <ul>{#each query_all.tag as tag, n}<li>{n}</li>{:else}<li>Empty</li>{/each}</ul>
             <input type="search" aria-label="Filter" bind:value={term} />
+            <section>
+              {#if needle.is_empty()}<span>Empty filter</span>
+              {:else if needle.starts_with("ș")}<span>First match</span>
+              {:else if needle.ends_with("ă")}<span>Second match</span>
+              {:else}<span>Other</span>{/if}
+            </section>
             <output>{needle.to_uppercase()}</output>
             <button disabled={needle.is_empty()} onclick={() => term = ""}>Clear</button>
             <div hidden={!needle.starts_with("ș") || !needle.ends_with("ă")}>Matches both</div>
@@ -84,10 +90,17 @@ def check_text(page, url, mode):
     expect(rows).to_have_text(["Școală"])
     expect(page.locator("output")).to_have_text("ȘCOALĂ")
     expect(page.get_by_text("Matches both")).to_be_visible()
+    visible_branch = page.locator("section span:visible")
+    expect(visible_branch).to_have_text(["First match"])
     if mode == "server":
+        expect(page.locator("section span")).to_have_count(1)
         return
+    page.evaluate("window.beforeFilter = document")
     field = page.get_by_role("searchbox")
+    field.fill("casă")
+    expect(visible_branch).to_have_text(["Second match"])
     field.fill("\u0085Straße\u00a0")
+    expect(visible_branch).to_have_text(["Other"])
     expect(rows).to_have_text(["Straße"])
     expect(page.locator("output")).to_have_text("STRASSE")
     expect(page.get_by_text("Matches both")).to_be_hidden()
@@ -99,6 +112,10 @@ def check_text(page, url, mode):
     clear.click()
     expect(clear).to_be_disabled()
     expect(rows).to_have_count(2)
+    expect(visible_branch).to_have_text(["Empty filter"])
+    field.fill("Școală")
+    expect(visible_branch).to_have_text(["First match"])
+    assert page.evaluate("document === window.beforeFilter")
 
 
 def check(browser, port):
