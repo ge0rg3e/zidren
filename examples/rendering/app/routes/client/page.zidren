@@ -1,0 +1,5 @@
+<zidren:options render="client" />
+<zidren:head title="Client · Zidren" description="Build an interactive estimate in the browser." />
+<h1>Client rendering</h1>
+<p>The browser builds this page from a compiled template. The document title and description are available even before the estimate appears.</p>
+<Estimate interactive={true} />

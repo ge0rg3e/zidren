@@ -1,0 +1,23 @@
+<header>
+  <strong><span>◩</span> Zidren</strong>
+  <nav aria-label="Rendering mode">
+    <a href="/">Hybrid</a>
+    <a href="/client">Client</a>
+    <a href="/server">Server</a>
+  </nav>
+</header>
+<main><slot /></main>
+<footer>Try disabling JavaScript and reloading each route. Inspect the document response to compare the initial HTML.</footer>
+
+<style>
+  :global(body) { margin:auto; padding:0 6%; max-width:860px; color:#1e211c; background:#fafaf7; font:17px/1.6 system-ui,sans-serif }
+  :global(h1) { font-size:clamp(42px,8vw,82px); line-height:1; letter-spacing:-.06em; margin:0 }
+  :global(p) { max-width:580px; color:#52554b; margin:24px 0 36px }
+  :global(a) { color:inherit; text-underline-offset:5px }
+  header, nav { display:flex; align-items:center; gap:20px; flex-wrap:wrap }
+  header { padding:24px 0; justify-content:space-between; border-bottom:1px solid #dcded6 }
+  header span { color:#ed5011 }
+  strong { font-size:23px; letter-spacing:-.04em }
+  main { padding:10vh 0 7vh }
+  footer { max-width:480px; color:#64675e; font-size:15px; padding-bottom:40px }
+</style>

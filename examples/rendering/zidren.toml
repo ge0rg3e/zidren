@@ -1,0 +1,4 @@
+name = "Zidren · Rendering"
+port = 3003
+render = "hybrid"
+navigation = true

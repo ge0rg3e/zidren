@@ -1,0 +1,4 @@
+<zidren:head title="Hybrid · Zidren" description="Inspect the initial price and change it in the browser." />
+<h1>Hybrid rendering</h1>
+<p>Rust sends the initial estimate as HTML. The browser attaches the controls to that estimate. Add a seat to update the total.</p>
+<Estimate interactive={true} />

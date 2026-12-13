@@ -1,0 +1,25 @@
+<script>
+  prop interactive
+  let mut seats = 3
+  let total = derived(seats * 8)
+</script>
+<section>
+  <div>
+    <small>Team plan · $8 per seat</small>
+    <h2>${total} / month</h2>
+  </div>
+  <div class="controls">
+    {#if interactive}<button aria-label="Remove seat" disabled={seats == 1} onclick={() => seats -= 1}>−</button>{/if}
+    <output>{seats} seats</output>
+    {#if interactive}<button aria-label="Add seat" onclick={() => seats += 1}>+</button>{/if}
+  </div>
+</section>
+<style>
+  section, .controls { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap }
+  section { padding:clamp(20px,5vw,44px); border-radius:20px; background:#22251e; color:white }
+  small { color:#c8ccbf }
+  h2 { font-size:clamp(26px,5vw,46px); margin:0; letter-spacing:-.04em }
+  button { width:44px; height:44px; border:none; background:#ff7842; border-radius:50%; font-size:23px; cursor:pointer }
+  button:disabled { opacity:.5 }
+  output { font-variant-numeric:tabular-nums }
+</style>

@@ -1,0 +1,5 @@
+<zidren:options render="server" />
+<zidren:head title="Server · Zidren" description="Read a complete estimate without a browser runtime." />
+<h1>Server rendering</h1>
+<p>Rust calculates a fixed estimate and sends the complete HTML. This route loads no JavaScript. Open Hybrid or Client to change the seat count.</p>
+<Estimate interactive={false} />
