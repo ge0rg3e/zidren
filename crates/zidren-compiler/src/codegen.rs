@@ -37,7 +37,15 @@ fn bindings(attrs: &[(String, Expr)]) -> String {
         .join(",")
 }
 pub fn emit(ops: &[Op]) -> String {
-    let mut result = String::from("vec![\n");
+    if ops.is_empty() {
+        return "Vec::new()".into();
+    }
+    // A single large vec! initializer produces a quadratic number of
+    // partial-drop paths in optimized Rust. Build each block separately.
+    let mut result = format!(
+        "{{#[inline(never)] fn block()->Vec<Op>{{\nlet mut ops=Vec::with_capacity({});\n",
+        ops.len()
+    );
     for op in ops {
         let code = match op {
             Op::Slot => "Op::Slot".into(),
@@ -61,9 +69,10 @@ pub fn emit(ops: &[Op]) -> String {
                 )
             }
         };
+        result.push_str("ops.push(");
         result.push_str(&code);
-        result.push_str(",\n")
+        result.push_str(");\n")
     }
-    result.push(']');
+    result.push_str("ops\n} block()}");
     result
 }
