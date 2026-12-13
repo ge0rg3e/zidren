@@ -58,6 +58,55 @@ match name {
 
 Registration signs the new account in immediately. Signing in and registering require an anonymous session. See [email verification and password recovery](full-stack.md#email-and-recovery) for verification codes and mail setup.
 
+## Manage active sessions
+
+Place the following in a page such as `app/routes/sessions/page.zidren`. Open the same account in two separate browser profiles, then visit the page to see both sign-ins. Tabs sharing one cookie count as a single session.
+
+See the [accounts demo](../examples/auth/app/routes/sessions/page.zidren).
+
+```svelte
+{#if auth.signed_in}
+  {#each auth.sessions as session (session.id)}
+    <article>
+      <strong>{session.device}</strong>
+      <small>Signed in {session.signed_in_at} UTC</small>
+      {#if session.current}
+        <span>This session</span>
+      {:else}
+        <form action={auth.revoke_session}>
+          <input type="hidden" name="id" value={session.id} />
+          <button>End session</button>
+        </form>
+      {/if}
+    </article>
+  {/each}
+  <form action={auth.revoke_other_sessions}>
+    <button>End all other sessions</button>
+  </form>
+  {#if form.success != ""}<p role="status">{form.success}</p>{/if}
+  {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+{/if}
+```
+
+The Rust API exposes the same operations in handlers.
+
+```rust
+// In a loader
+let sessions = ctx.auth().list_sessions()?;
+
+// In a single-session action, read id from the form
+ctx.auth_mut().revoke_session(&id)?;
+
+// In a separate action, keep only the current session
+let revoked = ctx.auth_mut().revoke_other_sessions()?;
+```
+
+The current session comes first. Each entry has a public `id`, a `current` flag, a `device` label and UTC timestamps `signed_in_at` and `expires_at`. Device labels come from browser hints and can be inaccurate. Use them only for display. Signed-out visitors get an empty list.
+
+Both actions keep the current session. Use `auth.sign_out` to end it. An expired, unknown, current or unrelated target returns the same validation error. A revoked session loses access on its next request. Already rendered pages may still show their previous content.
+
+Run the new executable's `migrate` command before serving an existing production database. Sessions created before migration appear as **Unknown device**. Development applies the migration automatically.
+
 ## Verify email and reset passwords
 
 The [verification component](../examples/auth/app/components/VerifyEmail.zidren) and [password recovery page](../examples/auth/app/routes/recover/page.zidren) use the built-in actions below. Each action can also be called directly from a custom Rust handler.
@@ -152,6 +201,7 @@ python tests/oauth.py
 python tests/auth.py
 # After starting the accounts demo with zidren dev at least once
 python tests/auth_recovery.py
+python tests/sessions.py
 cargo test --release --locked -p zidren-actions oauth
 ```
 
