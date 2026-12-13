@@ -18,6 +18,11 @@ fn expr(e: &Expr) -> String {
         Expr::Query(s, all) => format!("Expr::Query({},{all})", string(s)),
         Expr::Var(s) => format!("Expr::Var({})", string(s)),
         Expr::Not(x) => format!("Expr::Not(Box::new({}))", expr(x)),
+        Expr::Classes(base, flags) => format!(
+            "Expr::Classes(Box::new({}),vec![{}])",
+            expr(base),
+            bindings(flags)
+        ),
         Expr::TextMethod(name, receiver, arg) => format!(
             "Expr::TextMethod({name:?},Box::new({}),{})",
             expr(receiver),

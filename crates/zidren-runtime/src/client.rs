@@ -179,6 +179,9 @@ impl Expr {
             Self::Var(k) => scope.refs.contains_key(k),
             Self::Bin(_, a, b) => a.reactive(scope) || b.reactive(scope),
             Self::Not(a) => a.reactive(scope),
+            Self::Classes(base, flags) => {
+                base.reactive(scope) || flags.iter().any(|(_, test)| test.reactive(scope))
+            }
             Self::TextMethod(_, receiver, arg) => {
                 receiver.reactive(scope) || arg.as_ref().is_some_and(|a| a.reactive(scope))
             }
@@ -193,6 +196,21 @@ impl Expr {
             Self::Var(k) if scope.refs.contains_key(k) => json!(["ref", scope.refs[k]]),
             Self::Bin(op, a, b) => json!([op, lower(a)?, lower(b)?]),
             Self::Not(a) => json!(["!", lower(a)?]),
+            Self::Classes(base, flags) => {
+                let mut toggles = Vec::new();
+                for (name, test) in flags {
+                    // Resolve server-only checks here so their inputs stay on the server.
+                    let condition = if test.reactive(scope) {
+                        lower(test)?
+                    } else if test.evaluate(&scope.values, request)?.boolean()? {
+                        json!(["lit", true])
+                    } else {
+                        continue;
+                    };
+                    toggles.push(json!([name, condition]));
+                }
+                json!(["classes", lower(base)?, toggles])
+            }
             // Fold static transformations once, even inside a reactive row filter.
             Self::TextMethod(name, receiver, arg) if self.reactive(scope) => match arg {
                 Some(arg) => json!([name, lower(receiver)?, lower(arg)?]),

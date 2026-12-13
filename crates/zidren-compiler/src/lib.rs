@@ -715,6 +715,7 @@ impl<'s> Parser<'s> {
             return Err(self.error(format!("Unknown component <{tag}>")));
         }
         let mut attrs = Bindings::new();
+        let mut classes = Bindings::new();
         let mut events = vec![];
         let mut seen = BTreeSet::new();
         let closed = loop {
@@ -735,6 +736,41 @@ impl<'s> Parser<'s> {
                 return Err(self.error(format!("Duplicate attribute '{key}'")));
             }
             self.skip();
+            if let Some(name) = key.strip_prefix("class:") {
+                if component || tag == "slot" {
+                    return Err(self.error("Use class directives on HTML elements"));
+                }
+                if name.is_empty() || name.contains(':') {
+                    return Err(self.error("Expected class:name={condition}"));
+                }
+                let condition = if self.take("=") {
+                    self.skip();
+                    if !self.take("{") {
+                        return Err(
+                            self.error("Use a boolean expression in class:name={condition}")
+                        );
+                    }
+                    let raw = self.braced()?;
+                    self.expr(raw)?
+                } else {
+                    if !expression::ident(name) || !self.known.contains(name) {
+                        return Err(self.error(format!(
+                            "Expected a binding named '{name}' or an explicit class condition"
+                        )));
+                    }
+                    Expr::Var(name.into())
+                };
+                if matches!(
+                    condition,
+                    Expr::Lit(Value::Text(_) | Value::Num(_)) | Expr::Array(_)
+                ) {
+                    return Err(
+                        self.error(format!("Expected a boolean condition for class:{name}"))
+                    );
+                }
+                classes.push((name.into(), condition));
+                continue;
+            }
             if !component && (key.starts_with("on") || key.starts_with("bind:")) {
                 if !self.take("=") {
                     return Err(self.error("Expected an event or binding"));
@@ -789,6 +825,25 @@ impl<'s> Parser<'s> {
             };
             attrs.push((key.into(), value));
         };
+        if !classes.is_empty() {
+            // Compile one attribute regardless of where the base class was written.
+            let base = if let Some(i) = attrs
+                .iter()
+                .position(|(key, _)| key.eq_ignore_ascii_case("class"))
+            {
+                let (_, value) = attrs.remove(i);
+                if attrs
+                    .iter()
+                    .any(|(key, _)| key.eq_ignore_ascii_case("class"))
+                {
+                    return Err(self.error("Duplicate attribute 'class'"));
+                }
+                value
+            } else {
+                Expr::Lit(Value::Text(String::new()))
+            };
+            attrs.push(("class".into(), Expr::Classes(Box::new(base), classes)));
+        }
         if tag == "slot" {
             if !closed || !attrs.is_empty() {
                 return Err(self.error("Use <slot />"));

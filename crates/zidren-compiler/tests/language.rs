@@ -29,6 +29,29 @@ fn rejects_broken_templates() {
     }
 }
 #[test]
+fn class_directives_reject_invalid_names_and_conditions() {
+    for (attr, expected) in [
+        ("class:={true}", "Expected class:name"),
+        ("class:a:b={true}", "Expected class:name"),
+        ("class:b", "binding named 'b'"),
+        ("class:active={missing}", "Unknown binding"),
+        ("class:active={1}", "boolean condition"),
+        ("class:active={[]}", "boolean condition"),
+        (r#"class:active="yes""#, "boolean expression"),
+        ("class:a={false} class:a={true}", "Duplicate attribute"),
+        (
+            r#"class="a" CLASS="b" class:c={true}"#,
+            "Duplicate attribute",
+        ),
+    ] {
+        let message = error(&format!("<div {attr}></div>"));
+        assert!(message.contains(expected), "{message}");
+    }
+    let sig = Signatures::from([("Card".into(), Default::default())]);
+    assert!(compile("page", "<Card class:a={true} />", &sig).is_err());
+}
+
+#[test]
 fn else_if_requires_a_condition_and_a_single_final_else() {
     for src in [
         "{#if true}A{:else if}B{/if}",

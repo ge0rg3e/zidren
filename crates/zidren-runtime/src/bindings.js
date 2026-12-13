@@ -79,6 +79,16 @@ function evaluator(program, get) {
         return kind === "state" ? get(a) : read(value);
       }
       case "!": return !read(a);
+      case "classes": {
+        const names = new Set(text(a).split(/[ \t\n\r\f]+/));
+        names.delete("");
+        for (const [name, condition] of b) {
+          const enabled = read(condition);
+          if (typeof enabled !== "boolean") throw new TypeError("Expected a boolean class condition");
+          if (enabled) names.add(name);
+        }
+        return [...names].join(" ");
+      }
       case "trim": {
         // Match Rust's Unicode White_Space, including U+0085 and excluding U+FEFF.
         const value = text(a), space = /\p{White_Space}/u;

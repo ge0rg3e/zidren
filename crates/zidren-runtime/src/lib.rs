@@ -76,6 +76,7 @@ pub enum Expr {
     Query(String, bool),
     Field(Box<Expr>, String),
     Array(Vec<Expr>),
+    Classes(Box<Expr>, Bindings),
     TextMethod(&'static str, Box<Expr>, Option<Box<Expr>>),
     Bin(String, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
@@ -298,6 +299,24 @@ impl Expr {
                     .collect::<Result<_>>()?,
             ),
             Self::Not(e) => Value::Bool(!e.evaluate(env, request)?.boolean()?),
+            Self::Classes(base, directives) => {
+                let Value::Text(base) = base.evaluate(env, request)? else {
+                    return Err("Expected text in class with class directives".into());
+                };
+                let mut seen = BTreeSet::new();
+                let mut names = Vec::new();
+                for name in base.split_ascii_whitespace() {
+                    if seen.insert(name) {
+                        names.push(name);
+                    }
+                }
+                for (name, condition) in directives {
+                    if condition.evaluate(env, request)?.boolean()? && seen.insert(name) {
+                        names.push(name);
+                    }
+                }
+                Value::Text(names.join(" "))
+            }
             Self::TextMethod(name, receiver, arg) => {
                 let Value::Text(text) = receiver.evaluate(env, request)? else {
                     return Err(format!("Expected text before .{name}()"));

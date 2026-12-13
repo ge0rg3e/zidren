@@ -52,6 +52,7 @@ def fixture(root):
             <script>
               let mut term = query.q
               let needle = derived(term.trim().to_lowercase())
+              let empty = derived(needle.is_empty())
             </script>
             <zidren:options render="MODE" />
             <ol>
@@ -63,13 +64,14 @@ def fixture(root):
             </ol>
             <ul>{#each query_all.tag as tag, n}<li>{n}</li>{:else}<li>Empty</li>{/each}</ul>
             <input type="search" aria-label="Filter" bind:value={term} />
-            <section>
+            <section class:empty class="panel panel" class:panel={empty}
+                     class:is-active={!empty} class:special={needle.starts_with("ș")}>
               {#if needle.is_empty()}<span>Empty filter</span>
               {:else if needle.starts_with("ș")}<span>First match</span>
               {:else if needle.ends_with("ă")}<span>Second match</span>
               {:else}<span>Other</span>{/if}
             </section>
-            <output>{needle.to_uppercase()}</output>
+            <output class="result {needle}" class:empty>{needle.to_uppercase()}</output>
             <button disabled={needle.is_empty()} onclick={() => term = ""}>Clear</button>
             <div hidden={!needle.starts_with("ș") || !needle.ends_with("ă")}>Matches both</div>
             {#each ["Școală", "Straße"] as item}
@@ -91,6 +93,8 @@ def check_text(page, url, mode):
     expect(page.locator("output")).to_have_text("ȘCOALĂ")
     expect(page.get_by_text("Matches both")).to_be_visible()
     visible_branch = page.locator("section span:visible")
+    panel = page.locator("section")
+    expect(panel).to_have_class("panel is-active special")
     expect(visible_branch).to_have_text(["First match"])
     if mode == "server":
         expect(page.locator("section span")).to_have_count(1)
@@ -98,6 +102,8 @@ def check_text(page, url, mode):
     page.evaluate("window.beforeFilter = document")
     field = page.get_by_role("searchbox")
     field.fill("casă")
+    expect(panel).to_have_class("panel is-active")
+    expect(page.locator("output")).to_have_class("result casă")
     expect(visible_branch).to_have_text(["Second match"])
     field.fill("\u0085Straße\u00a0")
     expect(visible_branch).to_have_text(["Other"])
@@ -111,9 +117,12 @@ def check_text(page, url, mode):
     clear = page.get_by_role("button", name="Clear")
     clear.click()
     expect(clear).to_be_disabled()
+    expect(panel).to_have_class("panel empty")
+    expect(page.locator("output")).to_have_class("result empty")
     expect(rows).to_have_count(2)
     expect(visible_branch).to_have_text(["Empty filter"])
     field.fill("Școală")
+    expect(panel).to_have_class("panel is-active special")
     expect(visible_branch).to_have_text(["First match"])
     assert page.evaluate("document === window.beforeFilter")
 

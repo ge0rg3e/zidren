@@ -2,6 +2,57 @@ use zidren_compiler::{Signatures, compile};
 use zidren_runtime::{Params, ParamsData, RenderMode, Renderer, Templates, Value};
 
 #[test]
+fn class_directives_merge_once_and_keep_static_checks_on_the_server() {
+    let source = r#"<script>
+        let mut active = true
+        let enabled = false
+    </script>
+    <div class:active class="card   card pinned" class:pinned={false}
+         class:is-ready={data == "private-input"} class:enabled></div>"#;
+    let page = compile("page", source, &Signatures::new()).unwrap();
+    let templates = Templates::from([("page".into(), page.ops)]);
+    let renderer = Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    };
+    for mode in [RenderMode::Server, RenderMode::Hybrid, RenderMode::Client] {
+        let data = ParamsData::from([("data".into(), Value::Text("private-input".into()))]);
+        let result = renderer.fragment_in("page", "", &[], data, mode).unwrap();
+        if mode != RenderMode::Client {
+            assert_eq!(result.html.matches(" class=").count(), 1);
+            assert!(
+                result
+                    .html
+                    .contains(r#"class="card pinned active is-ready""#)
+            );
+        }
+        assert!(!result.html.contains("class:"));
+        assert!(!format!("{:?}", result.program).contains("private-input"));
+        assert_eq!(result.program.is_empty(), mode == RenderMode::Server);
+    }
+}
+
+#[test]
+fn static_classes_escape_attribute_values_and_validate_types() {
+    let render = |data: Value| {
+        let source = r#"<div class={params.base} class:is-open={data}></div>"#;
+        let ops = compile("page", source, &Signatures::new()).unwrap().ops;
+        Renderer {
+            templates: &Templates::from([("page".into(), ops)]),
+            params: &Params::from([("base".into(), r#"a" title="b"#.into())]),
+        }
+        .fragment_with("page", "", &[], ParamsData::from([("data".into(), data)]))
+    };
+    let page = render(Value::Bool(true)).unwrap();
+    assert!(
+        page.html
+            .contains(r#"class="a&quot; title=&quot;b is-open""#)
+    );
+    assert!(page.program.is_empty());
+    assert!(render(Value::Num(1)).err().unwrap().contains("boolean"));
+}
+
+#[test]
 fn static_else_if_stops_at_the_first_match_and_keeps_row_keys() {
     let source = concat!(
         r#"{#each ["a","b","c"] as item, i (item)}"#,
