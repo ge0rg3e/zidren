@@ -88,7 +88,9 @@ Passwords use Argon2id. Session tokens rotate at sign-in and sign-out. Login and
 
 ## Email and recovery
 
-In Studio, create an account, choose **Verify email** and request a code. Open another terminal in the app directory and run `zidren mail`. Copy the newest code into the form. To try password recovery, sign out and choose **Forgot password?**. Local development on loopback writes test messages under `.zidren/mail/`. These files contain plaintext codes. Keep the directory private and out of version control. The CLI shows the last 15 minutes. A subsequent delivery removes expired previews.
+In Studio, create an account, choose **Verify email** and request a code. In another terminal, run `zidren mail examples/studio` from the framework repository root. Inside an app or its subdirectories, `zidren mail` uses the nearest `zidren.toml`. Copy the last code for your address and operation into the form. To try password recovery, sign out and choose **Forgot password?**.
+
+Local development on loopback writes test messages under the app's `.zidren/mail/`. These files contain plaintext codes. Keep the directory private and out of version control. The CLI shows the last 15 minutes. A subsequent delivery removes expired previews.
 
 The [account handler](../examples/studio/app/routes/account/server.rs) uses `ctx.request_verification()` and `ctx.verify_email(code)` for a signed-in account. Call `ctx.email_verified()?` in any handler that requires verification. Studio allows unverified users to manage their own tasks.
 
