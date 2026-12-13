@@ -14,6 +14,8 @@ pub struct Config {
     pub name: String,
     #[serde(default = "default_port")]
     pub port: u16,
+    #[serde(default)]
+    pub navigation: bool,
 }
 fn default_port() -> u16 {
     3000
@@ -70,8 +72,10 @@ fn validate_pattern(route: &str) -> Result<()> {
 }
 
 pub fn load(root: &Path) -> Result<Site> {
+    let config = config(root)?;
     let mut site = Site {
-        title: config(root)?.name,
+        title: config.name,
+        navigation: config.navigation,
         ..Site::default()
     };
     let mut signatures = Signatures::new();

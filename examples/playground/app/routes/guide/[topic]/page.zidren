@@ -26,6 +26,9 @@
       <h1>Dynamic routes</h1>
       <p>This page lives at <code>app/routes/guide/[topic]/page.zidren</code>.</p>
       <p>The value of <code>params.topic</code> is <strong>{topic}</strong>. Change the last part of the URL to try it out.</p>
+      <h2>Navigate without reloading</h2>
+      <p>This playground sets <code>navigation = true</code> in <code>zidren.toml</code>. Open the <a href="/pricing">calculator</a>, then use Back to return to this spot.</p>
+      <p>For a full page load, add <code>data-reload</code> to a link. Try the <a href="/pricing" data-reload>same calculator with a full load</a>.</p>
       <a href="/guide/cli">Explore the CLI →</a>
     {/if}
   {/if}

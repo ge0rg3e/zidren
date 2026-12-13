@@ -108,11 +108,20 @@ fn asset(
     gzip(dir, src, path, content.as_bytes())
 }
 
-pub fn frontend(dir: &Path, site: &Site, src: &mut String) -> Result<()> {
+pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Result<()> {
     let bindings = include_str!("../../zidren-runtime/src/bindings.js");
     let actions = include_str!("../../zidren-runtime/src/actions.js");
-    for (field, extra) in [("runtime", ""), ("actions_runtime", actions)] {
-        let source = format!("{bindings}\n{extra}\nexport {{mount}};");
+    let navigation = include_str!("../../zidren-runtime/src/navigation.js");
+    // All pages in a client-routed application share one module. A static
+    // entry page can later visit a page with bindings and server actions.
+    let mut bundles = vec![("runtime", "", "")];
+    if site.navigation {
+        bundles[0] = ("runtime", if native { actions } else { "" }, navigation);
+    } else if native {
+        bundles.push(("actions_runtime", actions, ""));
+    }
+    for (field, extra, router) in bundles {
+        let source = format!("{bindings}\n{extra}\n{router}\nexport {{mount}};");
         let output = javascript(&source, true).context("Cannot optimize Zidren runtime")?;
         let path = asset_path(field, &output, "js");
         let sent = asset(dir, site, src, &path, &output, "text/javascript")?;

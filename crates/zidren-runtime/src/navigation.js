@@ -1,0 +1,122 @@
+// One active GET. Keep the current document usable until the next route's CSS is ready.
+let transition;
+let current = location.pathname + location.search;
+let entry = history.state?.zidren ?? 0;
+const positions = new Map();
+history.scrollRestoration = "manual";
+
+async function prepareStyle(page, signal) {
+  const old = document.head.querySelector('link[rel="stylesheet"],style');
+  if (page.stylesheet && old?.getAttribute("href") === page.stylesheet) return () => {};
+  const next = document.createElement(page.stylesheet ? "link" : "style");
+  if (page.stylesheet) {
+    next.rel = "stylesheet";
+    next.href = page.stylesheet;
+    next.media = "not all";
+    await new Promise((resolve, reject) => {
+      next.onload = resolve;
+      next.onerror = () => { next.remove(); reject(); };
+      signal.addEventListener("abort", () => { next.remove(); reject(); }, { once: true });
+      document.head.append(next);
+    });
+  } else {
+    next.textContent = page.css;
+  }
+  return () => {
+    old?.remove();
+    if (page.stylesheet) next.media = "all";
+    else if (page.css) document.head.append(next);
+  };
+}
+
+function positionPage(url, position) {
+  let anchor;
+  if (url.hash) {
+    try { anchor = document.getElementById(decodeURIComponent(url.hash.slice(1))); }
+    catch { /* malformed fragment */ }
+  }
+  const target = anchor || document.querySelector("main,h1");
+  if (target) {
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  }
+  if (position) window.scrollTo(...position);
+  else if (anchor) anchor.scrollIntoView();
+  else window.scrollTo(0, 0);
+}
+
+async function visit(url, back = false) {
+  transition?.abort();
+  const controller = new AbortController();
+  const { signal } = controller;
+  transition = controller;
+  document.documentElement.setAttribute("aria-busy", "true");
+  try {
+    // Let pending mutations finish before the next loader reads its session.
+    await queue;
+    if (signal.aborted) return;
+    const response = await fetch(url, {
+      mode: "same-origin", redirect: "error", signal,
+      headers: { "X-Zidren-Navigation": "1" }
+    });
+    if (!response.ok || response.headers.get("X-Zidren-Navigation") !== "1") throw 0;
+    const page = await response.json();
+    if (signal.aborted) return;
+    const template = document.createElement("template");
+    template.innerHTML = page.html;
+    const applyStyle = await prepareStyle(page, signal);
+    if (signal.aborted) return;
+    positions.set(entry, [scrollX, scrollY]);
+    if (back) {
+      entry = history.state?.zidren ?? 0;
+    } else if (url.href !== location.href) {
+      history.pushState({ zidren: ++entry }, "", url);
+      positions.delete(entry);
+    }
+    current = url.pathname + url.search;
+    applyStyle();
+    document.title = page.title;
+    document.body.replaceChildren(template.content);
+    mount(page.program, true);
+    positionPage(url, back && positions.get(entry));
+  } catch {
+    // Native navigation handles downloads, redirects, errors and older servers.
+    if (!signal.aborted) {
+      if (back) location.reload();
+      else location.assign(url.href);
+    }
+  } finally {
+    if (transition === controller) {
+      transition = null;
+      document.documentElement.removeAttribute("aria-busy");
+    }
+  }
+}
+
+document.addEventListener("click", event => {
+  if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey ||
+      event.shiftKey || event.altKey) return;
+  const link = event.target.closest("a[href]");
+  if (!(link instanceof HTMLAnchorElement) || link.matches("[download],[data-reload]") ||
+      link.relList.contains("external") || (link.target && link.target !== "_self")) return;
+  const url = new URL(link.href);
+  if (url.origin !== location.origin || !/^https?:$/.test(url.protocol) ||
+      url.username || url.password || /\.[^/]+$/.test(url.pathname)) return;
+  if (url.pathname + url.search === current && url.href.includes("#")) {
+    transition?.abort();
+    return;
+  }
+  event.preventDefault();
+  visit(url);
+});
+
+window.addEventListener("popstate", () => {
+  if (location.pathname + location.search !== current) visit(new URL(location.href), true);
+  else transition?.abort();
+});
+
+// During a history traversal the URL can already be ahead of the visible form.
+document.addEventListener("submit", event => {
+  if (location.pathname + location.search !== current) event.preventDefault();
+  else transition?.abort();
+}, true);

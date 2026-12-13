@@ -5,7 +5,7 @@
 
 # Zidren 0.2.0
 
-Zidren is an experimental Rust web framework for building server-rendered applications with single-file components. Write the UI in `.zidren`, keep Rust handlers in a neighboring `server.rs`, and ship the server and assets as one executable. Interactive components generate browser JavaScript. Static pages need no client runtime.
+Zidren is an experimental Rust web framework for building server-rendered applications with single-file components. Write the UI in `.zidren`, keep Rust handlers in a neighboring `server.rs`, and ship the server and assets as one executable. Interactive components generate browser JavaScript. Static pages need no client runtime by default.
 
 ## Get started
 
@@ -33,12 +33,19 @@ Open [localhost:3000](http://127.0.0.1:3000/). Edit `app/routes/page.zidren`, sa
 <p>{seats} seats · ${total} per month</p>
 ```
 
+## Navigate without a page reload
+
+Enable client-side navigation with `navigation = true` in `zidren.toml`. Write ordinary links such as `<a href="/pricing">Pricing</a>`. The browser requests the next page from the Rust server, switches styles and updates the URL. Add `data-reload` to a link to force a full load.
+
+The Playground, Studio demo and new Studio projects enable this setting. Minimal projects default to native navigation. See [navigation behavior](docs/components.md#client-side-navigation).
+
 ## Run the demos
 
 Run `zidren dev` from either of these directories. You can run both in separate terminals.
 
 | Directory | Local page | Try it |
 | --- | --- | --- |
+| [Playground](examples/playground) | [Navigation](http://127.0.0.1:3000/guide/routing) | Open the calculator, then go back to restore the scroll position |
 | [Playground](examples/playground) | [Calculator](http://127.0.0.1:3000/pricing) | Change seat counts and billing cycles independently |
 | [Playground](examples/playground) | [Interface kit](http://127.0.0.1:3000/ui) | Toggle switches, dismiss a notice and inspect component source |
 | [Studio](examples/studio) | [Daymark](http://127.0.0.1:3001/) | Try a private guest workspace or register to save tasks across sessions |
@@ -79,7 +86,7 @@ Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `d
 
 ### Production assets
 
-`zidren build` minifies the runtime and component styles, compacts template indentation and optimizes JavaScript and CSS in `public/`. Static pages load no client runtime. Interactive pages load the smaller bindings module or the version with form actions. Each route includes styles from its own template, its layouts and their component dependencies. Identical stylesheets share a URL. Generated assets use content hashes and a one-year immutable cache. Component CSS with relative URLs stays inline to preserve the base path.
+`zidren build` minifies the runtime and component styles, compacts template indentation and optimizes JavaScript and CSS in `public/`. With native navigation, static pages load no client runtime. Interactive pages load the bindings module or the version with form actions. With client-side navigation, every route loads the same cached module. Each route includes styles from its own template, its layouts and their component dependencies. Identical stylesheets share a URL. Generated assets use content hashes and a one-year immutable cache. Component CSS with relative URLs stays inline to preserve the base path.
 
 The executable serves precompressed static assets to clients that accept gzip when compression reduces the size. `zidren dev` keeps sources readable. The optimizers are part of the CLI and run at build time.
 
@@ -93,4 +100,4 @@ cargo test --workspace --locked
 
 After installing the current CLI, run `python tests/smoke.py` to verify scaffolding, live compilation, recovery and standalone rendering. Build the Studio example with `zidren build` from `examples/studio`, then run `python tests/studio.py` from the repository root to verify migrations, form validation, account isolation and persistence in a temporary directory.
 
-Build the Playground example from `examples/playground` with `zidren build`. With Playwright for Python and Chromium installed, run `python tests/reactivity.py` from the repository root to verify independent updates in development and production. The command `python tests/studio_browser.py` verifies that actions update the current page without navigation. After running `zidren dev` in `examples/studio` at least once with the current CLI, use `python tests/recovery.py` to exercise the development binary and local mail in a disposable project.
+Build the Playground example from `examples/playground` with `zidren build`. With Playwright for Python and Chromium installed, run `python tests/reactivity.py` from the repository root to verify independent updates in development and production. Run `python tests/navigation.py` to check history traversal, route styles and session changes in both demos. The command `python tests/studio_browser.py` verifies that actions update the current page without navigation. After running `zidren dev` in `examples/studio` at least once with the current CLI, use `python tests/recovery.py` to exercise the development binary and local mail in a disposable project.

@@ -16,6 +16,7 @@ use zidren_runtime::{ParamsData, Renderer, Templates, escape};
 #[derive(Default)]
 pub struct Site {
     pub title: String,
+    pub navigation: bool,
     pub templates: Templates,
     pub routes: Vec<String>,
     pub layouts: BTreeMap<String, Vec<String>>,
@@ -59,9 +60,11 @@ impl Site {
         params: &Params,
         data: ParamsData,
     ) -> Result<String, String> {
-        Ok(self
-            .fragment(route, params, data)?
-            .document(self.runtime.as_deref(), self.actions_runtime.as_deref()))
+        Ok(self.fragment(route, params, data)?.page(
+            self.runtime.as_deref(),
+            self.actions_runtime.as_deref(),
+            self.navigation,
+        ))
     }
     pub fn fragment(
         &self,
@@ -105,7 +108,61 @@ impl Site {
                 .insert(header::VARY, "Accept-Encoding".parse().unwrap());
             return response;
         }
-        self.page(uri, dev)
+        self.route_response(uri, dev, headers, ParamsData::new())
+    }
+
+    /// The browser requests a fragment only on a client-side navigation.
+    /// Full loads, error pages and assets keep the native document response.
+    pub fn route_response(
+        &self,
+        uri: &Uri,
+        dev: bool,
+        headers: &HeaderMap,
+        data: ParamsData,
+    ) -> Response {
+        if !self.navigation {
+            return self.page_with(uri, dev, Ok(data));
+        }
+        let mut response = if headers.get("x-zidren-navigation").is_some_and(|v| v == "1")
+            && let Some(path) = decode(uri.path())
+            && !self.assets.contains_key(&path)
+            && let Some((route, params)) = resolve(&self.routes, &path)
+        {
+            match self.fragment(route, &params, data) {
+                Ok(fragment) => {
+                    let (stylesheet, inline) = self.page_styles(route);
+                    let body = serde_json::json!({
+                        "html":fragment.html,"program":fragment.program,"title":self.title,
+                        "stylesheet":stylesheet,"css":inline,
+                    });
+                    (
+                        [
+                            (header::CONTENT_TYPE, "application/json"),
+                            (header::CACHE_CONTROL, "private, no-store"),
+                            (header::HeaderName::from_static("x-zidren-navigation"), "1"),
+                        ],
+                        body.to_string(),
+                    )
+                        .into_response()
+                }
+                Err(error) => self.page_with(uri, dev, Err(error)),
+            }
+        } else {
+            self.page_with(uri, dev, Ok(data))
+        };
+        response
+            .headers_mut()
+            .append(header::VARY, "X-Zidren-Navigation".parse().unwrap());
+        response
+    }
+
+    fn page_styles(&self, template: &str) -> (Option<&str>, &str) {
+        let stylesheet = self
+            .route_stylesheets
+            .get(template)
+            .or(self.stylesheet.as_ref());
+        let inline = self.route_styles.get(template).unwrap_or(&self.styles);
+        (stylesheet.map(String::as_str), inline)
     }
 
     fn asset(&self, path: &str, mime: &str, body: Body) -> Response {
@@ -169,11 +226,7 @@ impl Site {
         } else {
             ""
         };
-        let inline = self.route_styles.get(template).unwrap_or(&self.styles);
-        let stylesheet = self
-            .route_stylesheets
-            .get(template)
-            .or(self.stylesheet.as_ref());
+        let (stylesheet, inline) = self.page_styles(template);
         let styles = if let Some(path) = stylesheet {
             format!(r#"<link rel="stylesheet" href="{}">"#, escape(path))
         } else if inline.is_empty() {

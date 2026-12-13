@@ -2856,6 +2856,7 @@ name = "zidren-server"
 version = "0.2.0"
 dependencies = [
  "axum",
+ "serde_json",
  "tokio",
  "zidren-router",
  "zidren-runtime",

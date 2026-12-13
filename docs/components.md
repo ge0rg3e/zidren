@@ -58,7 +58,7 @@ Use it from any page or component. Component names come from PascalCase filename
 - Interpolation escapes text and attributes. Use `href="/people/{name}"` for interpolation and `hidden={false}` for boolean attributes. Encode URL components separately when composing links. Use trusted templates and styles.
 - Close tags explicitly except HTML void elements. Use `&lt;` to show a literal opening angle bracket in text.
 - An optional trailing `<style>` scopes ordinary selectors to the component. Use `:global(body)` for a global selector. Simple selector lists, media queries and supports rules are supported. Complex selector arguments, nested CSS, keyframes and preprocessors are outside this first subset.
-- The server evaluates the initial state. Only templates with interactive state or handlers need generated browser code.
+- The server evaluates the initial state. By default, only templates with interactive state, handlers or action forms need generated browser code.
 
 ## Styles across routes
 
@@ -91,6 +91,27 @@ A handler can assign values to mutable names, including compound assignments. Na
 Bind `value` to a string or integer and `checked` to a boolean. Keep reactive arithmetic within the safe integer range of JavaScript. Arrays for `{#each}` must be immutable. For client-side filtering, bind `hidden` on each row to a reactive expression. Both branches of reactive conditions are present in the browser. Always decide what a user may access in the server handler.
 
 See [the calculator](../examples/playground/app/components/Plan.zidren) and [Rust handlers](full-stack.md) for examples.
+
+## Client-side navigation
+
+Add this line to `zidren.toml`, restart `zidren dev` and load the page once. For deployment, rebuild with `zidren build`.
+
+```toml
+navigation = true
+```
+
+Use regular links in a component.
+
+```svelte
+<a href="/projects/42">Open project</a>
+<a href="/projects/42" data-reload>Open with a full page load</a>
+```
+
+A direct visit still renders the full HTML document. With JavaScript enabled, ordinary same-origin clicks request the next route from the server. It runs the loader with the current session and returns markup, bindings and the stylesheet reference. The frontend waits for new styles, replaces the body and starts the new route with fresh state. This also resets layout state and unsaved form fields. Keep persistent data on the server.
+
+The browser restores scroll positions on Back and Forward. History visits request fresh content. Only the latest navigation can update the page, and pending form actions finish before the next loader runs. The document root has `aria-busy="true"` while waiting. The runtime moves focus to the fragment target or main content.
+
+Links with `data-reload`, `download`, `rel="external"`, a different target, or a filename extension use native navigation. Same-page anchors, modified clicks and external links retain normal browser behavior. If the server cannot supply a navigation response, the browser opens the URL normally. Set `navigation = false` or remove the setting to keep native navigation everywhere.
 
 ## Routing
 

@@ -42,21 +42,21 @@ function patch(parent, incoming) {
   }
 }
 
-let queue = Promise.resolve();
 const pending = new WeakSet();
 document.addEventListener("submit", event => {
   const form = event.target;
   if (event.defaultPrevented || !form.matches("form[data-zidren-action]")) return;
   event.preventDefault();
   if (pending.has(form)) return;
+  const destination = location.href;
   const body = new URLSearchParams(new FormData(form, event.submitter));
   const snapshot = new URLSearchParams(new FormData(form)).toString();
   pending.add(form);
   form.setAttribute("aria-busy", "true");
-  queue = queue.then(async () => {
+  queue = (queue || Promise.resolve()).then(async () => {
     if (!form.isConnected) return;
     document.querySelector("[data-zidren-error]")?.remove();
-    const response = await fetch(location.href, {
+    const response = await fetch(destination, {
       method: "POST", body, mode: "same-origin", redirect: "error",
       headers: { "X-Zidren-Action": "1" }
     });

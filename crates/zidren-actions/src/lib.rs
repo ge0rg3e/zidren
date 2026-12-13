@@ -194,8 +194,10 @@ impl App {
                     payload.to_string(),
                 )
                     .into_response()
-            } else {
+            } else if post {
                 site.page_with(uri, dev, Ok(data))
+            } else {
+                site.route_response(uri, dev, headers, data)
             };
             if post && !message.is_empty() && r.status().is_success() {
                 *r.status_mut() = StatusCode::UNPROCESSABLE_ENTITY

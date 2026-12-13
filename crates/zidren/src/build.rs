@@ -157,6 +157,10 @@ version="2"
         &dir.join("zidren-runtime/src/actions.js"),
         include_str!("../../zidren-runtime/src/actions.js"),
     )?;
+    write(
+        &dir.join("zidren-runtime/src/navigation.js"),
+        include_str!("../../zidren-runtime/src/navigation.js"),
+    )?;
     let mut src = String::new();
     if native {
         bundle!("zidren-actions");
@@ -273,7 +277,8 @@ let mut routes=zidren_actions::Routes::new();
     } else {
         src.push_str("let mut site=Site::default();\n");
         writeln!(src, "site.title={:?}.into();", site.title)?;
-        crate::optimize::frontend(&dir, site, &mut src)?;
+        writeln!(src, "site.navigation={};", site.navigation)?;
+        crate::optimize::frontend(&dir, site, native, &mut src)?;
         for (key, ops) in &site.templates {
             writeln!(src, "site.templates.insert({key:?}.into(),{});", emit(ops))?;
         }

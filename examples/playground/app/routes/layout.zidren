@@ -9,6 +9,7 @@
 
 <style>
   :global(*) { box-sizing: border-box }
+  :global(html[aria-busy=true]) { cursor:progress }
   :global(body) { margin: 0 auto; padding: 0 6%; max-width: 1330px; background: #fcfcfa; color: #141412; font: 16px/1.6 "Segoe UI", system-ui, sans-serif }
   :global(a) { color: inherit; text-decoration: none }
   :global(a:focus-visible) { outline: 3px solid #ff5714; outline-offset: 6px }

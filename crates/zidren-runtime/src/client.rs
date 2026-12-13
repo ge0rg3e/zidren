@@ -17,12 +17,21 @@ pub struct Fragment {
 }
 
 impl Fragment {
-    pub fn document(mut self, runtime: Option<&str>, actions_runtime: Option<&str>) -> String {
-        if self.actions || !self.program.is_empty() {
+    pub fn document(self, runtime: Option<&str>, actions_runtime: Option<&str>) -> String {
+        self.page(runtime, actions_runtime, false)
+    }
+
+    pub fn page(
+        mut self,
+        runtime: Option<&str>,
+        actions_runtime: Option<&str>,
+        navigation: bool,
+    ) -> String {
+        if navigation || self.actions || !self.program.is_empty() {
             let program = serde_json::to_string(&self.program)
                 .unwrap()
                 .replace('<', "\\u003c");
-            let asset = if self.actions {
+            let asset = if self.actions && !navigation {
                 actions_runtime
             } else {
                 runtime
@@ -37,8 +46,11 @@ impl Fragment {
             } else {
                 self.html.push_str("<script type=\"module\">\n");
                 self.html.push_str(include_str!("bindings.js"));
-                if self.actions {
+                if self.actions || navigation {
                     self.html.push_str(include_str!("actions.js"));
+                }
+                if navigation {
+                    self.html.push_str(include_str!("navigation.js"));
                 }
                 writeln!(self.html, "\nmount({program});\n</script>").unwrap();
             }

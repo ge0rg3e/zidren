@@ -18,7 +18,7 @@ def check(browser, url):
     page.on("request", lambda r: posts.append(r.resource_type) if r.method == "POST" else None)
     page.goto(url)
     page.evaluate("window.originalDocument = document")
-    assert "/_zidren/actions_runtime-" in page.locator("script").text_content()
+    assert "/_zidren/runtime-" in page.locator("script").text_content()
     assert page.locator('link[rel="stylesheet"]').count() == 1
     assert page.locator(".welcome").evaluate("el => getComputedStyle(el).display") == "grid"
     page.get_by_text("Try the live demo").click()

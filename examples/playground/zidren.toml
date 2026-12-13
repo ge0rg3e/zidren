@@ -1,2 +1,3 @@
 name = "Zidren Playground"
 port = 3000
+navigation = true

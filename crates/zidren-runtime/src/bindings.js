@@ -1,4 +1,4 @@
-let listeners, state = new Map();
+let queue, listeners, state = new Map();
 
 function update(node, key, value) {
   if (key === "#text") {
