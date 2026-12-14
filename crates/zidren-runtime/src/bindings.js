@@ -2,6 +2,8 @@ let queue, navigateAfterAction, listeners, state = new Map();
 const enableGroups = true;
 const enableLists = true;
 const enableResources = true;
+const enableAwait = true;
+const enableDynamicUrls = true;
 const enableEventFilters = true;
 
 function listen(node, spec, run, signal) {
@@ -113,14 +115,14 @@ function evaluator(program, get) {
   }
   const text = expr => sequence(expr);
   function read([op, a, b]) {
+    if (enableAwait && op === "await") {
+      const response = read(a);
+      if (response.loading) return b === "pending" ? [true] : [];
+      if (response.error) return b === "catch" ? [{message:response.error, status:response.status}] : [];
+      return b === "then" && response.status ? [response.data] : [];
+    }
     switch (op) {
       case "lit": return a;
-      case "await": {
-        const response = read(a);
-        if (response.loading) return b === "pending" ? [true] : [];
-        if (response.error) return b === "catch" ? [{message:response.error, status:response.status}] : [];
-        return b === "then" && response.status ? [response.data] : [];
-      }
       case "field": {
         const obj = read(a);
         return obj && Object.hasOwn(obj,b) ? obj[b] : "";
@@ -330,13 +332,15 @@ function mount(program, reset = false, navigation = false) {
     const current = pendingRequests.get(id);
     current?.abort();
     pendingRequests.delete(id);
-    let path;
-    try {
-      path = resourcePath(id);
-    } catch {
-      set(id, { ...initial, loading:false, error:"Invalid resource parameter" });
-      flush();
-      return;
+    let path = program[id][1];
+    if (enableDynamicUrls) {
+      try {
+        path = resourcePath(id);
+      } catch {
+        set(id, { ...initial, loading:false, error:"Invalid resource parameter" });
+        flush();
+        return;
+      }
     }
     if (operation === "invalidate") {
       cache.delete(path);
@@ -359,7 +363,7 @@ function mount(program, reset = false, navigation = false) {
     set(id, { ...prior, loading:true, error:"" });
     flush();
     try {
-      if (changed && debounce) {
+      if (enableDynamicUrls && changed && debounce) {
         await new Promise(resolve => {
           const timer = setTimeout(resolve, debounce);
           controller.signal.addEventListener("abort", () => {
@@ -572,11 +576,13 @@ function mount(program, reset = false, navigation = false) {
   const read = evaluator(program,get);
   program.forEach(([kind, key, body, write], id) => {
     if (enableResources && kind === "resource" && !write) {
-      let changed = false;
-      observe(() => {
-        request(id, "load", undefined, changed);
-        changed = true;
-      });
+      if (enableDynamicUrls && program[id][6]?.length) {
+        let changed = false;
+        observe(() => {
+          request(id, "load", undefined, changed);
+          changed = true;
+        });
+      } else request(id, "load");
     }
     if (kind !== "hook") return;
     const call = () => run(body,set,read);

@@ -133,6 +133,23 @@ fn bindings(site: &Site) -> String {
             "const enableResources = false;",
         );
     }
+    if !active(|op| matches!(op, Op::ReactiveResource(..))) {
+        source = source.replace(
+            "const enableDynamicUrls = true;",
+            "const enableDynamicUrls = false;",
+        );
+    }
+    if !active(|op| {
+        matches!(
+            op,
+            Op::Each {
+                list: zidren_runtime::Expr::Await(..),
+                ..
+            }
+        )
+    }) {
+        source = source.replace("const enableAwait = true;", "const enableAwait = false;");
+    }
     if !active(|op| matches!(op, Op::Each { .. })) {
         source = source.replace("const enableLists = true;", "const enableLists = false;");
     }
@@ -249,8 +266,31 @@ mod tests {
     use super::*;
     #[test]
     fn prune_unused_event_filters_from_release_runtime() {
-        let output = javascript(&bindings(&Site::default()), true).unwrap();
+        let output = javascript(
+            &format!("{}\nexport {{mount}};", bindings(&Site::default())),
+            true,
+        )
+        .unwrap();
         assert!(!output.contains("isComposing") && !output.contains("noRepeat"));
+    }
+
+    #[test]
+    fn static_requests_skip_url_interpolation_and_await_branches() {
+        let mut site = Site::default();
+        site.templates.insert(
+            "page".into(),
+            vec![zidren_runtime::Op::Resource(
+                "items".into(),
+                "/api/items".into(),
+                false,
+                30,
+            )],
+        );
+        let output = javascript(&format!("{}\nexport {{mount}};", bindings(&site)), true).unwrap();
+        assert!(output.contains("Request failed"));
+        assert!(!output.contains("Invalid resource parameter"));
+        assert!(!output.contains("encodeURIComponent"));
+        assert!(!output.contains("\"await\""));
     }
 
     #[test]
