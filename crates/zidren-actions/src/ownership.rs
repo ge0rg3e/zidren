@@ -1,7 +1,8 @@
 //! A verified owner confirms a named administrator, who must then accept.
+use super::identity::{Identity, Transaction};
 use super::*;
 use organizations::Role;
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::params;
 
 #[derive(Debug, Default, serde::Serialize)]
 pub struct OwnershipTransfer {
@@ -15,7 +16,7 @@ pub struct OwnershipTransfer {
 
 // Use the same eligibility checks for reads, confirmation and acceptance.
 // The session that initiated the transfer must remain live throughout.
-pub(super) fn visible(db: &Connection, org: &str, viewer: i64) -> Result<OwnershipTransfer> {
+pub(super) fn visible(db: &Identity<'_>, org: &str, viewer: i64) -> Result<OwnershipTransfer> {
     let transfer = db
         .query_row(
             "SELECT t.id, src.email, dst.email, datetime(t.expires,'unixepoch'),

@@ -41,7 +41,7 @@ impl<'a> Auth<'a> {
             return Ok(None);
         };
         self.0
-            .db
+            .identity()
             .query_row(
                 "SELECT password_hash<>'',
                 EXISTS(SELECT 1 FROM zidren_verified WHERE user_id=?1 AND email=?2),

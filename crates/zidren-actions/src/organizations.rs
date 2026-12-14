@@ -1,6 +1,7 @@
 //! Account memberships and session-scoped organization selection.
+use super::identity::{Identity, Transaction};
 use super::*;
-use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use rusqlite::{TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -93,7 +94,7 @@ fn label(name: &str) -> Result<&str> {
 }
 
 // Never authorize a write from a cached template or a client-supplied role.
-fn account(db: &Connection, session: &str, user: i64) -> Result<()> {
+fn account(db: &Identity<'_>, session: &str, user: i64) -> Result<()> {
     sessions::active(db, user, session)?;
     if db.query_row(
         "SELECT EXISTS(SELECT 1 FROM zidren_guests WHERE id=?1)",
@@ -118,7 +119,7 @@ fn choose(tx: &Transaction<'_>, session: &str, user: i64, id: &str) -> Result<()
     Ok(())
 }
 
-fn organizations(db: &Connection, session: &str, user: i64) -> Result<Vec<Organization>> {
+fn organizations(db: &Identity<'_>, session: &str, user: i64) -> Result<Vec<Organization>> {
     let mut stmt = db.prepare(
         "SELECT o.id,o.name,m.role,a.session IS NOT NULL
          FROM zidren_memberships m JOIN zidren_organizations o ON o.id=m.organization_id
@@ -138,7 +139,7 @@ fn organizations(db: &Connection, session: &str, user: i64) -> Result<Vec<Organi
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn directory(db: &Connection, current: Organization, viewer: i64) -> Result<Directory> {
+fn directory(db: &Identity<'_>, current: Organization, viewer: i64) -> Result<Directory> {
     let id = &current.id;
     let mut members = db.prepare(
         "SELECT u.id,u.email,m.role FROM zidren_memberships m JOIN zidren_users u ON u.id=m.user_id
@@ -178,22 +179,26 @@ fn directory(db: &Connection, current: Organization, viewer: i64) -> Result<Dire
          LEFT JOIN zidren_users u ON u.id=m.user_id WHERE t.organization_id=?1
          ORDER BY t.name,t.id,u.email",
     )?;
-    let mut rows = stmt.query([id])?;
+    let rows = stmt.query_map([id], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, Option<i64>>(2)?,
+            row.get::<_, Option<String>>(3)?,
+        ))
+    })?;
     let mut teams: Vec<Team> = vec![];
-    while let Some(row) = rows.next()? {
-        let team_id: String = row.get(0)?;
+    for row in rows {
+        let (team_id, team_name, member, email) = row?;
         if teams.last().is_none_or(|t| t.id != team_id) {
             teams.push(Team {
                 id: team_id,
-                name: row.get(1)?,
+                name: team_name,
                 members: vec![],
             });
         }
-        if let Some(id) = row.get::<_, Option<i64>>(2)? {
-            teams.last_mut().unwrap().members.push(User {
-                id,
-                email: row.get(3)?,
-            });
+        if let (Some(id), Some(email)) = (member, email) {
+            teams.last_mut().unwrap().members.push(User { id, email });
         }
     }
     Ok(Directory {
@@ -205,7 +210,11 @@ fn directory(db: &Connection, current: Organization, viewer: i64) -> Result<Dire
     })
 }
 
-fn current_organization(db: &Connection, session: &str, user: i64) -> Result<Option<Organization>> {
+fn current_organization(
+    db: &Identity<'_>,
+    session: &str,
+    user: i64,
+) -> Result<Option<Organization>> {
     db.query_row(
         "SELECT o.id,o.name,m.role FROM zidren_active_organizations a
          JOIN zidren_sessions s ON s.token_hash=a.session AND s.user_id=a.user_id
@@ -232,7 +241,7 @@ impl Auth<'_> {
         let Some(user) = &self.0.user else {
             return Ok(vec![]);
         };
-        let mut statement = self.0.db.prepare(
+        let mut statement = self.0.identity().prepare(
             "SELECT i.id,o.name,sender.email,datetime(i.expires,'unixepoch'),coalesce(t.name,'')
              FROM zidren_sessions s
              JOIN zidren_users u ON u.id=s.user_id
@@ -264,18 +273,18 @@ impl Auth<'_> {
         let Some(user) = &self.0.user else {
             return Ok(vec![]);
         };
-        organizations(&self.0.db, &digest(&self.0.token), user.id)
+        organizations(&self.0.identity(), &digest(&self.0.token), user.id)
     }
 
     pub fn active_organization(&self) -> Result<Option<Organization>> {
         let Some(user) = &self.0.user else {
             return Ok(None);
         };
-        current_organization(&self.0.db, &digest(&self.0.token), user.id)
+        current_organization(&self.0.identity(), &digest(&self.0.token), user.id)
     }
 
     pub fn organization_directory(&self) -> Result<Option<Directory>> {
-        let tx = self.0.db.unchecked_transaction()?;
+        let tx = self.0.identity().unchecked_transaction()?;
         let result = self
             .active_organization()?
             .map(|o| directory(&tx, o, self.0.require_user()?.id))
@@ -287,7 +296,7 @@ impl Auth<'_> {
     /// The latest 100 events for the active organization, newest first.
     /// Only owners and admins receive entries.
     pub fn organization_audit_log(&self) -> Result<Vec<AuditEvent>> {
-        let tx = self.0.db.unchecked_transaction()?;
+        let tx = self.0.identity().unchecked_transaction()?;
         let events = audit::list(&tx, self.active_organization()?.as_ref())?;
         tx.commit()?;
         Ok(events)
@@ -300,7 +309,7 @@ pub(super) fn render(
     details: bool,
     include_audit: bool,
 ) -> Result<()> {
-    let tx = ctx.db.unchecked_transaction()?;
+    let tx = ctx.identity().unchecked_transaction()?;
     let list = ctx.auth().list_organizations()?;
     public["organizations"] = json!(list);
     let current = list.into_iter().find(|o| o.active);
@@ -321,7 +330,7 @@ pub(super) fn render(
 
 impl Context {
     /// Check the live session, expected selection and minimum role under the
-    /// same SQLite write lock as the application operation.
+    /// same identity write lock as the application operation.
     pub fn with_organization<T>(
         &mut self,
         expected: &str,
@@ -331,7 +340,7 @@ impl Context {
         let user = self.require_user()?.id;
         let session = digest(&self.token);
         let tx = self
-            .db
+            .identity()
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         account(&tx, &session, user)?;
         let current = current_organization(&tx, &session, user)?
@@ -351,7 +360,7 @@ impl AuthMut<'_> {
         let session = digest(&self.0.token);
         let tx = self
             .0
-            .db
+            .identity()
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         account(&tx, &session, user)?;
         let id = auth::random_token()[..32].to_string();
@@ -414,7 +423,7 @@ impl AuthMut<'_> {
         let session = digest(&self.0.token);
         let tx = self
             .0
-            .db
+            .identity()
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         account(&tx, &session, user)?;
         choose(&tx, &session, user, id)?;
@@ -541,7 +550,7 @@ impl AuthMut<'_> {
         };
         let tx = self
             .0
-            .db
+            .identity()
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         account(&tx, &session, user.id)?;
         let (id, team): (String, Option<String>) = tx.query_row(

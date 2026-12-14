@@ -181,6 +181,26 @@ version="2"
     if native {
         bundle!("zidren-actions");
         write(
+            &dir.join("zidren-actions/src/identity/mod.rs"),
+            include_str!("../../zidren-actions/src/identity/mod.rs"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/identity/dialect.rs"),
+            include_str!("../../zidren-actions/src/identity/dialect.rs"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/identity/remote.rs"),
+            include_str!("../../zidren-actions/src/identity/remote.rs"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/identity/postgres.sql"),
+            include_str!("../../zidren-actions/src/identity/postgres.sql"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/identity/mysql.sql"),
+            include_str!("../../zidren-actions/src/identity/mysql.sql"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/middleware.rs"),
             include_str!("../../zidren-actions/src/middleware.rs"),
         )?;
@@ -332,19 +352,29 @@ let migrations:&[(&str,&str)]=&[
 let command=std::env::args().nth(1);
 let migrate=command.as_deref()==Some("migrate");
 let orm=zidren_actions::Orm::from_env(&db).await?;
+let unified=orm.unified()?;
+if unified && !migrations.is_empty(){return Err("Move application migrations to database/orm before using unified identity storage.".into())}
 if command.as_deref()==Some("db-check"){
     orm.check().await?;
     println!("Connected to {}.",orm.driver());
     return Ok(())
 }
 if dev || migrate{
-    if let Some(parent)=db.parent(){std::fs::create_dir_all(parent)?;}
-    zidren_actions::migrate(&db,migrations)?;
+    if unified {
+        if migrate {orm.migrate_identity().await?;}
+    } else {
+        if let Some(parent)=db.parent(){std::fs::create_dir_all(parent)?;}
+        zidren_actions::migrate(&db,migrations)?;
+    }
     if migrate || orm.driver()=="sqlite" {
         orm.migrate(orm_migrations).await?;
     }
-    if migrate{println!("Migrations applied to {} (ORM: {}).",db.display(),orm.driver());return Ok(())}
-}else if !db.is_file(){return Err("Run this executable with 'migrate' first.".into())}
+    if migrate{
+        if unified {println!("Identity and ORM migrations applied to {}.",orm.driver());}
+        else {println!("Migrations applied to {} (ORM: {}).",db.display(),orm.driver());}
+        return Ok(())
+    }
+}else if !unified && !db.is_file(){return Err("Run this executable with 'migrate' first.".into())}
 #[allow(unused_mut)] let mut routes=zidren_actions::Routes::new();
 #[allow(unused_mut)] let mut apis=zidren_actions::ApiRoutes::new();
 "#,

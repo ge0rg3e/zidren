@@ -12,10 +12,10 @@ use std::{marker::PhantomData, path::Path, time::Duration};
 use url::Url;
 
 #[derive(Clone)]
-pub struct Orm(Pool);
+pub struct Orm(pub(crate) Pool);
 
 #[derive(Clone)]
-enum Pool {
+pub(crate) enum Pool {
     Sqlite(SqlitePool),
     Postgres(PgPool),
     Mysql(MySqlPool),

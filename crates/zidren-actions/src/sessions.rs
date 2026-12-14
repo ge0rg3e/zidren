@@ -52,7 +52,7 @@ pub(super) fn device_label(headers: &HeaderMap) -> String {
     }
 }
 
-pub(super) fn active(tx: &rusqlite::Connection, id: i64, session: &str) -> Result<()> {
+pub(super) fn active(tx: &identity::Identity<'_>, id: i64, session: &str) -> Result<()> {
     if !tx.query_row("SELECT EXISTS(SELECT 1 FROM zidren_sessions WHERE token_hash=?1 AND user_id=?2 AND expires>unixepoch())",
         params![session,id], |row|row.get::<_,bool>(0))? {
         return Err(Error::Forbidden);
@@ -64,7 +64,7 @@ pub(super) fn list(ctx: &Context) -> Result<Vec<ActiveSession>> {
     let Some(user) = &ctx.user else {
         return Ok(Vec::new());
     };
-    let mut statement = ctx.db.prepare(
+    let mut statement = ctx.identity().prepare(
         "SELECT d.public_id, s.token_hash=?2 AS current_session, d.device,
                 datetime(s.expires-?3,'unixepoch'), datetime(s.expires,'unixepoch')
          FROM zidren_sessions s JOIN zidren_session_devices d ON d.session=s.token_hash
@@ -92,7 +92,7 @@ pub(super) fn revoke(ctx: &mut Context, target: Option<&str>) -> Result<usize> {
     let user = ctx.require_user()?.id;
     let current = digest(&ctx.token);
     let tx = ctx
-        .db
+        .identity()
         .transaction_with_behavior(TransactionBehavior::Immediate)?;
     // Another request may have revoked the caller after Context::start.
     if !tx.query_row(

@@ -1,0 +1,117 @@
+use crate::{Context, Orm, Params, Query, mail::Mailer, organizations::Role};
+use std::sync::Arc;
+#[tokio::test]
+#[ignore = "requires ZIDREN_AUTH_STORAGE=orm and a disposable ZIDREN_ORM_TEST_URL"]
+async fn remote_identity() {
+    let orm = Orm::connect(&std::env::var("ZIDREN_ORM_TEST_URL").unwrap())
+        .await
+        .unwrap();
+    assert!(orm.unified().unwrap());
+    orm.migrate_identity().await.unwrap();
+    orm.migrate_identity().await.unwrap();
+    tokio::task::spawn_blocking(move || {
+        let (sender, inbox) = std::sync::mpsc::sync_channel(10);
+        let start = |token: Option<&str>| {
+            Context::start(
+                rusqlite::Connection::open_in_memory().unwrap(),
+                orm.clone(),
+                Params::new(),
+                Query::default(),
+                token,
+                Mailer::Smtp(sender.clone()),
+                Arc::from([]),
+            )
+            .unwrap()
+        };
+        let id = crate::auth::random_token();
+        let user = format!("a{}@example.invalid", &id[..16]);
+        let member = format!("b{}@example.invalid", &id[..16]);
+        let password = "original passphrase";
+        let mut a = start(None);
+        let mut b = start(None);
+        a.register(&user, password).unwrap();
+        b.register(&member, password).unwrap();
+        let mut a = start(Some(&a.token));
+        assert_eq!(a.require_user().unwrap().email, user);
+        assert!(a.auth().get_session().unwrap().unwrap().has_password);
+        assert_eq!(a.auth().list_sessions().unwrap().len(), 1);
+        assert!(a.auth().list_passkeys().unwrap().is_empty());
+        for ctx in [&mut a, &mut b] {
+            ctx.request_verification().unwrap();
+            ctx.verify_email(&inbox.try_recv().unwrap().code).unwrap();
+            assert!(ctx.email_verified().unwrap());
+        }
+        let org = a.auth_mut().create_organization("Nord ✅").unwrap();
+        let aborted: crate::Result<()> = a.with_organization(&org, Role::Owner, |tx, _| {
+            tx.execute(
+                "UPDATE zidren_organizations SET name=?1 WHERE id=?2",
+                ["rollback", &org],
+            )?;
+            Err(crate::Error::Forbidden)
+        });
+        assert!(matches!(aborted, Err(crate::Error::Forbidden)));
+        assert_eq!(
+            a.auth().active_organization().unwrap().unwrap().name,
+            "Nord ✅"
+        );
+        a.require_role(Role::Owner).unwrap();
+        let team = a.auth_mut().create_team(&org, "Design").unwrap();
+        a.auth_mut().invite_to_team(&org, &team, &member).unwrap();
+        let code = inbox.try_recv().unwrap().code;
+        assert_eq!(b.auth().pending_invitations().unwrap().len(), 1);
+        b.auth_mut().accept_invitation(&code).unwrap();
+        assert!(b.auth_mut().accept_invitation(&code).is_err());
+        assert!(b.require_role(Role::Admin).is_err());
+        let directory = a.auth().organization_directory().unwrap().unwrap();
+        assert_eq!(directory.teams[0].members.len(), 1);
+        assert_eq!(a.auth().list_organizations().unwrap().len(), 1);
+        assert!(!a.auth().organization_audit_log().unwrap().is_empty());
+        let recipient = b.require_user().unwrap().id;
+        a.auth_mut()
+            .change_member_role(&org, recipient, Role::Admin)
+            .unwrap();
+        a.auth_mut()
+            .request_ownership_transfer(&org, recipient)
+            .unwrap();
+        let proof = inbox.try_recv().unwrap().code;
+        let transfer = a
+            .auth()
+            .organization_directory()
+            .unwrap()
+            .unwrap()
+            .transfer
+            .id;
+        a.auth_mut()
+            .confirm_ownership_transfer(&org, &transfer, &proof, "")
+            .unwrap();
+        b.auth_mut()
+            .accept_ownership_transfer(&org, &transfer, "")
+            .unwrap();
+        assert!(a.require_role(Role::Owner).is_err());
+        b.require_role(Role::Owner).unwrap();
+        b.auth_mut().delete_team(&org, &team).unwrap();
+        let old = a.token.clone();
+        a.logout().unwrap();
+        assert!(start(Some(&old)).user.is_none());
+        a.login(&user, password).unwrap();
+        assert!(a.auth().get_session().unwrap().is_some());
+        a.change_password(password, "a better passphrase").unwrap();
+        let prior = a.token.clone();
+        let mut reset = start(None);
+        reset.request_password_reset(&user).unwrap();
+        let proof = inbox.try_recv().unwrap().code;
+        reset.reset_password(&proof, password).unwrap();
+        assert!(reset.reset_password(&proof, password).is_err());
+        assert!(start(Some(&prior)).user.is_none());
+        reset.guest().unwrap();
+        assert!(reset.is_guest().unwrap());
+        reset.logout().unwrap();
+        for _ in 0..8 {
+            reset.limit(&id).unwrap();
+        }
+        assert!(matches!(reset.limit(&id), Err(crate::Error::Invalid(_))));
+        assert!(a.db.prepare("SELECT * FROM zidren_users").is_err());
+    })
+    .await
+    .unwrap();
+}

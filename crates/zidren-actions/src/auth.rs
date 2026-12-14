@@ -10,6 +10,7 @@ pub struct User {
 }
 pub struct Context {
     pub db: Connection,
+    pub(crate) remote: Option<identity::Remote>,
     pub orm: Orm,
     pub params: Params,
     pub query: Query,
@@ -42,7 +43,13 @@ impl Context {
         mailer: mail::Mailer,
         providers: Arc<[AuthProvider]>,
     ) -> Result<Self> {
+        let remote = identity::Remote::from_orm(&orm)?;
+        if remote.is_some() {
+            // Prevent accidental writes to the request-local parameter codec.
+            db.pragma_update(None, "query_only", true)?;
+        }
         let mut ctx = Self {
+            remote,
             db,
             orm,
             params,
@@ -63,7 +70,7 @@ impl Context {
         if let Some(token) =
             token.filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
         {
-            let found=ctx.db.query_row("SELECT u.id,u.email FROM zidren_sessions s LEFT JOIN zidren_users u ON u.id=s.user_id WHERE token_hash=?1 AND expires>unixepoch()",[digest(token)],|r|{
+            let found=ctx.identity().query_row("SELECT u.id,u.email FROM zidren_sessions s LEFT JOIN zidren_users u ON u.id=s.user_id WHERE token_hash=?1 AND expires>unixepoch()",[digest(token)],|r|{
                 Ok(match r.get::<_,Option<i64>>(0)?{
                     Some(id)=>Some(User{id,email:r.get(1)?}),
                     None=>None
@@ -89,11 +96,11 @@ impl Context {
 
     pub(super) fn rotate_with(
         &mut self,
-        resolve: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<Option<User>>,
+        resolve: impl FnOnce(&identity::Transaction<'_>) -> Result<Option<User>>,
     ) -> Result<()> {
         let token = random_token();
         let tx = self
-            .db
+            .identity()
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let user = resolve(&tx)?;
         tx.execute(
@@ -130,7 +137,7 @@ impl Context {
     }
     pub fn is_guest(&self) -> Result<bool> {
         let id = self.require_user()?.id;
-        Ok(self.db.query_row(
+        Ok(self.identity().query_row(
             "SELECT EXISTS(SELECT 1 FROM zidren_guests WHERE id=?1)",
             [id],
             |r| r.get(0),
@@ -140,7 +147,7 @@ impl Context {
         if self.user.is_some() {
             return Err(Error::Forbidden);
         }
-        let tx = self.db.transaction()?;
+        let tx = self.identity().transaction()?;
         tx.execute("DELETE FROM zidren_users WHERE id IN (SELECT id FROM zidren_guests WHERE expires<=unixepoch())",[])?;
         let email = format!("guest-{}@example.invalid", random_token());
         tx.execute(
@@ -157,7 +164,7 @@ impl Context {
     }
     pub fn logout(&mut self) -> Result<()> {
         if self.is_guest()? {
-            self.db.execute(
+            self.identity().execute(
                 "DELETE FROM zidren_users WHERE id=?1",
                 [self.require_user()?.id],
             )?;
@@ -165,9 +172,9 @@ impl Context {
         self.rotate(None)
     }
     pub(super) fn limit(&self, email: &str) -> Result<()> {
-        self.db
+        self.identity()
             .execute("DELETE FROM zidren_attempts WHERE expires<=unixepoch()", [])?;
-        let changes = self.db.execute(
+        let changes = self.identity().execute(
             "INSERT INTO zidren_attempts VALUES(?1,1,unixepoch()+300)
             ON CONFLICT(account) DO UPDATE SET attempts=attempts+1 WHERE attempts<8",
             [digest(email)],
@@ -185,11 +192,11 @@ impl Context {
         validate_password(password)?;
         self.limit(&email)?;
         let hash = hash_password(password)?;
-        let changes=self.db.execute("INSERT INTO zidren_users(email,password_hash) VALUES(?1,?2) ON CONFLICT(email) DO NOTHING",params![email,hash])?;
+        let changes=self.identity().execute("INSERT INTO zidren_users(email,password_hash) VALUES(?1,?2) ON CONFLICT(email) DO NOTHING",params![email,hash])?;
         if changes == 0 {
             return Err(invalid("Unable to create account. Try signing in."));
         }
-        let id = self.db.last_insert_rowid();
+        let id = self.identity().last_insert_rowid();
         self.rotate(Some(User { id, email }))
     }
     pub fn login(&mut self, email: &str, password: &str) -> Result<()> {
@@ -203,7 +210,7 @@ impl Context {
             return Err(invalid("Invalid email or password."));
         }
         let found: Option<(i64, String)> = self
-            .db
+            .identity()
             .query_row(
                 "SELECT id,password_hash FROM zidren_users WHERE email=?1 AND password_hash<>''",
                 [&email],
@@ -236,7 +243,7 @@ impl Context {
     pub fn change_password(&mut self, current_password: &str, new_password: &str) -> Result<()> {
         let user = self.require_user()?.clone();
         let hash: String = self
-            .db
+            .identity()
             .query_row(
                 "SELECT password_hash FROM zidren_users WHERE id=?1 AND password_hash<>''",
                 [user.id],

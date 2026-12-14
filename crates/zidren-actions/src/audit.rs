@@ -1,6 +1,7 @@
 //! Security events for organization administrators.
+use super::identity::{Identity, Transaction};
 use super::*;
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::params;
 
 #[derive(Debug, serde::Serialize)]
 pub struct Event {
@@ -19,7 +20,7 @@ pub(super) fn record(
     action: &'static str,
     target: &str,
 ) -> rusqlite::Result<()> {
-    // The writer holds the SQLite write lock. Sequence numbers are local to
+    // The writer holds the identity write lock. Sequence numbers are local to
     // each organization so gaps cannot reveal other organizations' activity.
     tx.execute(
         "INSERT INTO zidren_audit_log(organization_id,id,actor_email,action,target,created)
@@ -31,7 +32,7 @@ pub(super) fn record(
 }
 
 pub(super) fn list(
-    db: &Connection,
+    db: &Identity<'_>,
     current: Option<&organizations::Organization>,
 ) -> Result<Vec<Event>> {
     let Some(org) = current.filter(|o| o.role >= organizations::Role::Admin) else {

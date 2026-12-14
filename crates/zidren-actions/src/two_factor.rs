@@ -1,9 +1,10 @@
 //! Password-account second factors. No authenticated session exists between factors.
+use super::identity::{Identity, Transaction};
 use super::*;
 use data_encoding::{BASE32_NOPAD, HEXLOWER};
 use rand_core::{OsRng, RngCore};
 use ring::{aead, hmac};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::params;
 use std::{
     fmt::Write as _,
     io::{self, Write as _},
@@ -27,21 +28,13 @@ fn rejected() -> Error {
     invalid("Enter a new authenticator code or an unused recovery code.")
 }
 
-pub(super) fn configure(path: &Path, local: bool) -> io::Result<Option<Arc<Key>>> {
+pub(super) fn configure(path: &Path, local: bool, orm: &Orm) -> io::Result<Option<Arc<Key>>> {
     let bad = || {
         io::Error::other(
             "Set ZIDREN_2FA_KEY to the original 32-byte key encoded as 64 lowercase hex characters.",
         )
     };
-    let db = db::open(path).map_err(io::Error::other)?;
-    let sample = db
-        .query_row(
-            "SELECT user_id,secret FROM zidren_totp LIMIT 1",
-            [],
-            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?)),
-        )
-        .optional()
-        .map_err(io::Error::other)?;
+    let sample = identity::factor_sample(orm, path).map_err(io::Error::other)?;
     let bytes = match std::env::var("ZIDREN_2FA_KEY") {
         Ok(value) => HEXLOWER.decode(value.as_bytes()).map_err(|_| bad())?,
         Err(std::env::VarError::NotUnicode(_)) => return Err(bad()),
@@ -133,7 +126,7 @@ fn verify(tx: &Transaction<'_>, seed: &[u8], code: &str, last: i64) -> Result<i6
     found.ok_or_else(rejected)
 }
 
-pub(super) fn enabled(db: &Connection, user: i64) -> Result<bool> {
+pub(super) fn enabled(db: &Identity<'_>, user: i64) -> Result<bool> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM zidren_totp WHERE user_id=?1)",
         [user],
@@ -210,7 +203,7 @@ fn issue_codes(tx: &Transaction<'_>, user: i64) -> Result<Vec<String>> {
 pub(super) fn password(ctx: &Context, value: &str) -> Result<User> {
     let user = ctx.require_user()?;
     let hash: String = ctx
-        .db
+        .identity()
         .query_row(
             "SELECT password_hash FROM zidren_users WHERE id=?1 AND password_hash<>''",
             [user.id],
@@ -228,7 +221,7 @@ pub(super) fn begin(ctx: &mut Context, current: &str) -> Result<()> {
     let user = password(ctx, current)?;
     let session = digest(&ctx.token);
     let tx = ctx
-        .db
+        .identity()
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     sessions::active(&tx, user.id, &session)?;
     if enabled(&tx, user.id)? {
@@ -247,7 +240,7 @@ pub(super) fn begin(ctx: &mut Context, current: &str) -> Result<()> {
     Ok(())
 }
 
-fn pending(db: &Connection, session: &str) -> Result<Option<Vec<u8>>> {
+fn pending(db: &Identity<'_>, session: &str) -> Result<Option<Vec<u8>>> {
     Ok(db
         .query_row(
             "SELECT secret FROM zidren_totp_setup WHERE session=?1 AND expires>unixepoch()",
@@ -262,7 +255,7 @@ pub(super) fn setup(ctx: &Context) -> Result<Option<TwoFactorSetup>> {
         return Ok(None);
     };
     let session = digest(&ctx.token);
-    let Some(data) = pending(&ctx.db, &session)? else {
+    let Some(data) = pending(&ctx.identity(), &session)? else {
         return Ok(None);
     };
     let key = ctx.factor_key.as_ref().ok_or_else(unavailable)?;

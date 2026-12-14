@@ -9,6 +9,7 @@ pub use auth_api::{Auth, AuthMut, Session};
 mod db;
 mod form;
 pub use form::{Form, Rule};
+pub mod identity;
 mod mail;
 mod middleware;
 pub use middleware::{Middleware, Request};
@@ -281,7 +282,7 @@ impl App {
             let destination = ctx.redirect.as_ref().unwrap_or(uri);
             if !ctx.notice.is_empty() {
                 let target = decode(destination.path()).ok_or(Error::Forbidden)?;
-                ctx.db.execute(
+                ctx.identity().execute(
                     "INSERT OR REPLACE INTO zidren_notices VALUES(?1,?2,?3)",
                     rusqlite::params![digest(&ctx.token), target, ctx.notice],
                 )?;
@@ -303,7 +304,7 @@ impl App {
         } else {
             if !post {
                 ctx.notice = ctx
-                    .db
+                    .identity()
                     .query_row(
                         "DELETE FROM zidren_notices WHERE session=?1 AND path=?2 RETURNING message",
                         rusqlite::params![digest(&ctx.token), path],
@@ -418,7 +419,11 @@ impl App {
         }
         let query = Query::parse(uri.query().unwrap_or_default());
         let mut ctx = Context::start(
-            db::open(&self.db)?,
+            if self.orm.unified()? {
+                rusqlite::Connection::open_in_memory()?
+            } else {
+                db::open(&self.db)?
+            },
             self.orm.clone(),
             params,
             query,
@@ -530,7 +535,19 @@ pub async fn serve_app(
                 .values()
                 .any(|a| a.contains("auth.begin_two_factor"))
         });
-    let factor_key = two_factor::configure(&db, local_setup)?;
+    let factor_key = {
+        let path = db.clone();
+        let storage = orm.clone();
+        tokio::task::spawn_blocking(move || {
+            two_factor::configure(
+                &path,
+                local_setup && !storage.unified().map_err(std::io::Error::other)?,
+                &storage,
+            )
+        })
+        .await
+        .map_err(std::io::Error::other)??
+    };
     let app = Arc::new(App {
         middleware,
         limits: middleware::Limits::default(),

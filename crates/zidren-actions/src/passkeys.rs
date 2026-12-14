@@ -1,7 +1,8 @@
 //! Discoverable passkeys. The browser only receives public options. Ceremony
 //! state stays in SQLite and is consumed even when verification fails.
+use super::identity::Transaction;
 use super::*;
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::{io, net::SocketAddr};
 use webauthn_rs::prelude::*;
@@ -82,7 +83,7 @@ pub(super) fn list(ctx: &Context) -> Result<Vec<PasskeyInfo>> {
     let Some(user) = &ctx.user else {
         return Ok(Vec::new());
     };
-    let mut stmt = ctx.db.prepare("SELECT public_id,name,datetime(created,'unixepoch') FROM zidren_passkeys WHERE user_id=?1 ORDER BY created DESC,public_id")?;
+    let mut stmt = ctx.identity().prepare("SELECT public_id,name,datetime(created,'unixepoch') FROM zidren_passkeys WHERE user_id=?1 ORDER BY created DESC,public_id")?;
     let rows = stmt.query_map([user.id], |r| {
         Ok(PasskeyInfo {
             id: r.get(0)?,
@@ -119,7 +120,7 @@ enum Ceremony {
     Login(DiscoverableAuthentication),
 }
 
-fn store(db: &rusqlite::Connection, session: &str, state: Ceremony) -> Result<()> {
+fn store(db: &identity::Identity<'_>, session: &str, state: Ceremony) -> Result<()> {
     db.execute(
         "DELETE FROM zidren_passkey_challenges WHERE expires<=unixepoch()",
         [],
@@ -134,7 +135,7 @@ fn store(db: &rusqlite::Connection, session: &str, state: Ceremony) -> Result<()
 fn take(ctx: &Context) -> Result<Ceremony> {
     // This statement commits before signature checks or session rotation.
     let data: String = ctx
-        .db
+        .identity()
         .query_row(
             "DELETE FROM zidren_passkey_challenges
         WHERE session=?1 AND expires>unixepoch() RETURNING state",
@@ -174,22 +175,21 @@ impl AuthMut<'_> {
             return Err(invalid("Enter a passkey name of up to 64 characters."));
         }
         let user = two_factor::password(ctx, current_password)?;
-        ctx.db.execute(
+        ctx.identity().execute(
             "INSERT OR IGNORE INTO zidren_passkey_users VALUES(?1,lower(hex(randomblob(16))))",
             [user.id],
         )?;
-        let handle: String = ctx.db.query_row(
+        let handle: String = ctx.identity().query_row(
             "SELECT handle FROM zidren_passkey_users WHERE user_id=?1",
             [user.id],
             |r| r.get(0),
         )?;
         let mut stmt = ctx
-            .db
+            .identity()
             .prepare("SELECT credential_id FROM zidren_passkeys WHERE user_id=?1")?;
         let exclude = stmt
             .query_map([user.id], |r| r.get::<_, CredentialID>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        drop(stmt);
         if exclude.len() >= 10 {
             return Err(invalid("Remove a passkey before adding another."));
         }
@@ -211,7 +211,7 @@ impl AuthMut<'_> {
         ctx.limit(&format!("factor-code:{}", user.id))?;
         let session = digest(&ctx.token);
         let tx = ctx
-            .db
+            .identity()
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         sessions::active(&tx, user.id, &session)?;
         two_factor::check_login(&tx, user.id, ctx.factor_key.as_deref(), code)?;
@@ -247,10 +247,17 @@ impl AuthMut<'_> {
         ctx.rotate_with(|tx| {
             sessions::active(tx, owner, &session)?;
             let id: &[u8] = key.cred_id().as_ref();
+            let count: i64 = tx.query_row(
+                "SELECT count(*) FROM zidren_passkeys WHERE user_id=?1",
+                [owner],
+                |row| row.get(0),
+            )?;
+            if count >= 10 {
+                return Err(rejected());
+            }
             if tx.execute(
                 "INSERT INTO zidren_passkeys(credential_id,public_id,user_id,name,data,created)
-                SELECT ?1,lower(hex(randomblob(16))),?2,?3,?4,unixepoch()
-                WHERE (SELECT count(*) FROM zidren_passkeys WHERE user_id=?2)<10
+                VALUES(?1,lower(hex(randomblob(16))),?2,?3,?4,unixepoch())
                 ON CONFLICT(credential_id) DO NOTHING",
                 params![id, owner, name, encode(&key)?],
             )? != 1
@@ -273,7 +280,7 @@ impl AuthMut<'_> {
             .web
             .start_discoverable_authentication()
             .map_err(|_| rejected())?;
-        store(&ctx.db, &digest(&ctx.token), Ceremony::Login(state))?;
+        store(&ctx.identity(), &digest(&ctx.token), Ceremony::Login(state))?;
         Ok(json!(options)["publicKey"].take())
     }
 
@@ -292,7 +299,7 @@ impl AuthMut<'_> {
             .identify_discoverable_authentication(&response)
             .map_err(|_| rejected())?;
         let (user, stored): (User, String) = ctx
-            .db
+            .identity()
             .query_row(
                 "SELECT u.id,u.email,p.data FROM zidren_passkeys p
              JOIN zidren_users u ON u.id=p.user_id JOIN zidren_passkey_users h ON h.user_id=u.id

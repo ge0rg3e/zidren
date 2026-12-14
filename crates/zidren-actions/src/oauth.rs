@@ -361,11 +361,11 @@ impl Provider {
             .append_pair("state", &state)
             .append_pair("code_challenge", &challenge)
             .append_pair("code_challenge_method", "S256");
-        ctx.db.execute(
+        ctx.identity().execute(
             "DELETE FROM zidren_oauth_states WHERE expires<=unixepoch()",
             [],
         )?;
-        ctx.db.execute(
+        ctx.identity().execute(
             "INSERT OR REPLACE INTO zidren_oauth_states(session,provider,state_hash,verifier,expires)
              VALUES(?1,?2,?3,?4,unixepoch()+600)",
             params![digest(&ctx.token),self.namespace,digest(&state),verifier])?;
@@ -379,7 +379,7 @@ impl Provider {
         let session = digest(&ctx.token);
         // Consume once before network I/O, including when the user declines.
         let verifier: String = ctx
-            .db
+            .identity()
             .query_row(
                 "DELETE FROM zidren_oauth_states WHERE session=?1 AND provider=?2 AND state_hash=?3
              AND expires>unixepoch() RETURNING verifier",
@@ -488,7 +488,7 @@ struct Identity {
 }
 
 impl Identity {
-    fn resolve(&self, tx: &rusqlite::Transaction<'_>, provider: &str) -> Result<User> {
+    fn resolve(&self, tx: &identity::Transaction<'_>, provider: &str) -> Result<User> {
         // Only a previously bound provider subject can reopen an existing account.
         if let Some(user) = tx
             .query_row(
