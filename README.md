@@ -29,6 +29,7 @@ Reinstall the CLI from this checkout and verify that `zidren --version` prints `
 
 - Hybrid and client pages use [client navigation](docs/components.md#client-side-navigation) by default. Set `navigation = false` in `zidren.toml` to keep native links and GET forms.
 - Remove the standalone `zidren-auth-client` dependency. Use [built-in authentication](docs/auth.md) through `auth.session`, `auth.providers`, form actions and `ctx.auth()` in Rust.
+- For Rust integrations matching runtime operations exhaustively, handle `Op::Poll(name, interval_ms)` immediately after its resource declaration.
 - For Rust integrations that construct runtime operations directly, replace tuple `Op::Each` and `Op::KeyedEach` with `Op::Each { list, name, index: None, key, body, empty: vec![] }`. Use `None` for positional lists or `Some((site, expr))` for keyed lists. Existing template loops keep their syntax.
 
 ### A first component
@@ -60,6 +61,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 | Directory | Local page | Try it |
 | --- | --- | --- |
 | [Accounts](examples/auth) | [Sign in](http://127.0.0.1:3007/) | Register and sign in using only built-in Zidren forms |
+| [Background jobs](examples/jobs) | [Text analyzer](http://127.0.0.1:3018/) | [Queue a task](docs/jobs.md), simulate automatic retries and follow progress in place |
 | [Storage](examples/storage) | [File library](http://127.0.0.1:3017/) | [Upload files](docs/storage.md), resize images and revoke temporary links |
 | [Stripe billing](examples/billing) | [Billing demo](http://localhost:3016/) | [Configure Checkout and subscriptions](docs/payments.md) and handle signed webhook receipts |
 | [Live search](examples/launch/app/routes/people/page.zidren) | [Launch team](http://127.0.0.1:3015/people) | Filter JSON records with a debounced GET and render loading, error and empty states |
@@ -111,6 +113,7 @@ Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `d
 - [Load reactive data and call typed Rust functions](docs/requests.md#choose-a-request-binding)
 - [Shared state, resources, typed server calls, validation and middleware](docs/launch.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
+- [Background jobs, delayed execution, workers and retries](docs/jobs.md)
 - [Private storage, file uploads, image processing and temporary links](docs/storage.md)
 - [Stripe payments, trials, organization billing and plan limits](docs/payments.md)
 - [Built-in authentication, social providers and Rust server API](docs/auth.md)

@@ -370,7 +370,7 @@ pub fn load(_: &Context) -> Result<Data> {
 
 ## Cache and invalidation
 
-For the second argument to `resource`, pass either a cache duration in seconds or an options object with `cache` and `debounce`. Omit it to disable caching and debounce. The mounted page caches up to 64 resolved URLs, including their query strings. Inserting a new entry at capacity evicts the oldest entry. A page remount, including an enhanced form response, starts a new cache.
+For the second argument to `resource`, pass either a cache duration in seconds or an options object with `cache`, `debounce` and `poll`. All three options are off by default. The mounted page caches up to 64 resolved URLs, including their query strings. Inserting a new entry at capacity evicts the oldest entry. A page remount, including an enhanced form response, starts a new cache.
 
 | Operation | Behavior |
 | --- | --- |
@@ -379,6 +379,10 @@ For the second argument to `resource`, pass either a cache duration in seconds o
 | `price.invalidate()` | Cancel the binding's pending request, evict its cache entry and clear its result without fetching |
 
 A newer read on the same binding cancels the previous one. A successful server call clears the page cache. Displayed resources keep their current data until you reload or invalidate them. A second call on the same server binding is ignored while its POST is pending. Leaving the page cancels browser requests. A server operation that has already started can still finish.
+
+## Poll for updates
+
+Use `let jobs = resource("/api/jobs", { poll: 1000 })` for a status endpoint. The interval is in milliseconds, from 1000 to 2147483647. The first GET runs on mount. A poll bypasses the local cache and keeps the previous response visible during the request. Zidren skips ticks during pending requests or while the document is hidden, checks again on return and stops the timer when leaving the page.
 
 ## Match Rust arguments
 
