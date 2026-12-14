@@ -52,6 +52,60 @@ def check_fields(page, port):
     expect(mentions).not_to_be_checked()
 
 
+def check_preferences(page, port):
+    page.goto(f"http://127.0.0.1:{port}/preferences")
+    page.evaluate("window.original = document")
+    preview = page.get_by_label("Email preview")
+    note = page.get_by_label("Opening note")
+    original = note.input_value()
+    details = page.locator("details")
+    hour = page.get_by_label("Send at")
+    audience = page.get_by_label("Audience")
+
+    def defaults():
+        expect(page.get_by_role("radio", name="Weekly")).to_be_checked()
+        expect(preview.locator("h2")).to_have_text("Weekly digest")
+        lines = preview.locator(".line:visible")
+        expect(lines).to_have_count(2)
+        expect(lines).to_contain_text(["Product updates", "Engineering"])
+        expect(note).to_have_value(original)
+        expect(preview.locator(".intro")).to_have_text(original)
+        expect(details).to_have_js_property("open", False)
+        expect(hour).to_have_value("09:00")
+        expect(audience).to_have_values(["Team"])
+
+    defaults()
+    page.get_by_role("radio", name="Daily").check()
+    expect(preview.locator("h2")).to_have_text("Daily digest")
+    page.get_by_label("Design notes").check()
+    expect(preview.locator(".line:visible")).to_have_count(3)
+    page.get_by_role("button", name="Clear all").click()
+    expect(preview).to_contain_text("Pick at least one section")
+    expect(preview.locator(".line:visible")).to_have_count(0)
+    page.get_by_role("button", name="Select all").click()
+    expect(page.get_by_role("checkbox", checked=True)).to_have_count(3)
+    draft = "News 🎉\n<b>hello</b>"
+    note.fill(draft)
+    expect(preview.locator(".intro")).to_have_text(draft)
+    expect(preview.locator(".intro b")).to_have_count(0)
+    expect(page.locator("form small")).to_have_text(f"{len(draft)} / 140")
+    page.locator("summary").click()
+    preview.get_by_role("button", name="Close settings").click()
+    expect(details).to_have_js_property("open", False)
+    preview.get_by_role("button", name="Edit delivery settings").click()
+    hour.select_option("17:00")
+    audience.select_option(["Leads", "Partners"])
+    expect(preview.locator(".delivery")).to_contain_text("17:00")
+    expect(preview.locator(".delivery")).to_contain_text("Leads · Partners")
+    viewport = page.viewport_size
+    page.set_viewport_size({"width": 360, "height": 700})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("button", name="Reset to defaults").click()
+    defaults()
+    assert page.evaluate("window.original === document")
+    page.set_viewport_size(viewport)
+
+
 def check_plans(page, port):
     page.goto(f"http://127.0.0.1:{port}/pricing")
     first, second = page.locator("article").all()
@@ -137,12 +191,15 @@ def main():
             }""")
             page.get_by_role("checkbox").uncheck()
             assert page.evaluate("window.hiddenWrites") == 0
+        with serve(["zidren", "dev", "--port", "0"], release.parent.parent) as port:
+            check_preferences(page, port)
         with serve([release.resolve()], release.parent) as port:
             check_plans(page, port)
             check_fields(page, port)
+            check_preferences(page, port)
         assert not errors, errors
         browser.close()
-    print("Independent plans, reactive prop defaults, batched updates and one lookup for 500 rows passed.")
+    print("Independent plans, reactive prop defaults, digest forms and batched updates passed.")
 
 
 if __name__ == "__main__":

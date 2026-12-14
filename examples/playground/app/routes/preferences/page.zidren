@@ -1,0 +1,142 @@
+<script>
+  let cadence = ["Daily", "Weekly", "Monthly"]
+  let sections = ["Product updates", "Design notes", "Engineering"]
+  let mut frequency = "Weekly"
+  let mut topics = ["Product updates", "Engineering"]
+  let mut hour = "09:00"
+  let mut audience = ["Team"]
+  let mut intro = "Here's what changed this week."
+  let mut open = false
+  let empty = derived(topics.is_empty())
+  let all = derived(topics.len() == sections.len())
+</script>
+<zidren:head title="Digest builder · Zidren" />
+
+<main>
+  <a href="/ui">← Interface kit</a>
+  <h1>Digest builder</h1>
+  <p>Choose what goes into your team email. This preview stays in your browser.</p>
+  <div class="columns">
+    <form onreset={() => open = false}>
+      <fieldset>
+        <legend>Frequency</legend>
+        <div class="tabs">
+          {#each cadence as period}
+            <label class:chosen={frequency == period}>
+              <input type="radio" name="frequency" value={period} bind:group={frequency} />
+              {period}
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+      <fieldset class="topics">
+        <legend>Sections</legend>
+        {#if all}
+          <button type="button" class="link" onclick={() => topics = []}>Clear all</button>
+        {:else}
+          <button type="button" class="link" onclick={() => topics = sections}>Select all</button>
+        {/if}
+        {#each sections as topic}
+          <label><input type="checkbox" name="topic" value={topic} bind:group={topics} />{topic}</label>
+        {/each}
+      </fieldset>
+      <label class="note">Opening note
+        <textarea name="intro" rows="2" maxlength="140" bind:value={intro}></textarea>
+      </label>
+      <small>{intro.len()} / 140</small>
+      <details bind:open>
+        <summary>Delivery settings</summary>
+        <div class="settings">
+          <label>Send at
+            <select name="hour" bind:value={hour}>
+              {#each ["08:00", "09:00", "12:00", "17:00"] as time}
+                <option value={time}>{time}</option>
+              {/each}
+            </select>
+          </label>
+          <label>Audience
+            <select name="audience" multiple size="3" bind:value={audience}>
+              <option>Team</option><option>Leads</option><option>Partners</option>
+            </select>
+          </label>
+        </div>
+        <p>Hold Ctrl or ⌘ to pick multiple audiences.</p>
+      </details>
+      <button class="reset" type="reset">Reset to defaults</button>
+    </form>
+
+    <aside aria-label="Email preview">
+      <div class="bar"><span>Live preview</span><span>{topics.len()} / {sections.len()} sections</span></div>
+      <article>
+        <div class="brand"><i></i> Fieldwork</div>
+        <h2>{frequency} digest</h2>
+        <p class="intro">{intro}</p>
+        {#if empty}
+          <p>Pick at least one section to build your digest.</p>
+        {/if}
+        {#each sections as topic}
+          <div class="line" hidden={!topics.contains(topic)}>{topic}<span>↗</span></div>
+        {/each}
+        <div class="delivery">
+          <span>{hour}</span>
+          {#if audience.is_empty()}No audience selected{:else}{audience.join(" · ")}{/if}
+        </div>
+      </article>
+      <button type="button" class="adjust" onclick={() => open = !open}>
+        {#if open}Close settings{:else}Edit delivery settings{/if}
+      </button>
+    </aside>
+  </div>
+</main>
+
+<style>
+  main { max-width:980px; margin:42px auto }
+  a,.link,.adjust { color:#a4350c; font-weight:600; font-size:14px }
+  h1 { font-size:clamp(38px,6vw,64px); letter-spacing:-.055em }
+  p { color:#60605a; margin:0 }
+  .columns { display:grid; grid-template-columns:1fr 1fr; gap:28px; margin-top:32px; align-items:start }
+  form,aside { border-radius:20px; min-width:0; padding:clamp(18px,3vw,30px) }
+  form { border:1px solid #deded8; background:white }
+  fieldset { border:0; padding:0; margin:0 0 24px; min-width:0; position:relative }
+  legend,summary,.note,.settings label { font-weight:600; padding:0 }
+  label { display:block }
+  button,input,summary,.topics label,.tabs label { cursor:pointer }
+  button { border:0; background:transparent; padding:0; font:inherit; font-weight:600 }
+  button:focus-visible,summary:focus-visible,textarea:focus-visible,select:focus-visible,.tabs label:focus-within { outline:2px solid #ef5413; outline-offset:3px }
+  .tabs { display:flex; background:#f0f0ec; padding:4px; border-radius:11px; margin-top:10px }
+  .tabs label { flex:1; position:relative; font-size:14px; text-align:center; font-weight:600; padding:8px 0; border-radius:8px; color:#686860 }
+  .tabs input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0 }
+  .tabs .chosen { background:#191918; color:white }
+  .topics { display:grid; gap:10px }
+  .topics legend { margin-bottom:12px }
+  .topics label { display:flex; gap:12px; align-items:center; font-size:15px }
+  .topics input { width:18px; height:18px; accent-color:#1b1b19; margin:0 }
+  .link { position:absolute; right:0; top:-36px }
+  textarea,select { width:100%; font:400 15px/1.5 "Segoe UI",sans-serif; border:1px solid #cecec7; color:#232320; background:white; border-radius:10px; padding:10px; display:block; margin-top:8px; resize:vertical }
+  small { display:block; text-align:right; color:#6b6b65 }
+  details { margin:16px 0; padding:16px 0; border-block:1px solid #e8e8e4 }
+  .settings { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:14px 0 }
+  .settings label,details p,.reset { font-size:14px }
+  .reset { padding:9px 16px; background:#f0f0ec; border-radius:9px; color:#262624 }
+  .reset:hover { background:#e3e3de }
+  aside { background:#f3eee6; position:sticky; top:20px }
+  .bar,.line,.delivery { display:flex; align-items:center; justify-content:space-between; gap:8px }
+  .bar,.delivery { color:#686159; font-size:13px }
+  .bar span:first-child { color:#342b25; font-weight:600 }
+  .bar span:first-child::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; background:#db5000 }
+  article { background:white; border-radius:12px; box-shadow:0 8px 24px #4831100b; padding:clamp(18px,3vw,30px); margin:20px 0; overflow-wrap:anywhere }
+  .brand { display:flex; align-items:center; gap:9px; font-weight:700; letter-spacing:-.035em }
+  i { width:17px; height:17px; background:#ff5919; border-radius:50% 50% 0 50%; transform:rotate(-25deg) }
+  h2 { font-size:clamp(26px,3.8vw,38px); line-height:1.1; letter-spacing:-.055em; margin:32px 0 12px }
+  .intro { white-space:pre-wrap; margin-bottom:22px }
+  .line { padding:14px 0; border-top:1px solid #e6e5df; font-size:15px; font-weight:600 }
+  .line[hidden] { display:none }
+  .line span { color:#bd4210 }
+  .delivery { padding-top:24px; font-size:13px; flex-wrap:wrap }
+  .adjust { display:block; margin:auto }
+  @media (max-width:760px) {
+    .columns { grid-template-columns:minmax(0,1fr); gap:18px }
+    aside { position:static }
+    main { margin:28px auto }
+  }
+</style>
