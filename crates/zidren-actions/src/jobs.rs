@@ -1,0 +1,444 @@
+//! Persistent, at-least-once background jobs in the identity database.
+use crate::{
+    Context, Data, Error, Orm, Params, Query, Result, auth::random_token, db, digest, invalid,
+    mail::Mailer,
+};
+use rusqlite::{OptionalExtension, Row, params};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+
+const MAX_JSON: usize = 16 * 1024;
+const LEASE_SECONDS: i64 = 300;
+const DUE: &str = "SELECT job_id FROM zidren_jobs
+    WHERE status IN ('queued','running') AND run_at<=unixepoch()
+    ORDER BY run_at,created,job_id LIMIT 1";
+
+/// Only the worker gets the submitted payload. No browser session is replayed.
+pub struct Job {
+    pub id: String,
+    pub name: String,
+    pub user_id: Option<i64>,
+    pub payload: Data,
+    pub attempt: i64,
+    pub max_attempts: i64,
+}
+
+#[derive(serde::Serialize, Debug)]
+pub struct JobStatus {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub attempts: i64,
+    pub max_attempts: i64,
+    pub created: i64,
+    pub output: Data,
+}
+
+fn status(row: &Row<'_>) -> rusqlite::Result<JobStatus> {
+    let output: Option<String> = row.get(6)?;
+    Ok(JobStatus {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        status: row.get(2)?,
+        attempts: row.get(3)?,
+        max_attempts: row.get(4)?,
+        created: row.get(5)?,
+        output: output
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or(Data::Null),
+    })
+}
+
+pub struct Jobs<'a> {
+    ctx: &'a Context,
+    delay: i64,
+    attempts: i64,
+}
+
+impl Context {
+    pub fn jobs(&self) -> Jobs<'_> {
+        Jobs {
+            ctx: self,
+            delay: 0,
+            attempts: 3,
+        }
+    }
+}
+
+impl Jobs<'_> {
+    pub fn delay(mut self, seconds: i64) -> Self {
+        self.delay = seconds;
+        self
+    }
+    pub fn attempts(mut self, total: i64) -> Self {
+        self.attempts = total;
+        self
+    }
+
+    fn owner(&self) -> Result<i64> {
+        let user = self.ctx.require_user()?.id;
+        let active = self.ctx.identity().query_row(
+            "SELECT EXISTS(SELECT 1 FROM zidren_sessions WHERE token_hash=?1 AND user_id=?2 AND expires>unixepoch())",
+            (digest(&self.ctx.token),user),|r|r.get::<_,bool>(0),
+        )?;
+        if !active || self.ctx.is_guest()? {
+            return Err(Error::Forbidden);
+        }
+        Ok(user)
+    }
+
+    /// Enqueue a server-selected job. Unauthenticated server calls create unowned jobs.
+    pub fn dispatch(&self, name: &str, payload: Data) -> Result<String> {
+        if !(1..=80).contains(&name.len())
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_'))
+        {
+            return Err(invalid("Invalid job name."));
+        }
+        if !(0..=2_592_000).contains(&self.delay) || !(1..=10).contains(&self.attempts) {
+            return Err(invalid(
+                "Choose 1 to 10 attempts and a delay of up to 30 days.",
+            ));
+        }
+        let input = payload.to_string();
+        if input.len() > MAX_JSON || serde_json::from_str::<Data>(&input).is_err() {
+            return Err(invalid("Invalid job payload or JSON exceeds 16 KiB."));
+        }
+        let user = self.ctx.user.as_ref().map(|_| self.owner()).transpose()?;
+        let id = random_token();
+        self.ctx.identity().execute(
+            "INSERT INTO zidren_jobs(job_id,user_id,job_name,payload,status,attempts,max_attempts,created,run_at)
+             VALUES(?1,?2,?3,?4,'queued',0,?5,unixepoch(),unixepoch()+?6)",
+            params![id,user,name,input,self.attempts,self.delay],
+        )?;
+        Ok(id)
+    }
+
+    pub fn get(&self, id: &str) -> Result<JobStatus> {
+        self.ctx
+            .identity()
+            .query_row(
+                "SELECT job_id,job_name,status,attempts,max_attempts,created,result_json
+             FROM zidren_jobs WHERE job_id=?1 AND user_id=?2",
+                (id, self.owner()?),
+                status,
+            )
+            .optional()?
+            .ok_or(Error::NotFound)
+    }
+
+    pub fn recent(&self) -> Result<Vec<JobStatus>> {
+        let user = self.owner()?;
+        let mut stmt = self.ctx.identity().prepare(
+            "SELECT job_id,job_name,status,attempts,max_attempts,created,result_json
+             FROM zidren_jobs WHERE user_id=?1 ORDER BY created DESC,job_id DESC LIMIT 25",
+        )?;
+        Ok(stmt
+            .query_map([user], status)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn cancel(&self, id: &str) -> Result<()> {
+        self.change(
+            id,
+            "UPDATE zidren_jobs SET status='cancelled',payload='null',finished=unixepoch()
+             WHERE job_id=?1 AND user_id=?2 AND status='queued'",
+        )
+    }
+
+    pub fn retry(&self, id: &str) -> Result<()> {
+        self.change(
+            id,
+            "UPDATE zidren_jobs SET status='queued',attempts=0,run_at=unixepoch(),finished=NULL
+             WHERE job_id=?1 AND user_id=?2 AND status='failed'",
+        )
+    }
+
+    fn change(&self, id: &str, sql: &'static str) -> Result<()> {
+        if self.ctx.identity().execute(sql, (id, self.owner()?))? != 1 {
+            return Err(Error::NotFound);
+        }
+        Ok(())
+    }
+}
+
+struct Claim {
+    job: Job,
+    token: String,
+}
+
+fn claim(ctx: &Context) -> Result<Option<Claim>> {
+    let identity = ctx.identity();
+    // Avoid acquiring the shared write lock when the queue is idle.
+    if identity
+        .query_row(DUE, [], |_| Ok(()))
+        .optional()?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let tx = identity.transaction()?;
+    // A worker can disappear during the final attempt. Do not retry it forever.
+    tx.execute(
+        "UPDATE zidren_jobs SET status='failed',finished=unixepoch(),claim=NULL
+         WHERE status='running' AND run_at<=unixepoch() AND attempts>=max_attempts",
+        [],
+    )?;
+    let Some(id) = tx
+        .query_row(DUE, [], |r| r.get::<_, String>(0))
+        .optional()?
+    else {
+        tx.commit()?;
+        return Ok(None);
+    };
+    let token = random_token();
+    tx.execute(
+        "UPDATE zidren_jobs SET status='running',attempts=attempts+1,claim=?2,run_at=unixepoch()+?3 WHERE job_id=?1",
+        (&id,&token,LEASE_SECONDS),
+    )?;
+    let job = tx.query_row(
+        "SELECT job_name,user_id,payload,attempts,max_attempts FROM zidren_jobs WHERE job_id=?1",
+        [&id],
+        |row| {
+            let input: String = row.get(2)?;
+            Ok(Job {
+                id: id.clone(),
+                name: row.get(0)?,
+                user_id: row.get(1)?,
+                payload: serde_json::from_str(&input).map_err(|_| rusqlite::Error::InvalidQuery)?,
+                attempt: row.get(3)?,
+                max_attempts: row.get(4)?,
+            })
+        },
+    )?;
+    tx.commit()?;
+    Ok(Some(Claim { job, token }))
+}
+
+fn finish(ctx: &Context, claim: &Claim, result: Result<Data>) -> Result<()> {
+    let job = &claim.job;
+    let db = ctx.identity();
+    let output = result
+        .ok()
+        .map(|v| v.to_string())
+        .filter(|s| s.len() <= MAX_JSON && serde_json::from_str::<Data>(s).is_ok());
+    // Each attempt has its own token. A late worker cannot overwrite a newer claim.
+    if let Some(output) = output {
+        db.execute(
+            "UPDATE zidren_jobs SET status='completed',result_json=?3,payload='null',finished=unixepoch(),claim=NULL
+             WHERE job_id=?1 AND claim=?2",
+            (&job.id,&claim.token,output),
+        )?;
+    } else if job.attempt < job.max_attempts {
+        db.execute(
+            "UPDATE zidren_jobs SET status='queued',run_at=unixepoch()+?3,claim=NULL
+             WHERE job_id=?1 AND claim=?2",
+            (&job.id, &claim.token, 1_i64 << job.attempt),
+        )?;
+    } else {
+        db.execute(
+            "UPDATE zidren_jobs SET status='failed',finished=unixepoch(),claim=NULL WHERE job_id=?1 AND claim=?2",
+            (&job.id,&claim.token),
+        )?;
+    }
+    Ok(())
+}
+
+pub type Handler = fn(&Context, &Job) -> Result<Data>;
+
+pub(crate) fn process(ctx: &Context, handler: Handler) -> Result<bool> {
+    let Some(claim) = claim(ctx)? else {
+        return Ok(false);
+    };
+    let result =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(ctx, &claim.job)))
+            .unwrap_or_else(|_| Err(Error::Internal("Job handler panicked".into())));
+    if result.is_err() {
+        eprintln!("Job {} attempt {} failed", claim.job.id, claim.job.attempt);
+    }
+    finish(ctx, &claim, result)?;
+    Ok(true)
+}
+
+fn context(path: &Path, orm: Orm) -> Result<Context> {
+    let db = if orm.unified()? {
+        rusqlite::Connection::open_in_memory()?
+    } else {
+        db::open(path)?
+    };
+    Context::without_session(
+        db,
+        orm,
+        Params::new(),
+        Query::default(),
+        Mailer::Off,
+        Arc::from([]),
+    )
+}
+
+/// Run the application's handler outside the request and without a signed-in session.
+pub async fn worker(path: PathBuf, orm: Orm, handler: Handler, once: bool) -> Result<()> {
+    let mut cleanup = std::time::Instant::now();
+    loop {
+        let db = path.clone();
+        let pool = orm.clone();
+        let prune = std::time::Instant::now() >= cleanup;
+        let worked = tokio::task::spawn_blocking(move || {
+            let ctx = context(&db, pool)?;
+            if prune {
+                ctx.identity().execute(
+                    "DELETE FROM zidren_jobs WHERE finished<unixepoch()-604800",
+                    [],
+                )?;
+            }
+            process(&ctx, handler)
+        })
+        .await
+        .map_err(|_| Error::Internal("Worker stopped.".into()))??;
+        if once {
+            return Ok(());
+        }
+        if prune {
+            cleanup = std::time::Instant::now() + Duration::from_secs(3600);
+        }
+        if !worked {
+            tokio::time::sleep(Duration::from_millis(750)).await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::json;
+
+    fn setup() -> (tempfile::NamedTempFile, Context) {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        db::migrate(file.path(), &[]).unwrap();
+        let ctx = context(file.path(), Orm::test_pool()).unwrap();
+        (file, ctx)
+    }
+
+    fn expire(ctx: &Context) {
+        ctx.db
+            .execute("UPDATE zidren_jobs SET run_at=unixepoch()-1", [])
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn concurrent_workers_and_stale_acknowledgements() {
+        let (file, ctx) = setup();
+        let id = ctx.jobs().dispatch("analyze", json!({"n":1})).unwrap();
+        let barrier = Arc::new(std::sync::Barrier::new(4));
+        let workers = (0..4)
+            .map(|_| {
+                let other = context(file.path(), ctx.orm.clone()).unwrap();
+                let start = barrier.clone();
+                std::thread::spawn(move || {
+                    start.wait();
+                    claim(&other).unwrap()
+                })
+            })
+            .collect::<Vec<_>>();
+        let mut claimed = workers
+            .into_iter()
+            .filter_map(|w| w.join().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(claimed.len(), 1);
+        let first = claimed.pop().unwrap();
+        assert_eq!(first.job.id, id);
+        assert!(first.job.user_id.is_none());
+        assert!(ctx.jobs().get(&id).is_err());
+        assert!(claim(&ctx).unwrap().is_none());
+        expire(&ctx);
+        let replacement = claim(&ctx).unwrap().unwrap();
+        assert_eq!(replacement.job.attempt, 2);
+        finish(&ctx, &first, Ok(json!("stale"))).unwrap();
+        finish(&ctx, &replacement, Ok(json!("fresh"))).unwrap();
+        finish(&ctx, &first, Err(Error::Forbidden)).unwrap();
+        let (state, input, result): (String, String, String) = ctx
+            .db
+            .query_row(
+                "SELECT status,payload,result_json FROM zidren_jobs",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(state, "completed");
+        assert_eq!(input, "null");
+        assert_eq!(result, json!("fresh").to_string());
+    }
+
+    #[tokio::test]
+    async fn scheduled_jobs_retry_and_stop_at_the_limit() {
+        let (_file, mut ctx) = setup();
+        ctx.register("jobs@example.org", "jobs test password")
+            .unwrap();
+        let id = ctx
+            .jobs()
+            .delay(60)
+            .attempts(2)
+            .dispatch("count", json!({}))
+            .unwrap();
+        assert!(claim(&ctx).unwrap().is_none());
+        expire(&ctx);
+        let first = claim(&ctx).unwrap().unwrap();
+        assert!(ctx.jobs().cancel(&id).is_err());
+        let before: i64 = ctx
+            .db
+            .query_row("SELECT unixepoch()", [], |r| r.get(0))
+            .unwrap();
+        finish(&ctx, &first, Err(Error::Forbidden)).unwrap();
+        assert_eq!(ctx.jobs().get(&id).unwrap().status, "queued");
+        // A slow disk commit may outlast the first two-second retry interval.
+        let retry_at: i64 = ctx
+            .db
+            .query_row("SELECT run_at FROM zidren_jobs", [], |r| r.get(0))
+            .unwrap();
+        assert!(retry_at >= before + 2);
+        expire(&ctx);
+        let second = claim(&ctx).unwrap().unwrap();
+        assert_eq!(second.job.attempt, 2);
+        expire(&ctx);
+        assert!(claim(&ctx).unwrap().is_none());
+        assert_eq!(ctx.jobs().get(&id).unwrap().status, "failed");
+        ctx.jobs().retry(&id).unwrap();
+        assert!(ctx.jobs().retry(&id).is_err());
+        assert_eq!(ctx.jobs().get(&id).unwrap().attempts, 0);
+        ctx.jobs().cancel(&id).unwrap();
+        assert!(claim(&ctx).unwrap().is_none());
+        assert_eq!(ctx.jobs().recent().unwrap()[0].status, "cancelled");
+    }
+
+    #[tokio::test]
+    async fn limits_and_sessions_are_checked_before_dispatch() {
+        let (_file, mut ctx) = setup();
+        assert!(ctx.jobs().attempts(0).dispatch("x", Data::Null).is_err());
+        assert!(ctx.jobs().attempts(11).dispatch("x", Data::Null).is_err());
+        assert!(ctx.jobs().delay(-1).dispatch("x", Data::Null).is_err());
+        assert!(ctx.jobs().dispatch("", Data::Null).is_err());
+        assert!(
+            ctx.jobs()
+                .dispatch("x", json!("a".repeat(MAX_JSON)))
+                .is_err()
+        );
+        ctx.guest().unwrap();
+        assert!(ctx.jobs().dispatch("x", Data::Null).is_err());
+        ctx.logout().unwrap();
+        ctx.register("queue@example.org", "another test password")
+            .unwrap();
+        let id = ctx.jobs().attempts(1).dispatch("x", Data::Null).unwrap();
+        process(&ctx, |_, _| Ok(json!("x".repeat(MAX_JSON)))).unwrap();
+        let job = ctx.jobs().get(&id).unwrap();
+        assert_eq!(job.status, "failed");
+        assert!(job.output.is_null());
+        ctx.db.execute("DELETE FROM zidren_sessions", []).unwrap();
+        assert!(ctx.jobs().get(&id).is_err());
+        assert!(ctx.jobs().retry(&id).is_err());
+        assert!(ctx.jobs().dispatch("x", Data::Null).is_err());
+    }
+}

@@ -12,6 +12,8 @@ mod storage;
 pub use form::{Form, Rule, Upload};
 pub use storage::{ImageFormat, Storage, StoredFile};
 pub mod identity;
+pub mod jobs;
+pub use jobs::{Job, JobStatus, Jobs};
 mod mail;
 mod middleware;
 pub use middleware::{Middleware, Request};

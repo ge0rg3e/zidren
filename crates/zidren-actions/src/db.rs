@@ -172,6 +172,16 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
             session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
             path TEXT NOT NULL, message TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS zidren_jobs(
+            job_id TEXT PRIMARY KEY NOT NULL, user_id INTEGER,
+            job_name TEXT NOT NULL, payload TEXT NOT NULL, result_json TEXT,
+            status TEXT NOT NULL, attempts INTEGER NOT NULL, max_attempts INTEGER NOT NULL,
+            created INTEGER NOT NULL, run_at INTEGER NOT NULL, finished INTEGER, claim TEXT,
+            FOREIGN KEY(user_id) REFERENCES zidren_users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS zidren_jobs_due ON zidren_jobs(status,run_at);
+        CREATE INDEX IF NOT EXISTS zidren_jobs_owner ON zidren_jobs(user_id,created);
+        CREATE INDEX IF NOT EXISTS zidren_jobs_finished ON zidren_jobs(finished);
         CREATE TABLE IF NOT EXISTS zidren_files(
             file_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL,
             folder TEXT NOT NULL, file_name TEXT NOT NULL,

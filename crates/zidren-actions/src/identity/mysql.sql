@@ -2,6 +2,14 @@ CREATE TABLE IF NOT EXISTS zidren_identity_guard(id BIGINT PRIMARY KEY) ENGINE=I
 CREATE TABLE IF NOT EXISTS zidren_users(
     id BIGINT AUTO_INCREMENT PRIMARY KEY, email VARCHAR(255) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS zidren_jobs(
+    job_id VARCHAR(64) PRIMARY KEY NOT NULL, user_id BIGINT,
+    job_name VARCHAR(80) NOT NULL, payload TEXT NOT NULL, result_json TEXT,
+    status VARCHAR(16) NOT NULL, attempts BIGINT NOT NULL, max_attempts BIGINT NOT NULL,
+    created BIGINT NOT NULL, run_at BIGINT NOT NULL, finished BIGINT, claim VARCHAR(64),
+    INDEX(status,run_at), INDEX(user_id,created), INDEX(finished),
+    FOREIGN KEY(user_id) REFERENCES zidren_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS zidren_files(
     file_id VARCHAR(64) PRIMARY KEY, user_id BIGINT NOT NULL,
     folder VARCHAR(64) NOT NULL, file_name VARCHAR(255) NOT NULL,

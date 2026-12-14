@@ -63,7 +63,8 @@ fn handlers(root: &Path) -> Result<Vec<PathBuf>> {
 }
 pub fn has_backend(root: &Path) -> Result<bool> {
     // Let the live compiler report invalid templates in the browser as usual.
-    Ok(root.join("app/middleware.rs").is_file()
+    Ok(root.join("app/jobs.rs").is_file()
+        || root.join("app/middleware.rs").is_file()
         || !handlers(root)?.is_empty()
         || super::load(root).is_ok_and(|s| !s.auth_routes.is_empty()))
 }
@@ -80,7 +81,11 @@ fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> 
     let root = root.canonicalize()?;
     let servers = handlers(&root)?;
     let middleware = root.join("app/middleware.rs");
-    let native = middleware.is_file() || !servers.is_empty() || !site.auth_routes.is_empty();
+    let jobs = root.join("app/jobs.rs");
+    let native = jobs.is_file()
+        || middleware.is_file()
+        || !servers.is_empty()
+        || !site.auth_routes.is_empty();
     let dev = mode != Mode::Release;
     let dir = root.join(if dev { ".zidren/dev" } else { ".zidren/build" });
     let mut manifest = MANIFEST.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
@@ -204,6 +209,17 @@ version="2"
             &dir.join("zidren-actions/src/middleware.rs"),
             include_str!("../../zidren-actions/src/middleware.rs"),
         )?;
+        write(
+            &dir.join("zidren-actions/src/jobs.rs"),
+            include_str!("../../zidren-actions/src/jobs.rs"),
+        )?;
+        if jobs.is_file() {
+            writeln!(
+                src,
+                "#[path={:?}] mod jobs;",
+                jobs.to_str().context("Expected UTF-8 path")?
+            )?;
+        }
         if middleware.is_file() {
             writeln!(
                 src,
@@ -423,6 +439,31 @@ if dev || migrate{
 #[allow(unused_mut)] let mut apis=zidren_actions::ApiRoutes::new();
 "#,
         );
+        if jobs.is_file() {
+            src.push_str(r#"
+if command.as_deref()==Some("worker") {
+    let once=match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
+        []=>false, [flag] if flag=="--once"=>true, _=>return Err("Use worker [--once]".into())
+    };
+    zidren_actions::jobs::worker(db,orm,jobs::handle,once).await?;
+    return Ok(());
+}
+if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
+    let (path,pool)=(db.clone(),orm.clone());
+    tokio::spawn(async move {
+        loop {
+            if zidren_actions::jobs::worker(path.clone(),pool.clone(),jobs::handle,false).await.is_err() {
+                eprintln!("Job worker unavailable. Check your database and migrations. Retrying in 5 seconds.");
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            }
+        }
+    });
+}
+"#);
+        } else {
+            src.push_str(r#"if command.as_deref()==Some("worker"){return Err("Create app/jobs.rs first.".into())}
+"#);
+        }
         for (i, path) in servers.iter().enumerate() {
             let relative = path
                 .parent()
@@ -628,6 +669,8 @@ let addr=format!("{host}:{port}");
             "zidren_actions::serve_app(state,&addr,dev,db,routes,apis,orm,{guard}).await?;"
         )?;
     } else {
+        src.push_str(r#"if std::env::args().nth(1).as_deref()==Some("worker"){return Err("Create app/jobs.rs first.".into())}
+"#);
         src.push_str("zidren_server::serve(state,&addr,false).await?;\n")
     }
     src.push_str("Ok(())\n}\n");

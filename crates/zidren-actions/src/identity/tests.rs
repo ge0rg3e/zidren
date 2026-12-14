@@ -49,6 +49,18 @@ async fn remote_identity() {
             a.storage().delete(&saved.id).unwrap();
             assert!(a.storage().list("tests").unwrap().is_empty());
         }
+        let job = a.jobs().dispatch("count", crate::json!({"n": 42})).unwrap();
+        assert!(b.jobs().get(&job).is_err());
+        assert!(b.jobs().cancel(&job).is_err());
+        assert_eq!(a.jobs().recent().unwrap()[0].status, "queued");
+        assert!(crate::jobs::process(&start(None), |ctx, job| {
+            assert!(ctx.user.is_none());
+            Ok(job.payload.clone())
+        }).unwrap());
+        assert_eq!(a.jobs().get(&job).unwrap().output["n"], 42);
+        let later = a.jobs().delay(60).dispatch("count", crate::json!({})).unwrap();
+        a.jobs().cancel(&later).unwrap();
+        assert_eq!(a.jobs().get(&later).unwrap().status, "cancelled");
         let customer = format!("cus_{id}");
         let account = a.require_user().unwrap().id;
         crate::stripe::merchant::check_operation_storage(&a, &id);
