@@ -40,7 +40,7 @@
       {/if}
       <section>
         <h2>Checkout</h2>
-        <p>Review the amount on Stripe before paying.</p>
+        <p>Enter a promo code if offered and review the total on Stripe before paying.</p>
         <div>
           <form action={stripe.checkout}>
             <input type="hidden" name="plan" value="pro" />
@@ -92,6 +92,15 @@
         {/each}
         <form action={stripe.portal}><button>Open billing portal</button></form>
       </section>
+      {#if data.has_updates}
+        <section>
+          <h2>Recent payment events</h2>
+          <p>Refund and dispute notifications in order of arrival, newest first.</p>
+          {#each data.updates as update (update.id)}
+            <article><strong>{update.kind}</strong><span class="status">{update.status}</span></article>
+          {/each}
+        </section>
+      {/if}
       <a href="/invoices">Invoice history</a>
       <p>Confirmed checkouts: {data.receipts}</p>
     {:else}

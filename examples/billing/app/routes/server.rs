@@ -19,10 +19,22 @@ pub fn load(ctx: &Context) -> Result<Data> {
         [user.id],
         |r| r.get(0),
     )?;
+    let mut statement = ctx.db.prepare(
+        "SELECT rowid,kind,status FROM billing_events WHERE user_id=?1 ORDER BY rowid DESC LIMIT 5",
+    )?;
+    let updates = statement
+        .query_map([user.id], |r| {
+            Ok(json!({
+                "id": r.get::<_, i64>(0)?,
+                "kind": r.get::<_, String>(1)?,
+                "status": r.get::<_, String>(2)?.replace('_', " "),
+            }))
+        })?
+        .collect::<zidren_actions::rusqlite::Result<Vec<_>>>()?;
     let pack = ctx.payments().pack_credits("pack")?.unwrap_or(0);
     Ok(json!({
         "configured": configured, "receipts": receipts, "projects": projects,
-        "basic": basic, "pack": pack,
+        "basic": basic, "pack": pack, "updates": updates, "has_updates": !updates.is_empty(),
     }))
 }
 
