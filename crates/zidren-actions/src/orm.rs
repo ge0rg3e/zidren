@@ -216,11 +216,69 @@ impl Orm {
     pub fn model<T: Model>(&self) -> Query<'_, T> {
         Query {
             orm: self,
+            tx: None,
+            joins: vec![],
+            membership: vec![],
             filters: vec![],
             fields: vec![],
             ordering: vec![],
             model: PhantomData,
         }
+    }
+
+    /// Run all queries through the supplied handle on one checked-out connection.
+    pub fn transaction<R>(&self, work: impl FnOnce(&Transaction<'_>) -> Result<R>) -> Result<R> {
+        let rt = tokio::runtime::Handle::current();
+        let conn = match &self.0 {
+            Pool::Sqlite(p) => rt.block_on(p.begin()).map(Connection::Sqlite),
+            Pool::Postgres(p) => rt.block_on(p.begin()).map(Connection::Postgres),
+            Pool::Mysql(p) | Pool::MariaDb(p) => rt.block_on(p.begin()).map(Connection::Mysql),
+        }
+        .map_err(db_error)?;
+        let tx = Transaction {
+            orm: self,
+            conn: std::cell::RefCell::new(conn),
+        };
+        let result = work(&tx);
+        macro_rules! finish {
+            ($tx:ident) => {
+                if result.is_ok() {
+                    rt.block_on($tx.commit())
+                } else {
+                    rt.block_on($tx.rollback())
+                }
+            };
+        }
+        match tx.conn.into_inner() {
+            Connection::Sqlite(c) => finish!(c),
+            Connection::Postgres(c) => finish!(c),
+            Connection::Mysql(c) => finish!(c),
+        }
+        .map_err(db_error)?;
+        result
+    }
+}
+
+fn db_error(e: sqlx::Error) -> Error {
+    Error::Internal(format!("ORM operation failed: {e}"))
+}
+
+enum Connection {
+    Sqlite(sqlx::Transaction<'static, Sqlite>),
+    Postgres(sqlx::Transaction<'static, Postgres>),
+    Mysql(sqlx::Transaction<'static, MySql>),
+}
+
+pub struct Transaction<'a> {
+    orm: &'a Orm,
+    conn: std::cell::RefCell<Connection>,
+}
+
+impl Transaction<'_> {
+    pub fn model<T: Model>(&self) -> Query<'_, T> {
+        let mut query = self.orm.model();
+        query.tx = Some(&self.conn);
+        query
     }
 }
 
@@ -263,6 +321,9 @@ impl From<bool> for Value {
 
 pub struct Query<'a, T> {
     orm: &'a Orm,
+    tx: Option<&'a std::cell::RefCell<Connection>>,
+    joins: Vec<(&'static str, &'static str, &'static str)>,
+    membership: Vec<(&'static str, Vec<Value>)>,
     filters: Vec<(&'static str, Value)>,
     fields: Vec<(&'static str, Value)>,
     ordering: Vec<(&'static str, Direction)>,
@@ -289,13 +350,81 @@ enum Op {
     Select,
     First,
     Count,
+    Aggregate(&'static str, &'static str),
     Page { limit: i64, offset: i64 },
     Insert,
     Update,
     Delete,
 }
 
+macro_rules! execute_query {
+    ($this:expr, $op:expr, $map:expr, $($method:tt)*) => {{
+        let rt=tokio::runtime::Handle::current();
+        macro_rules! run {
+            ($db:ty,$executor:expr) => {
+                rt.block_on($this.build::<$db>($op)?. $($method)* ($executor)).map($map)
+            };
+        }
+        if let Some(tx)=$this.tx {
+            match &mut *tx.borrow_mut() {
+                Connection::Sqlite(c)=>run!(Sqlite,&mut **c),
+                Connection::Postgres(c)=>run!(Postgres,&mut **c),
+                Connection::Mysql(c)=>run!(MySql,&mut **c),
+            }
+        } else {
+            match &$this.orm.0 {
+                Pool::Sqlite(p)=>run!(Sqlite,p),
+                Pool::Postgres(p)=>run!(Postgres,p),
+                Pool::Mysql(p)|Pool::MariaDb(p)=>run!(MySql,p),
+            }
+        }.map_err(db_error)
+    }};
+}
+
 impl<T: Model> Query<'_, T> {
+    pub fn filter_in<V: Into<Value>>(
+        mut self,
+        field: &'static str,
+        values: impl IntoIterator<Item = V>,
+    ) -> Self {
+        self.membership
+            .push((field, values.into_iter().map(Into::into).collect()));
+        self
+    }
+
+    pub fn join<U: Model>(mut self, local: &'static str, foreign: &'static str) -> Self {
+        self.joins.push((U::TABLE, local, foreign));
+        self
+    }
+
+    /// Fetch children for all parents in one additional filtered query.
+    pub fn with_many<U: Model>(
+        self,
+        foreign: &'static str,
+        parent_id: impl Fn(&T) -> i64,
+        child_parent: impl Fn(&U) -> i64,
+    ) -> Result<Vec<(T, Vec<U>)>> {
+        let mut children = self.orm.model::<U>();
+        children.tx = self.tx;
+        let rows = self.all()?;
+        if rows.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut groups = std::collections::BTreeMap::<i64, Vec<U>>::new();
+        for row in children
+            .filter_in(foreign, rows.iter().map(&parent_id))
+            .all()?
+        {
+            groups.entry(child_parent(&row)).or_default().push(row);
+        }
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let children = groups.remove(&parent_id(&row)).unwrap_or_default();
+                (row, children)
+            })
+            .collect())
+    }
     pub fn filter(mut self, field: &'static str, value: impl Into<Value>) -> Self {
         self.filters.push((field, value.into()));
         self
@@ -346,28 +475,44 @@ impl<T: Model> Query<'_, T> {
         if matches!(op, Op::Insert | Op::Update) == self.fields.is_empty() {
             return Err(fail("Only insert and update require set() fields."));
         }
-        if matches!(op, Op::Update | Op::Delete) && self.filters.is_empty() {
+        if matches!(op, Op::Update | Op::Delete)
+            && self.filters.is_empty()
+            && self.membership.is_empty()
+        {
             return Err(fail("Update and delete require a filter."));
         }
-        if matches!(op, Op::Insert | Op::Update | Op::Delete) && !self.ordering.is_empty() {
+        if matches!(op, Op::Insert | Op::Update | Op::Delete)
+            && (!self.ordering.is_empty() || !self.joins.is_empty())
+        {
             return Err(fail("Ordering is only supported for reads."));
         }
         let mut query = QueryBuilder::default();
         match op {
             Op::Select | Op::First | Op::Page { .. } => {
-                query.push("SELECT * FROM ").push(table);
+                query.push(format!("SELECT {table}.* FROM {table}"));
+            }
+            Op::Aggregate(function, field) => {
+                let cast = if matches!(self.orm.0, Pool::Mysql(_) | Pool::MariaDb(_)) {
+                    "SIGNED"
+                } else {
+                    "BIGINT"
+                };
+                query.push(format!(
+                    "SELECT CAST({function}({table}.{}) AS {cast}) FROM {table}",
+                    ident(field)?
+                ));
             }
             Op::Count => {
-                query.push("SELECT COUNT(*) FROM ").push(table);
+                query.push("SELECT COUNT(*) FROM ").push(table.clone());
             }
             Op::Delete => {
-                query.push("DELETE FROM ").push(table);
+                query.push("DELETE FROM ").push(table.clone());
             }
             Op::Insert => {
-                if !self.filters.is_empty() {
+                if !self.filters.is_empty() || !self.membership.is_empty() {
                     return Err(fail("Insert cannot use filters."));
                 }
-                query.push("INSERT INTO ").push(table).push(" (");
+                query.push("INSERT INTO ").push(table.clone()).push(" (");
                 for (i, (name, _)) in self.fields.iter().enumerate() {
                     if i > 0 {
                         query.push(", ");
@@ -384,7 +529,7 @@ impl<T: Model> Query<'_, T> {
                 query.push(")");
             }
             Op::Update => {
-                query.push("UPDATE ").push(table).push(" SET ");
+                query.push("UPDATE ").push(table.clone()).push(" SET ");
                 for (i, (name, value)) in self.fields.iter().enumerate() {
                     if i > 0 {
                         query.push(", ");
@@ -394,18 +539,53 @@ impl<T: Model> Query<'_, T> {
                 }
             }
         }
+        for (i, (other, local, foreign)) in self.joins.iter().enumerate() {
+            query.push(format!(
+                " INNER JOIN {} AS z{i} ON {table}.{} = z{i}.{}",
+                ident(other)?,
+                ident(local)?,
+                ident(foreign)?
+            ));
+        }
+        let column = |field: &str| -> Result<String> {
+            let name = ident(field)?;
+            Ok(if self.joins.is_empty() {
+                name
+            } else {
+                format!("{table}.{name}")
+            })
+        };
         for (i, (name, value)) in self.filters.iter().enumerate() {
             query
                 .push(if i == 0 { " WHERE " } else { " AND " })
-                .push(ident(name)?)
+                .push(column(name)?)
                 .push(" = ");
             bind(&mut query, value);
         }
-        if !matches!(op, Op::Count) {
+        for (i, (field, values)) in self.membership.iter().enumerate() {
+            query.push(if i == 0 && self.filters.is_empty() {
+                " WHERE "
+            } else {
+                " AND "
+            });
+            if values.is_empty() {
+                query.push("1=0");
+                continue;
+            }
+            query.push(column(field)?).push(" IN (");
+            for (j, value) in values.iter().enumerate() {
+                if j > 0 {
+                    query.push(",");
+                }
+                bind(&mut query, value);
+            }
+            query.push(")");
+        }
+        if !matches!(op, Op::Count | Op::Aggregate(..)) {
             for (i, (field, direction)) in self.ordering.iter().enumerate() {
                 query
                     .push(if i == 0 { " ORDER BY " } else { ", " })
-                    .push(ident(field)?)
+                    .push(column(field)?)
                     .push(match direction {
                         Direction::Asc => " ASC",
                         Direction::Desc => " DESC",
@@ -437,25 +617,12 @@ impl<T: Model> Query<'_, T> {
 
     /// Count all matching rows without fetching models or sorting them.
     pub fn count(&self) -> Result<u64> {
-        let runtime = tokio::runtime::Handle::current();
-        let total = match &self.orm.0 {
-            Pool::Sqlite(p) => runtime.block_on(
-                self.build::<Sqlite>(Op::Count)?
-                    .build_query_scalar::<i64>()
-                    .fetch_one(p),
-            ),
-            Pool::Postgres(p) => runtime.block_on(
-                self.build::<Postgres>(Op::Count)?
-                    .build_query_scalar::<i64>()
-                    .fetch_one(p),
-            ),
-            Pool::Mysql(p) | Pool::MariaDb(p) => runtime.block_on(
-                self.build::<MySql>(Op::Count)?
-                    .build_query_scalar::<i64>()
-                    .fetch_one(p),
-            ),
-        }
-        .map_err(|e| Error::Internal(format!("ORM count failed: {e}")))?;
+        let total = execute_query!(
+            self,
+            Op::Count,
+            std::convert::identity,
+            build_query_scalar::<i64>().fetch_one
+        )?;
         u64::try_from(total).map_err(|_| fail("Invalid ORM row count."))
     }
 
@@ -491,36 +658,31 @@ impl<T: Model> Query<'_, T> {
         self.write(Op::Delete)
     }
 
+    pub fn sum(&self, field: &'static str) -> Result<Option<i64>> {
+        self.aggregate("SUM", field)
+    }
+    pub fn min(&self, field: &'static str) -> Result<Option<i64>> {
+        self.aggregate("MIN", field)
+    }
+    pub fn max(&self, field: &'static str) -> Result<Option<i64>> {
+        self.aggregate("MAX", field)
+    }
+
+    fn aggregate(&self, func: &'static str, field: &'static str) -> Result<Option<i64>> {
+        execute_query!(
+            self,
+            Op::Aggregate(func, field),
+            std::convert::identity,
+            build_query_scalar::<Option<i64>>().fetch_one
+        )
+    }
+
     fn read(self, op: Op) -> Result<Vec<T>> {
-        let runtime = tokio::runtime::Handle::current();
-        match &self.orm.0 {
-            Pool::Sqlite(p) => {
-                runtime.block_on(self.build::<Sqlite>(op)?.build_query_as().fetch_all(p))
-            }
-            Pool::Postgres(p) => {
-                runtime.block_on(self.build::<Postgres>(op)?.build_query_as().fetch_all(p))
-            }
-            Pool::Mysql(p) | Pool::MariaDb(p) => {
-                runtime.block_on(self.build::<MySql>(op)?.build_query_as().fetch_all(p))
-            }
-        }
-        .map_err(|e| Error::Internal(format!("ORM read failed: {e}")))
+        execute_query!(self, op, std::convert::identity, build_query_as().fetch_all)
     }
 
     fn write(self, op: Op) -> Result<u64> {
-        let runtime = tokio::runtime::Handle::current();
-        match &self.orm.0 {
-            Pool::Sqlite(p) => runtime
-                .block_on(self.build::<Sqlite>(op)?.build().execute(p))
-                .map(|r| r.rows_affected()),
-            Pool::Postgres(p) => runtime
-                .block_on(self.build::<Postgres>(op)?.build().execute(p))
-                .map(|r| r.rows_affected()),
-            Pool::Mysql(p) | Pool::MariaDb(p) => runtime
-                .block_on(self.build::<MySql>(op)?.build().execute(p))
-                .map(|r| r.rows_affected()),
-        }
-        .map_err(|e| Error::Internal(format!("ORM write failed: {e}")))
+        execute_query!(self, op, |r| r.rows_affected(), build().execute)
     }
 }
 
@@ -653,6 +815,51 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(items().count().unwrap(), 4);
+        assert_eq!(items().sum("id").unwrap(), Some(10));
+        assert_eq!(items().filter_in("id", [3, 4]).min("id").unwrap(), Some(3));
+        assert_eq!(
+            items()
+                .filter_in("id", Vec::<i64>::new())
+                .max("id")
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            items()
+                .join::<Item>("id", "id")
+                .filter("id", 2)
+                .all()
+                .unwrap()
+                .len(),
+            1
+        );
+        let rows = ordered()
+            .with_many::<Item>("id", |x| x.id, |y| y.id)
+            .unwrap();
+        assert_eq!(rows.len(), 3);
+        assert!(
+            rows.iter()
+                .all(|(item, children)| children.len() == 1 && &children[0] == item)
+        );
+        let aborted: Result<()> = orm.transaction(|tx| {
+            tx.model::<Item>().filter("id", 2).delete()?;
+            assert_eq!(tx.model::<Item>().count()?, 3);
+            Err(Error::Forbidden)
+        });
+        assert!(matches!(aborted, Err(Error::Forbidden)));
+        assert_eq!(items().count().unwrap(), 4);
+        orm.transaction(|tx| {
+            tx.model::<Item>()
+                .filter("id", 4)
+                .set("title", "updated")
+                .update()?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            items().filter("id", 4).first().unwrap().unwrap().title,
+            "updated"
+        );
         assert_eq!(ordered().count().unwrap(), 3);
         assert_eq!(ordered().first().unwrap().unwrap().id, 3);
         let ids = |rows: Vec<Item>| rows.into_iter().map(|row| row.id).collect::<Vec<_>>();
