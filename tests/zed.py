@@ -34,6 +34,8 @@ def main():
 </script>
 <zidren:head title={label} />
 <Card {label} />
+<Panel><zidren:fragment slot="actions">Save</zidren:fragment></Panel>
+<slot name="title">Default</slot>
 <Switch bind:checked />
 <div class:open class:is-active={count == 1}></div>
 {#if count > 0}<Card title={label} />{:else if count == 0}Zero{:else}Negative{/if}
@@ -49,7 +51,8 @@ def main():
                                for key, nodes in groups.items()}
     assert b"Card" in captures["highlights"]["type"]
     assert b"count == 1" in captures["injections"]["content"]
-    assert {b"if", b"each", b"else", b"zidren:head"} <= captures["highlights"]["keyword"]
+    assert {b"if", b"each", b"else", b"zidren:head", b"zidren:fragment"} <= captures["highlights"]["keyword"]
+    assert b"slot" in captures["highlights"]["attribute"]
     assert {b"Card", b"script", b"style"} <= captures["outline"]["name"]
     assert {b"count > 0", b"count == 0", b"label", b"p { color: red }",
             b'prop label = "Save"\n  prop mut checked = false\n  let mut count = 0'} <= captures["injections"]["content"]

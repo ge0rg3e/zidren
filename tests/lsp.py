@@ -17,7 +17,7 @@ def main(root):
     for path in (page, card):
         path.parent.mkdir(parents=True)
     (root / "zidren.toml").write_text('name = "editor"')
-    card.write_text("<script>prop title\nprop subtitle = title</script><div>{subtitle}</div>")
+    card.write_text('<script>prop title\nprop subtitle = title</script><div>{subtitle}<slot name="actions"/></div>')
     (card.parent / "Toggle.zidren").write_text(
         "<script>prop mut checked = false\nprop label</script><input type=\"checkbox\" bind:checked />")
     page.write_text("<p>Saved text</p>")
@@ -34,6 +34,7 @@ def main(root):
     source += '\r\n{#each [true] as active}\r\n<div class:active class:is-ready={active}></div>\r\n{/each}'
     source += '\r\n{#each ["A"] as title}\r\n<Card {title} />\r\n{/each}'
     source += '\r\n<Toggle label="Alerts" bind:checked />'
+    source += '\r\n<Card title="Slots"><zidren:fragment slot="actions">Save</zidren:fragment></Card>'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -72,9 +73,10 @@ def main(root):
         request(28, "definition", line=20, char=len('<Toggle label="Alerts" bind:ch')),
         request(29, "completion", line=20, char=len('<Toggle label="Alerts" bind:checked ')),
         request(30, "hover", line=20, char=3),
+        request(31, "completion", line=21, char=len('<Card title="Slots"><zidren:fragment ')),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
-        change(3, "🎯ă{oops}"), change(4, source),
+        change(3, "🎯ă{oops}"), change(4, source.replace('slot="actions"', 'slot="typo"')), change(5, source),
         {"method": "textDocument/didOpen", "params": {"textDocument": {
             "uri": card.as_uri(), "version": 1, "text": "<script>prop other</script>"}}},
         {"method": "textDocument/didClose", "params": {"textDocument": {"uri": card.as_uri()}}},
@@ -95,6 +97,8 @@ def main(root):
             diagnostics.append(msg["params"])
     assert replies[0]["result"]["capabilities"]["textDocumentSync"]["change"] == 1
     assert "Card(subtitle = title, title)" in replies[1]["result"]["contents"]["value"], replies
+    assert "slots: actions" in replies[1]["result"]["contents"]["value"]
+    assert [item["label"] for item in replies[31]["result"]] == ["slot"]
     assert replies[2]["result"]["uri"].endswith("/ui/Card.zidren")
     props = {item["label"]: item["detail"] for item in replies[3]["result"]}
     assert props == {"title": "Required component prop", "subtitle": "Optional component prop (default: title)"}
@@ -143,11 +147,14 @@ def main(root):
     assert {"has_password", "two_factor_enabled"} <= {entry["label"] for entry in replies[11]["result"]}
     assert {"mail_enabled", "mail_preview", "sessions"} <= fields and not fields & actions
     assert replies[7]["error"]["code"] == -32601 and replies[8]["result"] is None
-    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 0, 1, 0, 0], diagnostics
+    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 1, 0, 1, 0, 0], diagnostics
     error = diagnostics[2]["diagnostics"][0]
     assert error["range"]["start"] == {"line": 0, "character": 4}, error
     assert "oops" in error["message"] and diagnostics[2]["version"] == 3
-    assert "other" in diagnostics[4]["diagnostics"][0]["message"]
+    slot_error = diagnostics[3]["diagnostics"][0]
+    assert "Unknown slot 'typo'" in slot_error["message"]
+    assert slot_error["range"]["start"] == {"line": 21, "character": len('<Card title="Slots"><zidren:fragment slot="')}
+    assert "other" in diagnostics[5]["diagnostics"][0]["message"]
     assert page.read_text() == "<p>Saved text</p>"
     print("Zidren LSP diagnostics, UTF-16 ranges, unsaved props, definitions and completion passed.")
 

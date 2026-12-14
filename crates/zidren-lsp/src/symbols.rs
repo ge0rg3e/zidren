@@ -87,7 +87,11 @@ const BUILTINS: &[(&str, &str)] = &[
     ),
     (
         "slot",
-        "Display the content passed to a component or layout.",
+        "Display caller content, optionally by name. Children provide the fallback.",
+    ),
+    (
+        "zidren:fragment",
+        "Group multiple children in a named slot without adding an HTML wrapper.",
     ),
 ];
 
@@ -103,7 +107,14 @@ fn component_detail(project: &Project, name: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ");
-    format!("component {name}({props})")
+    let mut detail = format!("component {name}({props})");
+    if let Some(slots) = project.slots.get(name)
+        && !slots.is_empty()
+    {
+        detail.push_str("\nslots: ");
+        detail.push_str(&slots.iter().cloned().collect::<Vec<_>>().join(", "));
+    }
+    detail
 }
 
 fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'_>]) -> Json {
@@ -241,6 +252,8 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             let attrs: &[&str] = match name {
                 "zidren:head" => &["title", "description", "markdown"],
                 "zidren:options" => &["render"],
+                "zidren:fragment" => &["slot"],
+                "slot" => &["name"],
                 _ => &[
                     "class",
                     "class:",

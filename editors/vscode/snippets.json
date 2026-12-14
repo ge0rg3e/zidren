@@ -1,4 +1,12 @@
 {
+  "Named slot with fallback": {
+    "prefix": "zslot",
+    "body": "<slot name=\"${1:title}\">${2:Overview}</slot>"
+  },
+  "Named slot fragment": {
+    "prefix": "zfragment",
+    "body": ["<zidren:fragment slot=\"${1:actions}\">", "  $2", "</zidren:fragment>"]
+  },
   "Two-way component prop": {
     "prefix": "zbind",
     "body": "prop mut ${1:value} = ${2:\"\"}"

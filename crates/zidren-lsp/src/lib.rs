@@ -10,7 +10,7 @@ use std::{
 };
 use url::Url;
 use walkdir::WalkDir;
-use zidren_compiler::{Diagnostic, Signatures, compile, signature};
+use zidren_compiler::{Diagnostic, Signatures, SlotIndex, compile, signature, validate_slots};
 
 struct Document {
     uri: String,
@@ -22,6 +22,7 @@ struct Document {
 #[derive(Default)]
 struct Project {
     signatures: Signatures,
+    slots: SlotIndex,
     components: BTreeMap<String, PathBuf>,
 }
 
@@ -84,8 +85,10 @@ fn diagnostics(path: &Path, doc: &Document, project: &Project) -> Json {
         .unwrap_or(path)
         .to_string_lossy()
         .replace('\\', "/");
-    let error = match compile(&file, text, &project.signatures) {
-        Ok(_) => return json!([]),
+    let error = match compile(&file, text, &project.signatures)
+        .and_then(|unit| validate_slots(&file, text, &unit.slot_uses, &project.slots))
+    {
+        Ok(()) => return json!([]),
         Err(error) => error,
     };
     let (start, message) = error
@@ -105,6 +108,7 @@ impl Server {
     fn index(&mut self, root: &Path) {
         let dir = root.join("app/components");
         let mut project = Project::default();
+        let mut slot_sources = BTreeMap::new();
         let files = WalkDir::new(&dir)
             .follow_root_links(false)
             .into_iter()
@@ -131,7 +135,17 @@ impl Server {
             project
                 .signatures
                 .insert(name.into(), signature(name, text).unwrap_or_default());
+            if text.contains("<slot") {
+                slot_sources.insert(name.to_owned(), text.to_owned());
+            } else {
+                project.slots.insert(name.into(), Default::default());
+            }
             project.components.insert(name.into(), path);
+        }
+        for (name, text) in slot_sources {
+            if let Ok(unit) = compile(&name, &text, &project.signatures) {
+                project.slots.insert(name, unit.slots);
+            }
         }
         self.projects.insert(root.to_owned(), project);
     }
