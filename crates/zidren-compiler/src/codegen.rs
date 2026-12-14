@@ -100,6 +100,7 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
             }
             Op::Bind(k, v) => format!("Op::Bind({},{})", string(k), string(v)),
             Op::Let(k, e) => format!("Op::Let({},{})", string(k), expr(e)),
+            Op::DefaultProp(k, e) => format!("Op::DefaultProp({},{})", string(k), expr(e)),
             Op::If(e, t, f) => format!(
                 "Op::If({},{},{})",
                 expr(e),

@@ -88,7 +88,10 @@ const BUILTINS: &[(&str, &str)] = &[
 fn component_detail(project: &Project, name: &str) -> String {
     let props = project.signatures[name]
         .iter()
-        .cloned()
+        .map(|(name, default)| match default {
+            None => name.clone(),
+            Some(value) => format!("{name} = {value}"),
+        })
         .collect::<Vec<_>>()
         .join(", ");
     format!("component {name}({props})")
@@ -183,12 +186,20 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
     {
         let name = tag.split_whitespace().next().unwrap_or_default();
         if let Some(props) = project.signatures.get(name) {
-            for prop in props {
-                if !tag
-                    .split_whitespace()
-                    .any(|token| token.split('=').next() == Some(prop))
-                {
-                    add(prop, 10, "Required component prop");
+            for (prop, default) in props {
+                if !tag.split_whitespace().any(|token| {
+                    token.split('=').next() == Some(prop)
+                        || token.strip_prefix('{').and_then(|s| s.strip_suffix('}')) == Some(prop)
+                }) {
+                    if let Some(value) = default {
+                        add(
+                            prop,
+                            10,
+                            &format!("Optional component prop (default: {value})"),
+                        );
+                    } else {
+                        add(prop, 10, "Required component prop");
+                    }
                 }
             }
         } else if tag.ends_with("class:") {

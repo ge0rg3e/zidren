@@ -47,6 +47,12 @@ def fixture(root):
     save("app/routes/server/page.zidren", """
         <zidren:options render="server" />
         <main><h1>Server</h1><Counter>Total</Counter></main>""")
+    save("app/components/Preview.zidren", """
+        <script>
+          prop needle
+          prop title = needle.to_uppercase()
+        </script>
+        <small {title}>{title}</small>""")
     for mode in ("client", "hybrid", "server"):
         save(f"app/routes/search-{mode}/page.zidren", """
             <script>
@@ -64,6 +70,7 @@ def fixture(root):
             </ol>
             <ul>{#each query_all.tag as tag, n}<li>{n}</li>{:else}<li>Empty</li>{/each}</ul>
             <input type="search" aria-label="Filter" bind:value={term} />
+            <Preview {needle} /><Preview {needle} title="Fixed" />
             <section class:empty class="panel panel" class:panel={empty}
                      class:is-active={!empty} class:special={needle.starts_with("ș")}>
               {#if needle.is_empty()}<span>Empty filter</span>
@@ -91,6 +98,8 @@ def check_text(page, url, mode):
     rows = page.locator("article:visible")
     expect(rows).to_have_text(["Școală"])
     expect(page.locator("output")).to_have_text("ȘCOALĂ")
+    expect(page.locator("small")).to_have_text(["ȘCOALĂ", "Fixed"])
+    expect(page.locator("small").first).to_have_attribute("title", "ȘCOALĂ")
     expect(page.get_by_text("Matches both")).to_be_visible()
     visible_branch = page.locator("section span:visible")
     panel = page.locator("section")
@@ -111,6 +120,9 @@ def check_text(page, url, mode):
     expect(page.locator("output")).to_have_text("STRASSE")
     expect(page.get_by_text("Matches both")).to_be_hidden()
     field.fill("<b>.*</b>")
+    expect(page.locator("small")).to_have_text(["<B>.*</B>", "Fixed"])
+    expect(page.locator("small").first).to_have_attribute("title", "<B>.*</B>")
+    expect(page.locator("small b")).to_have_count(0)
     expect(rows).to_have_count(0)
     expect(page.locator("output")).to_have_text("<B>.*</B>")
     expect(page.locator("output b")).to_have_count(0)

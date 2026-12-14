@@ -6,7 +6,9 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use zidren_runtime::{Bindings, Expr, Op, Value};
 
-pub type Signatures = BTreeMap<String, BTreeSet<String>>;
+/// Prop names mapped to their default expression source, or None for required props.
+pub type Signature = BTreeMap<String, Option<String>>;
+pub type Signatures = BTreeMap<String, Signature>;
 
 /// Text methods available in templates, with their argument count and editor signature.
 pub const TEXT_METHODS: &[(&str, usize, &str)] = &[
@@ -115,7 +117,7 @@ pub fn scope(name: &str) -> String {
     format!("data-z-{hash:08x}")
 }
 
-pub fn signature(file: &str, source: &str) -> Result<BTreeSet<String>> {
+pub fn signature(file: &str, source: &str) -> Result<Signature> {
     let empty = Signatures::new();
     let mut p = Parser::new(file, source, &empty, String::new());
     p.script()?;
@@ -199,7 +201,7 @@ struct Parser<'s> {
     known: BTreeSet<String>,
     mutable: BTreeSet<String>,
     handlers: BTreeMap<String, Bindings>,
-    props: BTreeSet<String>,
+    props: Signature,
     refs: BTreeSet<String>,
 }
 impl<'s> Parser<'s> {
@@ -218,7 +220,7 @@ impl<'s> Parser<'s> {
             known: BTreeSet::new(),
             mutable: BTreeSet::new(),
             handlers: BTreeMap::new(),
-            props: BTreeSet::new(),
+            props: Signature::new(),
             refs: BTreeSet::new(),
         }
     }
@@ -296,10 +298,21 @@ impl<'s> Parser<'s> {
                 .next()
                 .unwrap();
             let stmt = line.trim().trim_end_matches(';');
-            if let Some(name) = stmt.strip_prefix("prop ") {
-                let name = name.trim();
+            if let Some(decl) = stmt.strip_prefix("prop ") {
+                let (name, default) = match decl.split_once('=') {
+                    Some((name, value)) => (name.trim(), Some(value.trim())),
+                    None => (decl.trim(), None),
+                };
+                if let Some(value) = default {
+                    if value.is_empty() {
+                        return Err(
+                            self.error(format!("Expected a default value for prop '{name}'"))
+                        );
+                    }
+                    ops.push(Op::DefaultProp(name.into(), self.expr(value)?));
+                }
                 self.bind(name)?;
-                self.props.insert(name.into());
+                self.props.insert(name.into(), default.map(str::to_owned));
             } else if let Some((key, val)) =
                 stmt.strip_prefix("let ").and_then(|v| v.split_once('='))
             {
@@ -726,7 +739,17 @@ impl<'s> Parser<'s> {
             if self.take(">") {
                 break false;
             }
+            let shorthand = self.take("{");
+            if shorthand {
+                self.skip();
+            }
             let key = self.name()?;
+            if shorthand {
+                self.skip();
+                if !self.take("}") || !expression::ident(key) {
+                    return Err(self.error("Expected a single binding in attribute shorthand"));
+                }
+            }
             if !component && key.to_ascii_lowercase().starts_with("data-zidren-") {
                 return Err(
                     self.error("The data-zidren- prefix is reserved for generated attributes")
@@ -734,6 +757,10 @@ impl<'s> Parser<'s> {
             }
             if !seen.insert(key.to_string()) {
                 return Err(self.error(format!("Duplicate attribute '{key}'")));
+            }
+            if shorthand {
+                attrs.push((key.into(), self.expr(key)?));
+                continue;
             }
             self.skip();
             if let Some(name) = key.strip_prefix("class:") {
@@ -852,11 +879,14 @@ impl<'s> Parser<'s> {
             return Ok(());
         }
         if component {
-            if seen != self.sig[tag] {
-                return Err(self.error(format!(
-                    "Expected props {:?} on <{tag}>, got {seen:?}",
-                    self.sig[tag]
-                )));
+            let signature = &self.sig[tag];
+            for (name, default) in signature {
+                if default.is_none() && !seen.contains(name) {
+                    return Err(self.error(format!("Missing required prop '{name}' on <{tag}>")));
+                }
+            }
+            if let Some(name) = seen.iter().find(|name| !signature.contains_key(*name)) {
+                return Err(self.error(format!("Unknown prop '{name}' on <{tag}>")));
             }
             self.refs.insert(tag.into());
         }

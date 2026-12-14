@@ -90,6 +90,7 @@ pub enum Op {
     Print(Expr),
     Attr(String, Expr),
     Let(String, Expr),
+    DefaultProp(String, Expr),
     State(String, Expr),
     Event(String, Bindings),
     Bind(String, String),
@@ -457,6 +458,7 @@ impl Session<'_> {
         if depth > 64 {
             return Err("Component nesting limit reached".into());
         }
+        let inherited_form = self.auth.is_some() && !scope.values.contains_key("form");
         // Share request auth and form state across layouts and components,
         // without exposing unrelated loader data or overriding component props.
         if let Some((auth, form)) = &self.auth {
@@ -476,6 +478,7 @@ impl Session<'_> {
             .ok_or_else(|| format!("Missing template {name}"))?;
         let mut frame = Frame {
             renderer: self,
+            inherited_form,
             name,
             slot,
             depth,
@@ -513,6 +516,7 @@ impl Markup {
 
 struct Frame<'a, 'b> {
     renderer: &'a Session<'b>,
+    inherited_form: bool,
     name: &'a str,
     slot: &'a Markup,
     depth: usize,
@@ -573,7 +577,13 @@ impl Frame<'_, '_> {
                         self.client.watch(name, e, scope, request)?
                     }
                 }
-                Op::Let(k, e) | Op::State(k, e) => {
+                // An implicit request form is not an explicit prop from the caller.
+                Op::DefaultProp(k, _)
+                    if scope.values.contains_key(k) && !(k == "form" && self.inherited_form) =>
+                {
+                    continue;
+                }
+                Op::DefaultProp(k, e) | Op::Let(k, e) | Op::State(k, e) => {
                     let value = e.evaluate(&scope.values, request)?;
                     if matches!(op, Op::State(..)) && mode != RenderMode::Server {
                         scope

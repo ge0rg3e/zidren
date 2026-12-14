@@ -142,6 +142,52 @@ fn component_contract() {
 }
 
 #[test]
+fn component_defaults_and_shorthand_respect_the_contract() {
+    let card = signature(
+        "Card",
+        "<script>prop title\nprop subtitle = title\nprop active = false;</script>",
+    )
+    .unwrap();
+    assert_eq!(card["title"], None);
+    assert_eq!(card["subtitle"].as_deref(), Some("title"));
+    let sig = Signatures::from([("Card".into(), card)]);
+    let check = |body: &str| {
+        compile(
+            "page",
+            &format!(r#"<script>let title = "A"</script>{body}"#),
+            &sig,
+        )
+    };
+    assert!(check("<Card {title} />").is_ok());
+    assert!(check("<Card { title } active subtitle={title} />").is_ok());
+    assert!(check("{#each [1,2] as subtitle}<Card {title} {subtitle} />{/each}").is_ok());
+    for (body, message) in [
+        ("<Card />", "Missing required prop 'title'"),
+        ("<Card {title} other />", "Unknown prop 'other'"),
+        ("<Card {title} title={title} />", "Duplicate attribute"),
+        ("<Card {title} {subtitle} />", "Unknown binding"),
+        ("<Card {title.trim()} />", "single binding"),
+        ("<input {title} {title} />", "Duplicate attribute"),
+    ] {
+        assert!(
+            check(body).err().unwrap().to_string().contains(message),
+            "{body}"
+        );
+    }
+    for src in [
+        "<script>prop title = </script>",
+        "<script>prop title = title</script>",
+        "<script>prop a = b\nprop b</script>",
+        "<script>prop title\nprop title = 5</script>",
+        "<script>let onclick = 1</script><button {onclick}/>",
+        "<script>let srcdoc = 1</script><iframe {srcdoc}/>",
+        "<script>let mut value = 0</script><input {value} bind:value={value}/>",
+    ] {
+        assert!(!error(src).is_empty());
+    }
+}
+
+#[test]
 fn layout_scripts_are_explicit_static_and_case_insensitive() {
     let sig = Signatures::new();
     for tag in ["script", "sCript", "SCRIPT", "Script"] {

@@ -17,7 +17,7 @@ def main(root):
     for path in (page, card):
         path.parent.mkdir(parents=True)
     (root / "zidren.toml").write_text('name = "editor"')
-    card.write_text("<script>prop title</script><div>{title}</div>")
+    card.write_text("<script>prop title\nprop subtitle = title</script><div>{subtitle}</div>")
     page.write_text("<p>Saved text</p>")
     uri = page.as_uri()
     if os.name == "nt":
@@ -30,6 +30,7 @@ def main(root):
     source += '\r\n{#each ["a as b"] as item, i (item)}\r\n{i + 1} {item}\r\n{:else}{name}{/each}'
     source += '\r\n{#if false}A\r\n{:else if name.is_empty()}B{:else}C{/if}'
     source += '\r\n{#each [true] as active}\r\n<div class:active class:is-ready={active}></div>\r\n{/each}'
+    source += '\r\n{#each ["A"] as title}\r\n<Card {title} />\r\n{/each}'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -61,6 +62,8 @@ def main(root):
         request(21, "completion", line=15, char=len("<div ")),
         request(22, "completion", line=15, char=len("<div class:")),
         request(23, "definition", line=15, char=len("<div class:act")),
+        request(24, "completion", line=18, char=len("<Card {title} ")),
+        request(25, "definition", line=18, char=len("<Card {ti")),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source),
@@ -83,9 +86,12 @@ def main(root):
         elif msg["params"]["uri"] == uri:
             diagnostics.append(msg["params"])
     assert replies[0]["result"]["capabilities"]["textDocumentSync"]["change"] == 1
-    assert "Card(title)" in replies[1]["result"]["contents"]["value"], replies
+    assert "Card(subtitle = title, title)" in replies[1]["result"]["contents"]["value"], replies
     assert replies[2]["result"]["uri"].endswith("/ui/Card.zidren")
-    assert replies[3]["result"][0]["label"] == "title"
+    props = {item["label"]: item["detail"] for item in replies[3]["result"]}
+    assert props == {"title": "Required component prop", "subtitle": "Optional component prop (default: title)"}
+    assert [item["label"] for item in replies[24]["result"]] == ["subtitle"]
+    assert replies[25]["result"]["range"]["start"] == {"line": 17, "character": len('{#each ["A"] as ')}
     assert replies[4]["result"][0]["name"] == "name"
     assert replies[5]["result"]["range"]["start"] == {"line": 1, "character": 6}
     assert replies[6]["result"][0]["label"] == "slug"

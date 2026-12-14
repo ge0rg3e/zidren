@@ -126,6 +126,44 @@ fn text_methods_fold_static_receivers_and_require_text_values() {
 }
 
 #[test]
+fn defaults_are_lazy_and_scoped_to_the_component_instance() {
+    let source = r#"<script>
+        prop title
+        prop label = title.to_uppercase()
+        prop amount = 7
+        prop active = true
+        prop form = "local"
+        prop safe = 1 / 0
+    </script>{label}|{amount}|{active}|{form}|{safe};"#;
+    let sig = Signatures::from([(
+        "Card".into(),
+        zidren_compiler::signature("Card", source).unwrap(),
+    )]);
+    let card = compile("Card", source, &sig).unwrap();
+    let page = compile(
+        "page",
+        r#"<Card title="First" safe={1}/><Card title="Other"
+        label="" amount={0} active={false} form="passed" safe={2}/>"#,
+        &sig,
+    )
+    .unwrap();
+    let templates = Templates::from([("page".into(), page.ops), ("Card".into(), card.ops)]);
+    let renderer = Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    };
+    for mode in [RenderMode::Server, RenderMode::Hybrid] {
+        let data = ParamsData::from([
+            ("$auth".into(), Value::Bool(true)),
+            ("form".into(), Value::Text("inherited".into())),
+        ]);
+        let fragment = renderer.fragment_in("page", "", &[], data, mode).unwrap();
+        assert_eq!(fragment.html, "FIRST|7|true|local|1;|0|false|passed|2;");
+        assert!(fragment.program.is_empty());
+    }
+}
+
+#[test]
 fn nested_keyed_lists_keep_component_state_scoped_to_the_row() {
     let signatures = Signatures::from([("Editor".into(), Default::default())]);
     let page = compile(
