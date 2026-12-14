@@ -9,6 +9,8 @@ use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod payments;
+
 const API: &str = "https://api.stripe.com";
 
 #[derive(Clone, Copy, Debug)]
@@ -40,11 +42,14 @@ pub struct PortalSession {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Subscription {
     pub id: String,
-    #[serde(skip_serializing)]
+    #[serde(default, skip_serializing)]
     customer: String,
     pub status: String,
     pub cancel_at_period_end: bool,
     pub items: SubscriptionItems,
+    pub current_period_end: Option<i64>,
+    pub trial_end: Option<i64>,
+    pub cancel_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -54,6 +59,8 @@ pub struct SubscriptionItems {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SubscriptionItem {
+    pub id: Option<String>,
+    pub current_period_end: Option<i64>,
     pub price: StripePrice,
     pub quantity: Option<u64>,
 }
@@ -66,6 +73,7 @@ pub struct StripePrice {
 pub struct Stripe<'a> {
     ctx: &'a Context,
     attempt: Option<String>,
+    organization: Option<String>,
 }
 
 fn key() -> Result<String> {
@@ -101,7 +109,11 @@ fn client() -> Result<&'static Client> {
 
 impl<'a> Stripe<'a> {
     pub(crate) fn new(ctx: &'a Context) -> Self {
-        Self { ctx, attempt: None }
+        Self {
+            ctx,
+            attempt: None,
+            organization: None,
+        }
     }
 
     /// Reuse a unique operation identifier when retrying the same POST.
@@ -140,7 +152,10 @@ impl<'a> Stripe<'a> {
                 .map(str::to_owned)
                 .unwrap_or_else(super::auth::random_token);
             let id = self.ctx.require_user()?.id;
-            let scope = super::digest(&format!("{id}:{path}:{attempt}"));
+            let scope = match &self.organization {
+                Some(org) => super::digest(&format!("org:{org}:{path}:{attempt}")),
+                None => super::digest(&format!("{id}:{path}:{attempt}")),
+            };
             request = request
                 .header("Idempotency-Key", format!("zidren-{scope}"))
                 .form(fields);
@@ -161,19 +176,48 @@ impl<'a> Stripe<'a> {
             .map_err(|_| Error::Internal("Invalid Stripe response.".into()))
     }
 
-    fn account(&self) -> Result<(i64, i64)> {
+    /// Select a specific active organization. Only its current owner may manage billing.
+    pub fn organization(mut self, id: &str) -> Result<Self> {
+        self.organization = Some(id.to_owned());
+        self.authorize(true)?;
+        Ok(self)
+    }
+
+    fn authorize(&self, manage: bool) -> Result<i64> {
         let id = self.ctx.require_user()?.id;
         if self.ctx.is_guest()? {
             return Err(Error::Forbidden);
         }
-        Ok((id, i64::from(live(&key()?))))
+        if let Some(org) = &self.organization {
+            let active = self
+                .ctx
+                .auth()
+                .active_organization()?
+                .ok_or(Error::Forbidden)?;
+            if &active.id != org || (manage && active.role != super::organizations::Role::Owner) {
+                return Err(Error::Forbidden);
+            }
+        } else if !self.ctx.identity().query_row(
+            "SELECT EXISTS(SELECT 1 FROM zidren_sessions WHERE token_hash=?1 AND user_id=?2 AND expires>unixepoch())",
+            (super::digest(&self.ctx.token),id), |r|r.get::<_,bool>(0))? {
+            return Err(Error::Forbidden);
+        }
+        Ok(id)
     }
 
-    fn existing_customer(&self) -> Result<Option<String>> {
-        let account = self.account()?;
-        let customer=self.ctx.identity().query_row(
-            "SELECT customer_id FROM zidren_stripe_customers WHERE user_id=?1 AND live=?2 AND customer_id IS NOT NULL",
-            account, |row| row.get::<_,String>(0)).optional()?;
+    fn existing_customer(&self, manage: bool) -> Result<Option<String>> {
+        let user = self.authorize(manage)?;
+        let mode = i64::from(live(&key()?));
+        let db = self.ctx.identity();
+        let customer = if let Some(org) = &self.organization {
+            db.query_row(
+                "SELECT customer_id FROM zidren_stripe_organizations WHERE organization_id=?1 AND live=?2 AND customer_id IS NOT NULL",
+                (org,mode), |row| row.get::<_,String>(0)).optional()?
+        } else {
+            db.query_row(
+                "SELECT customer_id FROM zidren_stripe_customers WHERE user_id=?1 AND live=?2 AND customer_id IS NOT NULL",
+                (user,mode), |row| row.get::<_,String>(0)).optional()?
+        };
         if let Some(id) = &customer {
             valid_id(id, "cus")?;
         }
@@ -181,20 +225,41 @@ impl<'a> Stripe<'a> {
     }
 
     fn customer(&self) -> Result<String> {
-        if let Some(id) = self.existing_customer()? {
+        if let Some(id) = self.existing_customer(true)? {
             return Ok(id);
         }
-        let (user, mode) = self.account()?;
+        let user = self.authorize(true)?;
+        let mode = i64::from(live(&key()?));
         let db = self.ctx.identity();
-        // Persist a random per-account key before contacting Stripe, including
-        // across timeouts and concurrent first checkouts. Never hold a DB lock over HTTP.
-        db.execute("INSERT OR IGNORE INTO zidren_stripe_customers(user_id,live,request_key) VALUES(?1,?2,?3)",
-            (user,mode,super::auth::random_token()))?;
-        let attempt: String = db.query_row(
-            "SELECT request_key FROM zidren_stripe_customers WHERE user_id=?1 AND live=?2",
-            (user, mode),
-            |r| r.get(0),
-        )?;
+        // Keep one stable customer creation key across concurrent requests, owner changes and retries.
+        let (attempt, field, value, update): (String, _, _, _) = if let Some(org) =
+            &self.organization
+        {
+            db.execute("INSERT OR IGNORE INTO zidren_stripe_organizations(organization_id,live,request_key) VALUES(?1,?2,?3)",
+                (org,mode,super::auth::random_token()))?;
+            let attempt=db.query_row("SELECT request_key FROM zidren_stripe_organizations WHERE organization_id=?1 AND live=?2",
+                (org,mode),|r|r.get(0))?;
+            (
+                attempt,
+                "metadata[organization_id]",
+                org.clone(),
+                "UPDATE zidren_stripe_organizations SET customer_id=?1 WHERE request_key=?2 AND customer_id IS NULL",
+            )
+        } else {
+            db.execute("INSERT OR IGNORE INTO zidren_stripe_customers(user_id,live,request_key) VALUES(?1,?2,?3)",
+                (user,mode,super::auth::random_token()))?;
+            let attempt = db.query_row(
+                "SELECT request_key FROM zidren_stripe_customers WHERE user_id=?1 AND live=?2",
+                (user, mode),
+                |r| r.get(0),
+            )?;
+            (
+                attempt,
+                "metadata[user_id]",
+                user.to_string(),
+                "UPDATE zidren_stripe_customers SET customer_id=?1 WHERE request_key=?2 AND customer_id IS NULL",
+            )
+        };
         #[derive(Deserialize)]
         struct Customer {
             id: String,
@@ -202,13 +267,12 @@ impl<'a> Stripe<'a> {
         let customer: Customer = self.call(
             reqwest::Method::POST,
             "/v1/customers",
-            &[("metadata[user_id]", &user.to_string())],
+            &[(field, &value)],
             Some(&attempt),
         )?;
         valid_id(&customer.id, "cus")?;
-        db.execute("UPDATE zidren_stripe_customers SET customer_id=?1 WHERE request_key=?2 AND customer_id IS NULL",
-            (&customer.id,attempt))?;
-        self.existing_customer()?.ok_or(Error::Forbidden)
+        db.execute(update, (&customer.id, attempt))?;
+        self.existing_customer(true)?.ok_or(Error::Forbidden)
     }
 
     pub fn checkout(
@@ -255,21 +319,21 @@ impl<'a> Stripe<'a> {
     }
 
     pub fn subscriptions(&self) -> Result<Vec<Subscription>> {
+        let Some(customer) = self.existing_customer(true)? else {
+            return Ok(vec![]);
+        };
+        self.sync_customer(&customer)
+    }
+
+    fn fetch_subscriptions(&self, customer: &str) -> Result<Vec<Subscription>> {
         #[derive(Deserialize)]
         struct List {
             data: Vec<Subscription>,
             has_more: bool,
         }
-        let Some(customer) = self.existing_customer()? else {
-            return Ok(vec![]);
-        };
         let mut subscriptions: Vec<Subscription> = vec![];
         loop {
-            let mut query = vec![
-                ("customer", customer.as_str()),
-                ("status", "all"),
-                ("limit", "100"),
-            ];
+            let mut query = vec![("customer", customer), ("status", "all"), ("limit", "100")];
             if let Some(last) = subscriptions.last() {
                 query.push(("starting_after", last.id.as_str()));
             }
@@ -300,13 +364,13 @@ impl<'a> Stripe<'a> {
 
     fn update_subscription(&self, id: &str, end: Option<&str>) -> Result<Subscription> {
         valid_id(id, "sub")?;
-        let customer = self.existing_customer()?.ok_or(Error::Forbidden)?;
+        let customer = self.existing_customer(true)?.ok_or(Error::Forbidden)?;
         let path = format!("/v1/subscriptions/{id}");
         let current: Subscription = self.call(reqwest::Method::GET, &path, &[], None)?;
         if current.customer != customer || current.id != id {
             return Err(Error::Forbidden);
         }
-        match end {
+        let updated: Subscription = match end {
             Some(value) => self.call(
                 reqwest::Method::POST,
                 &path,
@@ -314,7 +378,9 @@ impl<'a> Stripe<'a> {
                 None,
             ),
             None => self.call(reqwest::Method::DELETE, &path, &[], None),
-        }
+        }?;
+        self.sync_customer(&customer)?;
+        Ok(updated)
     }
 }
 
@@ -322,9 +388,10 @@ fn configured(name: &str) -> Result<String> {
     std::env::var(name).map_err(|_| Error::Internal(format!("Missing {name}.")))
 }
 
-fn plan(settings: &str, name: &str) -> Result<(StripeMode, String)> {
+fn catalog(settings: &str) -> Result<std::collections::BTreeMap<&str, (StripeMode, &str)>> {
     let invalid = || Error::Internal("Invalid ZIDREN_STRIPE_PLANS.".into());
     let mut plans = std::collections::BTreeMap::new();
+    let mut recurring = std::collections::BTreeSet::new();
     for spec in settings.split(',').map(str::trim) {
         let mut parts = spec.split(':');
         let Some(alias) = parts.next() else {
@@ -344,11 +411,18 @@ fn plan(settings: &str, name: &str) -> Result<(StripeMode, String)> {
         };
         let price = parts.next().ok_or_else(invalid)?;
         valid_id(price, "price").map_err(|_| invalid())?;
-        if parts.next().is_some() || plans.insert(alias, (mode, price)).is_some() {
+        if (matches!(mode, StripeMode::Subscription) && !recurring.insert(price))
+            || parts.next().is_some()
+            || plans.insert(alias, (mode, price)).is_some()
+        {
             return Err(invalid());
         }
     }
-    plans
+    Ok(plans)
+}
+
+fn plan(settings: &str, name: &str) -> Result<(StripeMode, String)> {
+    catalog(settings)?
         .get(name)
         .map(|(mode, id)| (*mode, id.to_string()))
         .ok_or_else(|| super::invalid("Unknown payment plan."))
@@ -530,7 +604,7 @@ impl StripeEvent {
             }
             return Err(Error::Internal("Stripe event in progress.".into()));
         }
-        let result = handler(ctx, self);
+        let result = self.reconcile(ctx).and_then(|_| handler(ctx, self));
         if result.is_err() {
             db.execute(
                 "DELETE FROM zidren_stripe_events WHERE event_id=?1 AND claim=?2",
@@ -628,6 +702,7 @@ mod tests {
         ));
         assert!(plan(settings, "price_P").is_err());
         assert!(plan("x:payment:price_A,x:payment:price_B", "x").is_err());
+        assert!(plan("x:subscription:price_A,y:subscription:price_A", "x").is_err());
         assert!(plan("x:payment:bad", "x").is_err());
     }
 

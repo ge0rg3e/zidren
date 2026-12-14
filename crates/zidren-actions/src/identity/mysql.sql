@@ -24,6 +24,17 @@ CREATE TABLE IF NOT EXISTS zidren_sessions(
 CREATE TABLE IF NOT EXISTS zidren_organizations(
     id VARCHAR(255) PRIMARY KEY NOT NULL, name VARCHAR(255) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS zidren_stripe_organizations(
+    organization_id VARCHAR(255) NOT NULL, live BIGINT NOT NULL,
+    request_key VARCHAR(255) NOT NULL UNIQUE, customer_id VARCHAR(255) UNIQUE,
+    PRIMARY KEY(organization_id,live),
+    FOREIGN KEY(organization_id) REFERENCES zidren_organizations(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS zidren_stripe_snapshots(
+    customer_id VARCHAR(255) NOT NULL, live BIGINT NOT NULL,
+    revision VARCHAR(255) NOT NULL, payload LONGTEXT NOT NULL, synced BIGINT NOT NULL,
+    PRIMARY KEY(customer_id,live)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS zidren_memberships(
     organization_id VARCHAR(255) NOT NULL,
     user_id BIGINT NOT NULL,

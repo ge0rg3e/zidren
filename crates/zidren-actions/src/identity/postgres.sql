@@ -22,6 +22,17 @@ CREATE INDEX IF NOT EXISTS zidren_expiry ON zidren_sessions(expires);
 CREATE TABLE IF NOT EXISTS zidren_organizations(
     id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS zidren_stripe_organizations(
+    organization_id TEXT NOT NULL, live BIGINT NOT NULL,
+    request_key TEXT NOT NULL UNIQUE, customer_id TEXT UNIQUE,
+    PRIMARY KEY(organization_id,live),
+    FOREIGN KEY(organization_id) REFERENCES zidren_organizations(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS zidren_stripe_snapshots(
+    customer_id TEXT NOT NULL, live BIGINT NOT NULL,
+    revision TEXT NOT NULL, payload TEXT NOT NULL, synced BIGINT NOT NULL,
+    PRIMARY KEY(customer_id,live)
+);
 CREATE TABLE IF NOT EXISTS zidren_memberships(
     organization_id TEXT NOT NULL REFERENCES zidren_organizations(id) ON DELETE CASCADE,
     user_id BIGINT NOT NULL REFERENCES zidren_users(id) ON DELETE CASCADE,

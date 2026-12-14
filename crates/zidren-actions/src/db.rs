@@ -26,6 +26,17 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
         CREATE TABLE IF NOT EXISTS zidren_organizations(
             id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS zidren_stripe_organizations(
+            organization_id TEXT NOT NULL, live INTEGER NOT NULL,
+            request_key TEXT NOT NULL UNIQUE, customer_id TEXT UNIQUE,
+            PRIMARY KEY(organization_id,live),
+            FOREIGN KEY(organization_id) REFERENCES zidren_organizations(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS zidren_stripe_snapshots(
+            customer_id TEXT NOT NULL, live INTEGER NOT NULL,
+            revision TEXT NOT NULL, payload TEXT NOT NULL, synced INTEGER NOT NULL,
+            PRIMARY KEY(customer_id,live)
+        );
         CREATE TABLE IF NOT EXISTS zidren_memberships(
             organization_id TEXT NOT NULL REFERENCES zidren_organizations(id) ON DELETE CASCADE,
             user_id INTEGER NOT NULL REFERENCES zidren_users(id) ON DELETE CASCADE,

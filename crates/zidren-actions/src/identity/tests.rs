@@ -43,7 +43,7 @@ async fn remote_identity() {
             )
             .unwrap();
         let event: crate::StripeEvent = serde_json::from_value(crate::json!({
-            "id":format!("evt_{id}"),"type":"invoice.paid","livemode":false,
+            "id":format!("evt_{id}"),"type":"checkout.session.completed","livemode":false,
             "data":{"object":{"customer":customer}}
         }))
         .unwrap();
@@ -78,6 +78,17 @@ async fn remote_identity() {
             "Nord ✅"
         );
         a.require_role(Role::Owner).unwrap();
+        let org_customer=format!("cus_org_{id}");
+        a.identity().execute(
+            "INSERT INTO zidren_stripe_organizations(organization_id,live,request_key,customer_id) VALUES(?1,0,?2,?3)",
+            (&org,&id,&org_customer)).unwrap();
+        let org_event: crate::StripeEvent=serde_json::from_value(crate::json!({
+            "id":format!("evt_org_{id}"),"type":"checkout.session.completed","livemode":false,
+            "data":{"object":{"customer":org_customer}}
+        })).unwrap();
+        assert_eq!(org_event.organization_id(&a).unwrap(),Some(org.clone()));
+        assert!(org_event.user_id(&a).unwrap().is_none());
+        assert!(a.stripe().organization(&org).is_ok());
         let team = a.auth_mut().create_team(&org, "Design").unwrap();
         a.auth_mut().invite_to_team(&org, &team, &member).unwrap();
         let code = inbox.try_recv().unwrap().code;
@@ -85,6 +96,8 @@ async fn remote_identity() {
         b.auth_mut().accept_invitation(&code).unwrap();
         assert!(b.auth_mut().accept_invitation(&code).is_err());
         assert!(b.require_role(Role::Admin).is_err());
+        assert!(b.stripe().organization(&org).is_err());
+        assert!(b.payments().organization(&org).is_ok());
         let directory = a.auth().organization_directory().unwrap().unwrap();
         assert_eq!(directory.teams[0].members.len(), 1);
         assert_eq!(a.auth().list_organizations().unwrap().len(), 1);
@@ -112,6 +125,8 @@ async fn remote_identity() {
             .unwrap();
         assert!(a.require_role(Role::Owner).is_err());
         b.require_role(Role::Owner).unwrap();
+        assert!(b.stripe().organization(&org).is_ok());
+        assert!(a.stripe().organization(&org).is_err());
         b.auth_mut().delete_team(&org, &team).unwrap();
         let old = a.token.clone();
         a.logout().unwrap();
