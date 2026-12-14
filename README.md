@@ -65,6 +65,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 | [Playground](examples/playground) | [Navigation](http://127.0.0.1:3000/guide/routing) | Open the calculator, then go back to restore the scroll position |
 | [Playground](examples/playground) | [Calculator](http://127.0.0.1:3000/pricing) | Change seat counts and billing cycles independently |
 | [Playground](examples/playground) | [Interface kit](http://127.0.0.1:3000/ui) | Toggle switches, dismiss a notice and inspect component source |
+| [Playground](examples/playground) | [Digest builder](http://127.0.0.1:3000/preferences) | Pick sections and audiences, edit the preview and reset the form |
 | [Studio](examples/studio) | [Daymark](http://127.0.0.1:3001/) | Try a private guest workspace or register to save tasks across sessions |
 | [ORM](examples/orm) | [Books API](http://127.0.0.1:3006/api/books?page=1&per_page=1&sort=-title) | Filter, sort and [paginate records](docs/orm.md#sort-and-paginate) on SQLite, PostgreSQL, MySQL or MariaDB |
 

@@ -266,7 +266,7 @@ A `:global(...)` selector can affect the whole document while its template is in
 
 Each component instance owns its mutable state. A change updates expressions that read the changed binding, including through derived values. Assignments in the same handler run in order and the browser applies their UI changes together. For a condition like `enabled && ready`, changing `ready` has no effect while `enabled` is false.
 
-A handler can assign values to mutable names, including compound assignments. Named functions take no arguments. Supported event attributes are `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus` and `onblur`. This is a restricted expression language. It does not execute arbitrary JavaScript or Rust.
+A handler can assign values to mutable names, including compound assignments. Named functions take no arguments. Supported event attributes are `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus`, `onblur`, `onreset` and `ontoggle`. The binding updates before the control's `oninput` or `ontoggle` handler reads it. This is a restricted expression language. It does not execute arbitrary JavaScript or Rust.
 
 Bind `value` to a string or integer and `checked` to a boolean. Keep reactive arithmetic within the safe integer range of JavaScript. Arrays for `{#each}` must be immutable. For client-side filtering, bind `hidden` on each row to a reactive expression. Both branches of reactive conditions are present in the browser. Always decide what a user may access in the server handler.
 
@@ -362,6 +362,36 @@ Use `bind:group` on radio inputs to select one value. On checkboxes it manages a
 Give each option a distinct value and use the same HTML `name` within a group. Use a different name for each independent radio group in a form. Specify the input type literally. The value can be a string, integer or boolean expression. `bind:group` controls the checked state, so leave off `checked`, `bind:checked` and `bind:value`.
 
 The checkbox list appends new selections in click order. Native forms submit checked controls in document order as strings. Read repeated values in a GET request with `query_all.topic`. Server rendering sets the initial checked attributes even without scripting. Use hybrid or client mode for live summaries and programmatic updates.
+
+## Selects, text areas and reset
+
+Try the [digest builder](../examples/playground/app/routes/preferences/page.zidren) at `/preferences` in the Playground. The preview runs locally and sends no email.
+
+```zidren
+<script>
+  let mut note = "Team news"
+  let mut audience = ["Team"]
+  let mut open = false
+</script>
+<form onreset={() => open = false}>
+  <label>Intro <textarea name="note" bind:value={note}></textarea></label>
+  <details bind:open>
+    <summary>Recipients</summary>
+    <select aria-label="Audience" multiple name="audience" bind:value={audience}>
+      <option value="Team">Team members</option>
+      <option value="Leads">Team leads</option>
+    </select>
+  </details>
+  <p>{note} · {audience.join(", ")}</p>
+  <button type="reset">Restore defaults</button>
+</form>
+```
+
+Use a string or integer for a single select and a list of strings for a multiple select. Declare `multiple` statically. User selections in a multiple select follow option order. Use explicit option values when the label differs from the submitted text. Leave the body of a bound textarea empty. Zidren renders the initial text and selected options in server HTML.
+
+In hybrid and client modes a native reset restores the initial values of the form's bound controls, including groups. Cancelling the reset keeps the edits. Use `onreset` for other state such as the open panel above. A `<details>` element exposes its expanded state through `bind:open` and emits `ontoggle` when it changes.
+
+Use `<input type="checkbox" bind:checked={approved} bind:indeterminate={mixed} />` with two mutable booleans for a mixed checkbox. The browser clears the mixed state on user input. Only the checked state affects submission. The mixed appearance needs the browser runtime.
 
 ## Row numbers and empty lists
 
