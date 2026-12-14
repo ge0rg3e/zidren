@@ -1,0 +1,34 @@
+<script>
+  let jobs = resource("/api/jobs", { poll: 1000 })
+</script>
+
+{#await jobs}
+  <p>Loading jobs...</p>
+{:then rows}
+  {#each rows as job (job.id)}
+    <article>
+      <div>
+        <strong>{job.label}</strong>
+        <small>Attempts: {job.attempts}</small>
+        <output>{job.output}</output>
+      </div>
+      <span class="status" data-state={job.status}>{job.status}</span>
+      {#if job.status == "queued"}
+        <form action={actions.cancel}>
+          <input type="hidden" name="id" value={job.id} />
+          <button class="danger">Cancel</button>
+        </form>
+      {/if}
+      {#if job.status == "failed"}
+        <form action={actions.retry}>
+          <input type="hidden" name="id" value={job.id} />
+          <button class="link">Retry</button>
+        </form>
+      {/if}
+    </article>
+  {:else}
+    <p>No jobs yet. Queue your first analysis above.</p>
+  {/each}
+{:catch problem}
+  <p role="alert">{problem.message}</p>
+{/await}

@@ -1,0 +1,48 @@
+<link rel="stylesheet" href="/jobs.css" />
+<main>
+  <header>
+    <div><b class="brand">Z</b> Zidren <span>/</span> Jobs</div>
+    {#if auth.signed_in}
+      <form action={auth.sign_out}><button class="link">Sign out</button></form>
+    {/if}
+  </header>
+  {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+  {#if auth.signed_in}
+    <h1>Text analyzer</h1>
+    <p>Queue a report, then watch the worker process it.</p>
+    <form class="compose" action={actions.analyze}>
+      <label>Text to analyze
+        <textarea name="text" placeholder="Paste a paragraph here" rows="4" required></textarea>
+      </label>
+      <label class="retry"><input name="retry" type="checkbox" value="yes" /> Simulate a failed first attempt</label>
+      <div class="controls">
+        <select name="delay" aria-label="Schedule">
+          <option value="now">Run now</option>
+          <option value="later">In 30 seconds</option>
+        </select>
+        <button>Queue analysis</button>
+      </div>
+    </form>
+    {#if form.success != ""}<aside role="status">{form.success}</aside>{/if}
+    <h2>Recent jobs</h2>
+    <JobList />
+  {:else}
+    <section>
+      <h1>Background jobs</h1>
+      <p>Try scheduled tasks and automatic retries. Your reports are private.</p>
+      <form action={auth.sign_up_email}>
+        <label>Email<input type="email" name="email" autocomplete="username" required /></label>
+        <label>Password<input type="password" minlength="12" name="password" placeholder="12 characters or more" autocomplete="new-password" required /></label>
+        <button>Create account</button>
+      </form>
+      <details>
+        <summary>Already registered?</summary>
+        <form action={auth.sign_in_email}>
+          <label>Email<input type="email" name="email" autocomplete="username" required /></label>
+          <label>Password<input type="password" name="password" autocomplete="current-password" required /></label>
+          <button>Sign in</button>
+        </form>
+      </details>
+    </section>
+  {/if}
+</main>
