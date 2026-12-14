@@ -325,7 +325,43 @@ Text methods work in server, hybrid and client templates. Live updates require h
 | `text.contains(term)` | True if the text contains the substring |
 | `text.starts_with(term)`, `text.ends_with(term)` | True for a matching prefix or suffix |
 
-These methods accept strings. The compiler checks method names and argument counts. A hidden row remains in the browser, so filter private records on the server before rendering the list.
+The compiler checks method names and argument counts. A hidden row remains in the browser, so filter private records on the server before rendering the list.
+
+## List and text methods
+
+| Expression | Result |
+| --- | --- |
+| `items.len()` | Number of items |
+| `items.is_empty()` | True for an empty list |
+| `items.contains(value)` | Exact membership for strings, integers or booleans. The number `2` and the string `"2"` are distinct. |
+| `items.join(", ")` | Combine scalar items with a text separator |
+| `text.split(",")` | Split on a literal separator and keep empty fields |
+| `text.len()`, `text.split("")` | Count Unicode scalar values or return them as a list |
+
+These methods work in initial renders and reactive expressions. For example, `"one,two".split(",").join(" + ")` returns `"one + two"`. A single emoji can contain several Unicode scalar values.
+
+## Radio buttons and checkbox groups
+
+Use `bind:group` on radio inputs to select one value. On checkboxes it manages a list. A selection made in a child component can update a parent's list through a [mutable prop](#two-way-component-bindings).
+
+```zidren
+<script>
+  let mut days = 7
+  let mut topics = ["News"]
+</script>
+
+<label><input type="radio" name="days" value={1} bind:group={days} /> Daily</label>
+<label><input type="radio" name="days" value={7} bind:group={days} /> Weekly</label>
+{#each ["News", "Tips", "Events"] as topic}
+  <label><input type="checkbox" name="topic" value={topic} bind:group={topics} /> {topic}</label>
+{/each}
+<p>Every {days} days · {topics.len()} selected · {topics.join(", ")}</p>
+<button type="button" disabled={topics.is_empty()} onclick={() => topics = []}>Clear</button>
+```
+
+Give each option a distinct value and use the same HTML `name` within a group. Use a different name for each independent radio group in a form. Specify the input type literally. The value can be a string, integer or boolean expression. `bind:group` controls the checked state, so leave off `checked`, `bind:checked` and `bind:value`.
+
+The checkbox list appends new selections in click order. Native forms submit checked controls in document order as strings. Read repeated values in a GET request with `query_all.topic`. Server rendering sets the initial checked attributes even without scripting. Use hybrid or client mode for live summaries and programmatic updates.
 
 ## Row numbers and empty lists
 
