@@ -1,6 +1,14 @@
-use zidren_actions::{Context, Data, Result, invalid, json};
+use serde::Serialize;
+use zidren_actions::{Context, Result, invalid};
 
-pub fn get(ctx: &Context) -> Result<Data> {
+#[derive(Serialize)]
+pub struct Person {
+    id: i64,
+    name: &'static str,
+    team: &'static str,
+}
+
+pub fn get(ctx: &Context) -> Result<Vec<Person>> {
     let query = ctx.query.get("q").unwrap_or_default().trim().to_lowercase();
     if query.chars().count() > 40 {
         return Err(invalid("Use up to 40 characters."));
@@ -11,12 +19,11 @@ pub fn get(ctx: &Context) -> Result<Data> {
         (3, "Mira Chen", "Marketing"),
         (4, "Noah Silva", "Engineering"),
     ];
-    let matches: Vec<_> = people
+    Ok(people
         .into_iter()
         .filter(|(_, name, team)| {
             name.to_lowercase().contains(&query) || team.to_lowercase().contains(&query)
         })
-        .map(|(id, name, team)| json!({ "id": id, "name": name, "team": team }))
-        .collect();
-    Ok(json!(matches))
+        .map(|(id, name, team)| Person { id, name, team })
+        .collect())
 }

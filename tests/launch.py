@@ -66,6 +66,12 @@ def check(page, base):
 
 
 def check_people(page, base):
+    endpoint = base + "/api/people?q=Ada"
+    result = page.request.get(endpoint)
+    assert result.status == 200 and result.headers["x-zidren-csrf"]
+    assert result.json() == [{"id": 1, "name": "Ada Kim", "team": "Design"}]
+    head = page.request.head(endpoint)
+    assert head.status == 200 and head.body() == b""
     errors, requests = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("request", lambda r: requests.append(r.url) if "/api/people?" in r.url else None)
