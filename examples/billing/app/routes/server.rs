@@ -1,4 +1,4 @@
-use zidren_actions::{Context, Data, Result, json};
+use zidren_actions::{Context, Data, Error, Form, Result, invalid, json};
 
 pub fn load(ctx: &Context) -> Result<Data> {
     let Some(user) = &ctx.user else {
@@ -10,5 +10,36 @@ pub fn load(ctx: &Context) -> Result<Data> {
         |row| row.get(0),
     )?;
     let configured = std::env::var("STRIPE_SECRET_KEY").is_ok();
-    Ok(json!({"configured": configured, "receipts": receipts}))
+    let basic = std::env::var("ZIDREN_STRIPE_PLANS")
+        .unwrap_or_default()
+        .split(',')
+        .any(|p| p.trim().starts_with("basic:subscription:"));
+    let projects: i64 = ctx.db.query_row(
+        "SELECT COUNT(*) FROM billing_projects WHERE user_id=?1",
+        [user.id],
+        |r| r.get(0),
+    )?;
+    Ok(
+        json!({"configured": configured, "receipts": receipts, "projects": projects, "basic": basic}),
+    )
+}
+
+pub fn action(ctx: &mut Context, name: &str, _: &Form) -> Result<()> {
+    if name != "create_project" {
+        return Err(Error::Forbidden);
+    }
+    let payments = ctx.payments();
+    payments.require_plan("pro")?;
+    let owner = ctx.require_user()?.id;
+    let limit = payments.limit("projects")?.ok_or(Error::Forbidden)?;
+    // SQLite serializes the count and insertion in this single write.
+    let inserted = ctx.db.execute(
+        "INSERT INTO billing_projects(user_id) SELECT ?1
+         WHERE (SELECT COUNT(*) FROM billing_projects WHERE user_id=?1) < ?2",
+        (owner, limit),
+    )?;
+    if inserted == 0 {
+        return Err(invalid("Project limit reached."));
+    }
+    Ok(())
 }

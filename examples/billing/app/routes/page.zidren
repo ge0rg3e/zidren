@@ -10,6 +10,15 @@
     <h1>Your billing</h1>
     <p>{auth.session.user.email}</p>
     {#if data.configured}
+      {#if payments.has_plan("pro")}
+        <section>
+          <h2>Pro workspace</h2>
+          <p>Projects created: {data.projects}</p>
+          <form action={actions.create_project}><button>Create project</button></form>
+        </section>
+      {:else}
+        {#if payments.has_plan("basic")}<p>Basic plan active</p>{/if}
+      {/if}
       <section>
         <h2>Checkout</h2>
         <p>Review the amount on Stripe before paying.</p>
@@ -36,6 +45,20 @@
                   <button class="link">Keep subscription</button>
                 </form>
               {:else}
+                {#if payments.has_plan("pro") && data.basic}
+                  <form action={stripe.change_plan}>
+                    <input type="hidden" name="subscription" value={sub.id} />
+                    <input type="hidden" name="plan" value="basic" />
+                    <button class="link">Switch to Basic</button>
+                  </form>
+                {/if}
+                {#if payments.has_plan("basic")}
+                  <form action={stripe.change_plan}>
+                    <input type="hidden" name="subscription" value={sub.id} />
+                    <input type="hidden" name="plan" value="pro" />
+                    <button class="link">Switch to Pro</button>
+                  </form>
+                {/if}
                 <form action={stripe.cancel}>
                   <input type="hidden" name="subscription" value={sub.id} />
                   <button class="link">Cancel at period end</button>
