@@ -1,6 +1,6 @@
 # Task scheduling
 
-Use `app/schedule.rs` to queue recurring [background jobs](jobs.md) in Rust. Workers store the next due time in the identity database and check it between jobs. No external scheduler is required.
+Use `app/schedule.rs` to queue recurring [background jobs](jobs.md) in Rust. Workers keep the next due time in [memory, Redis or SQL](cache.md#choose-a-driver) and check it between jobs. No external scheduler is required.
 
 ## Try the demo
 
@@ -8,12 +8,11 @@ Run the [scheduler example](https://github.com/zidren-lab/zidren/tree/main/examp
 
 ```sh
 cd examples/scheduler
-zidren db migrate
 zidren schedule list
 zidren dev
 ```
 
-Open [the dashboard](http://127.0.0.1:3019/). Watch the heartbeat count increase every ten seconds. Close the tab, wait a few seconds and reopen it. The worker keeps running while the server is up. The example also schedules a daily report and a Monday report.
+This demo runs in RAM. Restarting resets its counts. Open [the dashboard](http://127.0.0.1:3019/). Watch the heartbeat count increase every ten seconds. Close the tab, wait a few seconds and reopen it. The worker keeps running while the server is up. The example also schedules a daily report and a Monday report.
 
 ## Create a schedule
 
@@ -22,7 +21,7 @@ Start in an existing Zidren project. Skip the first command if you have a job ha
 ```sh
 zidren make jobs
 zidren make schedule
-zidren db migrate
+zidren dev
 ```
 
 The generators preserve existing files. The generated handler in `app/jobs.rs` handles `count_words`. Each entry in `app/schedule.rs` calls the handler by name and passes JSON input. This example uses the same handler for three schedules.
@@ -62,6 +61,8 @@ The key defaults to the job name. Give each schedule a stable, unique key with `
 
 ## Run and inspect
 
+Use `zidren schedule list` with any driver. In memory mode, the web server runs the schedule itself. Each replica has a separate timer. The other three commands require Redis or SQL.
+
 | Command | Behavior |
 | --- | --- |
 | `zidren schedule list` | Validate definitions and print keys, job names, timing and attempt limits without opening the database or printing inputs |
@@ -69,7 +70,7 @@ The key defaults to the job name. Give each schedule a stable, unique key with `
 | `zidren worker --once` | Check schedules and process at most one due job from the queue |
 | `zidren worker` | Check schedules and process jobs continuously |
 
-In development, `zidren dev` starts the worker automatically. Set `ZIDREN_WORKER=0` to run a separate development worker. In production, run migrations first and supervise a separate worker alongside the web server. The web server alone leaves schedules idle.
+In development, `zidren dev` starts the worker automatically. For Redis or SQL, set `ZIDREN_WORKER=0` to run a separate development worker. In production, these shared drivers require a separate worker. The following example uses SQL. Skip the migration for Redis apps without a database.
 
 ```sh
 zidren build
@@ -78,15 +79,16 @@ zidren build
 ./dist/zidren-app worker
 ```
 
-On Windows use `zidren-app.exe`. To enqueue due work from an external timer use `./dist/zidren-app schedule run`. Keep a worker running to process the queue. All processes must share the [same database settings](jobs.md#production).
+On Windows use `zidren-app.exe`. To enqueue due work from an external timer use `./dist/zidren-app schedule run`. Keep a worker running to process the queue. All processes must share the [same storage settings](jobs.md#production).
 
 ## Restarts and overlap
 
-- A schedule check saves the job and advances its next due time in one transaction. Workers using the same database and definitions can check the same schedule concurrently.
-- After downtime, the worker enqueues at most one job per overdue key. When the previous job is still queued, running or waiting for retry, it skips the missed occurrences.
-- Jobs retain the queue's at-least-once delivery semantics. After a crash or a five-minute lease expiry, another worker can retry the same job. Use the job ID to make external effects idempotent.
+- Memory restarts from the next future occurrence after startup. For shared scheduling across replicas, configure Redis or SQL.
+- Redis and SQL workers save the job and advance its next due time in one transaction. Multiple workers can check the same schedule concurrently when they share the store and definitions.
+- When schedule state survives downtime, the worker enqueues at most one job per overdue key. When the previous job is still queued, running or waiting for retry, it skips the missed occurrences.
+- If the queue survives a crash, another worker can retry the same job after a five-minute lease expires. Use the job ID to make external effects idempotent.
 - Changing the interval or calendar time recalculates the next occurrence. Changing input or attempts applies to future jobs. Existing jobs keep their original values.
-- Removing a definition stops future dispatches once all workers use the new build. Its cursor stays in the database. Reusing the same key and timing resumes that schedule. Choose a new key for an independent schedule.
+- Removing a definition stops future dispatches once all workers use the new build. Its next due time stays in the selected store until the state is cleared. Reusing the same key and timing resumes that schedule. Choose a new key for an independent schedule.
 
 ## Read schedule status
 
@@ -97,6 +99,6 @@ if let Some(row) = state {
 }
 ```
 
-The result is `None` before the first check. `ScheduleStatus` includes the database clock `now`, the next due time `next_at`, the number of jobs queued `dispatches`, the previous job's creation time `last_at` and its `last_status`. Times are Unix seconds. The two optional fields are empty before the first run and after the last job record expires.
+The result is `None` before the first check. `ScheduleStatus` includes the current time from the selected store `now`, the next due time `next_at`, the number of jobs queued `dispatches`, the previous job's creation time `last_at` and its `last_status`. Times are Unix seconds. The two optional fields are empty before the first run and after the last job record expires.
 
 Scheduled jobs run without a user session. They stay out of per-account job history. Schedule metadata is application-wide. Authorize access in your Rust handler and choose keys on the server before sharing any fields with a browser. The demo exposes only three public example schedules and uses [polling](requests.md#poll-for-updates) to update their status.

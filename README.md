@@ -61,6 +61,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 | Directory | Local page | Try it |
 | --- | --- | --- |
 | [Accounts](examples/auth) | [Sign in](http://127.0.0.1:3007/) | Register and sign in using only built-in Zidren forms |
+| [Cache and server state](examples/state) | [Cache playground](http://127.0.0.1:3021/) | [Choose RAM, Redis or SQL](docs/cache.md) and watch a scheduled sample expire |
 | [Task scheduling](examples/scheduler) | [Scheduler](http://127.0.0.1:3019/) | [Schedule recurring jobs](docs/scheduler.md) and watch the next run and job count change |
 | [Background jobs](examples/jobs) | [Text analyzer](http://127.0.0.1:3018/) | [Queue a task](docs/jobs.md), simulate automatic retries and follow progress in place |
 | [Storage](examples/storage) | [File library](http://127.0.0.1:3017/) | [Upload files](docs/storage.md), resize images and revoke temporary links |
@@ -107,13 +108,18 @@ The generators preserve existing files. Edit the new SQL migration before starti
 
 ## Build and run
 
-Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. Backend applications use persistent SQLite by default. Keep the same working directory or specify an absolute `ZIDREN_DB` path. You can also [store authentication and application data together](docs/orm.md#unified-storage) on PostgreSQL, MySQL or MariaDB. Run the executable with the `migrate` argument before serving, then run it without arguments. Never put the database or secrets under `public/`.
+Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. HTTP handlers generated with `HttpContext` run without SQL unless the project adds database features. [Choose memory, Redis or SQL](docs/cache.md) for caching, jobs and schedules in `zidren.toml`. Memory runs jobs inside the server. With Redis or SQL, run a separate `zidren-app worker` process for jobs.
+
+Database applications use persistent SQLite by default. Keep the same working directory or specify an absolute `ZIDREN_DB` path. You can also [store authentication and application data together](docs/orm.md#unified-storage) on PostgreSQL, MySQL or MariaDB. Run the executable with the `migrate` argument before serving, then run it without arguments. Never put the database or secrets under `public/`.
+
+If you construct `zidren::Config` directly in Rust, add `state: None` to existing struct literals for automatic selection. Existing TOML files can omit the option.
 
 - [Component syntax, routing and client state](docs/components.md)
 - [Call local and external JSON APIs with `http()`](docs/requests.md#http-client)
 - [Load reactive data and call typed Rust functions](docs/requests.md#choose-a-request-binding)
 - [Shared state, resources, typed server calls, validation and middleware](docs/launch.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
+- [Cache API, server state drivers and database-free HTTP handlers](docs/cache.md)
 - [Recurring jobs, timing rules and worker coordination](docs/scheduler.md)
 - [Background jobs, delayed execution, workers and retries](docs/jobs.md)
 - [Private storage, file uploads, image processing and temporary links](docs/storage.md)

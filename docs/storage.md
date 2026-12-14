@@ -8,7 +8,6 @@ From the framework checkout, run the [file library](https://github.com/zidren-la
 
 ```sh
 cd examples/storage
-zidren db migrate
 zidren dev
 ```
 

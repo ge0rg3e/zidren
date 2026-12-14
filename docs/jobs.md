@@ -1,6 +1,6 @@
 # Background jobs
 
-Use `ctx.jobs()` to queue work that can finish after a response. An application worker runs your Rust handler and saves its result. Jobs survive restarts and use the identity database.
+Use `ctx.jobs()` to queue work that can finish after a response. An application worker runs your Rust handler and saves its result. Choose [memory, Redis or SQL](cache.md#choose-a-driver) in `zidren.toml`. A project with only `HttpContext` handlers can run jobs entirely in RAM.
 
 For recurring tasks, [define a schedule](scheduler.md) using intervals or UTC calendar times.
 
@@ -10,7 +10,6 @@ From the framework checkout, run the [text analyzer](https://github.com/zidren-l
 
 ```sh
 cd examples/jobs
-zidren db migrate
 zidren dev
 ```
 
@@ -27,9 +26,9 @@ zidren make jobs
 It creates `app/jobs.rs` with a `count_words` handler. Add more job names in the same match. Restart development after changing Rust code.
 
 ```rust
-use zidren_actions::{Context, Data, Job, Result, invalid, json};
+use zidren_actions::{Data, HttpContext, Job, Result, invalid, json};
 
-pub fn handle(_ctx: &Context, job: &Job) -> Result<Data> {
+pub fn handle(_ctx: &HttpContext, job: &Job) -> Result<Data> {
     match job.name.as_str() {
         "count_words" => {
             let text = job.payload["text"].as_str()
@@ -41,7 +40,7 @@ pub fn handle(_ctx: &Context, job: &Job) -> Result<Data> {
 }
 ```
 
-Workers receive a fresh context without a browser session. Use `ctx.orm` for application data. The job carries `id`, `name`, `user_id`, `payload`, `attempt` and `max_attempts`. Recheck the submitting user's access to protected records before processing them.
+Workers receive a fresh context without a browser session. Use `ctx.cache()` for expiring values. Database builds also provide `ctx.orm` for application data. The job carries `id`, `name`, `user_id`, `payload`, `attempt` and `max_attempts`. Recheck the submitting user's access to protected records before processing them.
 
 ## Dispatch a job
 
@@ -102,11 +101,13 @@ let id = ctx.jobs()
 
 ## Read and control jobs
 
-A caller can only see or change jobs owned by their account. Guest identities are rejected. Calls to `dispatch` with no signed-in identity create unowned jobs for server workflows. Guard user-facing actions with `ctx.require_user()?` to prevent anonymous submissions.
+HTTP-only apps scope job history to a browser cookie that expires in one hour. The worker receives `user_id: None`. Keep sensitive work behind authentication.
+
+In database builds, a caller can only see or change jobs owned by their account, including when using RAM or Redis for jobs. Guest identities are rejected. Calls to `dispatch` with no signed-in identity create unowned jobs for server workflows. Guard user-facing actions with `ctx.require_user()?` to prevent anonymous submissions.
 
 | Rust call | Behavior |
 | --- | --- |
-| `ctx.jobs().recent()?` | Return the 25 most recent jobs for the current account |
+| `ctx.jobs().recent()?` | Return the 25 most recent jobs for the current browser or account |
 | `ctx.jobs().get(id)?` | Read a single job, including its JSON output |
 | `ctx.jobs().cancel(id)?` | Cancel a queued job, including one waiting for a retry |
 | `ctx.jobs().retry(id)?` | Requeue a failed job with the same ID and reset its attempt count |
@@ -149,14 +150,18 @@ pub fn get(ctx: &Context) -> Result<Data> {
 
 ## Run workers
 
-When `app/jobs.rs` exists, `zidren dev` starts a worker automatically. Set `ZIDREN_WORKER=0` in the development server environment to run it separately.
+When `app/jobs.rs` exists, `zidren dev` starts a worker automatically. With memory, the worker stays inside the web server in both development and production. Stopping the process discards its queue.
+
+With Redis or SQL, set `ZIDREN_WORKER=0` to run a separate development worker. These commands require shared storage.
 
 - `zidren worker` compiles the project and processes jobs continuously.
 - `zidren worker --once` handles at most one due job and exits, including when nothing is due. A recorded failure or scheduled retry counts as a processed attempt. Inspect job status for its result.
 
 ## Production
 
-Run migrations first. Start the server and worker as separate supervised processes in the same deployment directory.
+Run `zidren build`. Apply migrations only if the application uses SQL. Start the web server. For a memory queue, this also starts the worker. For a Redis or SQL queue, supervise a separate worker alongside the web server.
+
+Here is the complete sequence for the SQL demo. Run the server and worker in separate terminals.
 
 ```sh
 zidren build
@@ -171,8 +176,8 @@ zidren build
 ./dist/zidren-app worker
 ```
 
-Use `zidren-app.exe` on Windows. The standalone worker also accepts `--once`. Every process must use the same database settings. By default the queue uses the SQLite database selected by `ZIDREN_DB`. With `ZIDREN_AUTH_STORAGE=orm`, the queue shares PostgreSQL, MySQL or MariaDB with the identity tables.
+Use `zidren-app.exe` on Windows. The standalone worker also accepts `--once`. Every process must use the same [driver settings](cache.md#choose-a-driver). The database driver uses the SQLite database selected by `ZIDREN_DB`. With `ZIDREN_AUTH_STORAGE=orm`, the queue shares PostgreSQL, MySQL or MariaDB with the identity tables.
 
 > **Delivery guarantees** A worker claims one job at a time for five minutes. A crash or a longer execution can cause a second worker to run the job again. The old attempt cannot overwrite the new claim. Design side effects to be idempotent using the job ID and split longer work into shorter steps.
 
-Workers periodically delete terminal records older than seven days. Completion and cancellation clear the input immediately. Failed jobs retain input for manual retries. Keep secrets, session tokens and large files out of the payload. Pass record IDs and look up current data in the handler.
+Workers clean up finished records after seven days. [Memory and Redis queues](cache.md#worker-behavior-and-limits) can drop finished records earlier to stay within the 256-record limit. Completion and cancellation clear the input immediately. Failed jobs retain input for manual retries. Keep secrets, session tokens and large files out of the payload. Pass record IDs and look up current data in the handler.

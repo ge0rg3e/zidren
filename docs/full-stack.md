@@ -1,5 +1,7 @@
 # Rust handlers and databases
 
+Generated `HttpContext` handlers support APIs, forms, [cache and background jobs](cache.md) without a database. The examples below add SQL.
+
 Use [Zidren ORM](orm.md) through `ctx.orm` for models backed by SQLite, PostgreSQL, MySQL or MariaDB. The examples below use the local SQLite connection `ctx.db`, which stores accounts and sessions by default. See [unified storage](orm.md#unified-storage) for remote authentication and [Launch](launch.md) for middleware, typed Rust calls and field validation.
 
 A route can pair `page.zidren` with `server.rs`. For an existing page, use `zidren make server /` or substitute its route. Zidren compiles the Rust module on the server. No database access code ships to the browser.
