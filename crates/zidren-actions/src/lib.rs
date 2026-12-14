@@ -384,6 +384,16 @@ impl App {
                 if site.passkey_routes.contains(route) {
                     public["passkeys"] = json!(ctx.auth().list_passkeys()?);
                 }
+                if site.subscription_routes.contains(route) {
+                    public["subscriptions"] = if ctx.user.is_some()
+                        && !ctx.is_guest()?
+                        && std::env::var_os("STRIPE_SECRET_KEY").is_some()
+                    {
+                        json!(ctx.stripe().subscriptions()?)
+                    } else {
+                        json!([])
+                    };
+                }
                 if site.session_routes.contains(route) {
                     public["sessions"] = json!(ctx.auth().list_sessions()?);
                 }

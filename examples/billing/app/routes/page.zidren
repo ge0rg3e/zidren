@@ -26,7 +26,7 @@
       </section>
       <section>
         <h2>Subscriptions</h2>
-        {#each data.subscriptions as sub (sub.id)}
+        {#each stripe.subscriptions as sub (sub.id)}
           <article>
             <strong>{sub.status}</strong>
             {#if sub.status == "active" || sub.status == "trialing"}

@@ -306,6 +306,12 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         for field in zidren_compiler::STRIPE_ACTIONS {
             add(field, 3, "Stripe billing form action");
         }
+    } else if prefix.ends_with("stripe.") {
+        add(
+            "subscriptions",
+            10,
+            "Current account's Stripe subscriptions",
+        );
     } else if prefix.ends_with("auth.") {
         if prefix
             .trim_end_matches("auth.")

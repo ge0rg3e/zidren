@@ -174,6 +174,7 @@ pub struct Unit {
     pub reads_organization_audit: bool,
     pub reads_pending_invitations: bool,
     pub reads_sessions: bool,
+    pub reads_subscriptions: bool,
     pub reads_passkeys: bool,
     pub render: Option<zidren_runtime::RenderMode>,
     pub ops: Vec<Op>,
@@ -258,6 +259,7 @@ pub fn compile_with_contracts(
         reads_organization_audit: p.reads_auth.organization_audit.get(),
         reads_pending_invitations: p.reads_auth.pending_invitations.get(),
         reads_sessions: p.reads_auth.sessions.get(),
+        reads_subscriptions: p.reads_auth.subscriptions.get(),
         reads_passkeys: p.reads_auth.passkeys.get(),
         render: p.render,
         ops,
@@ -275,6 +277,7 @@ struct AuthReads {
     organization_audit: Cell<bool>,
     pending_invitations: Cell<bool>,
     sessions: Cell<bool>,
+    subscriptions: Cell<bool>,
     passkeys: Cell<bool>,
 }
 

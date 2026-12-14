@@ -84,6 +84,21 @@ pub(super) fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> 
             let syn::Member::Named(key) = f.member else {
                 bail!("Expected a field name")
             };
+            if matches!(&*f.base, E::Path(base) if base.path.is_ident("stripe"))
+                && !known.contains("stripe")
+            {
+                if key != "subscriptions" {
+                    bail!(
+                        "Expected stripe.subscriptions. Use Stripe actions on <form action={{...}}>"
+                    )
+                }
+                auth.any.set(true);
+                auth.subscriptions.set(true);
+                return Ok(Expr::Field(
+                    Box::new(Expr::Var("$auth".into())),
+                    "subscriptions".into(),
+                ));
+            }
             if matches!(&*f.base, E::Path(base) if base.path.is_ident("auth"))
                 && !known.contains("auth")
             {

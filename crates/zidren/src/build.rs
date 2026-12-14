@@ -511,6 +511,9 @@ if dev || migrate{
             if site.session_routes.contains(route) {
                 writeln!(src, "site.session_routes.insert({route:?}.into());")?;
             }
+            if site.subscription_routes.contains(route) {
+                writeln!(src, "site.subscription_routes.insert({route:?}.into());")?;
+            }
             if let Some(actions) = site.auth_routes.get(route) {
                 let names = actions
                     .iter()

@@ -21,6 +21,7 @@ pub struct Site {
     pub invitation_routes: std::collections::BTreeSet<String>,
     pub passkey_routes: std::collections::BTreeSet<String>,
     pub session_routes: std::collections::BTreeSet<String>,
+    pub subscription_routes: std::collections::BTreeSet<String>,
     pub dev_revision: Option<u128>,
     pub templates: Templates,
     pub routes: Vec<String>,

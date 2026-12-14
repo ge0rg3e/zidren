@@ -10,10 +10,5 @@ pub fn load(ctx: &Context) -> Result<Data> {
         |row| row.get(0),
     )?;
     let configured = std::env::var("STRIPE_SECRET_KEY").is_ok();
-    let subscriptions = if configured {
-        ctx.stripe().subscriptions()?
-    } else {
-        vec![]
-    };
-    Ok(json!({"configured": configured, "subscriptions": subscriptions, "receipts": receipts}))
+    Ok(json!({"configured": configured, "receipts": receipts}))
 }

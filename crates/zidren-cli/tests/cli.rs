@@ -92,7 +92,18 @@ fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
         "{#each auth.pending_invitations as invite (invite.id)}{invite.organization_name}{/each}",
     );
     write(root, "app/routes/inbox/page.zidren", "<Invites />");
+    write(
+        root,
+        "app/components/Billing.zidren",
+        "{#each stripe.subscriptions as sub (sub.id)}{sub.status}{/each}<form action={stripe.portal}></form>",
+    );
+    write(root, "app/routes/billing/page.zidren", "<Billing />");
     let updated = zidren::load(root).unwrap();
+    assert_eq!(updated.subscription_routes, ["/billing".into()].into());
+    assert_eq!(
+        updated.auth_routes["/billing"],
+        ["stripe.portal".into()].into()
+    );
     assert_eq!(updated.invitation_routes, ["/inbox".into()].into());
     assert!(updated.auth_routes["/inbox"].is_empty());
     assert_eq!(updated.organization_audit_routes, ["/audit".into()].into());
