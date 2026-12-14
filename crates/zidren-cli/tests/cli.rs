@@ -402,3 +402,53 @@ fn studio_template_contains_rust_handlers_and_migrations() {
     assert!(root.join("app/routes/account/page.zidren").is_file());
     assert!(zidren::load(&root).is_ok());
 }
+
+#[test]
+fn commands_reject_invalid_calls_before_invoking_cargo() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "zidren.toml", "name='Typed'");
+    write(
+        root,
+        "app/routes/api/quote/api.rs",
+        r#"
+        #[derive(Serialize)]
+        pub struct Quote { total: i64 }
+        pub fn call(_: &Context, seats: i64) -> Result<Quote> { todo!() }
+    "#,
+    );
+    let source = r#"<script>
+    let seats = 2
+    let price = server("/api/quote")
+</script>
+<button onclick={() => price.call(seats)}>Go</button>
+{price.data.total}"#;
+    write(root, "app/routes/page.zidren", source);
+    zidren::load(root).unwrap();
+    for (from, to, message) in [
+        (
+            "price.call(seats)",
+            "price.call()",
+            "Expected price.call(seats)",
+        ),
+        ("seats = 2", "seats = false", "expects integer, found bool"),
+        (
+            "price.data.total",
+            "price.data.missing",
+            "Unknown response field 'missing'",
+        ),
+        ("/api/quote", "/api/typo", "No API route"),
+    ] {
+        write(root, "app/routes/page.zidren", &source.replace(from, to));
+        for command in ["check", "build"] {
+            let result = run(root, &[command]);
+            let error = String::from_utf8_lossy(&result.stderr);
+            assert!(!result.status.success());
+            assert!(
+                error.contains("app/routes/page.zidren:") && error.contains(message),
+                "{error}"
+            );
+            assert!(!root.join(".zidren").exists());
+        }
+    }
+}

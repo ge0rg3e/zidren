@@ -1,0 +1,494 @@
+//! Optional, project-local checks. Only reject mismatches we can establish
+//! without executing user code or guessing the shape of arbitrary JSON.
+use super::{Bindings, Expr, Value};
+use anyhow::{Result, bail, ensure};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use syn::{File, FnArg, Item, ItemFn, Pat, ReturnType, Type, Visibility};
+
+fn function<'a>(file: &'a File, name: &str) -> Option<&'a ItemFn> {
+    file.items.iter().find_map(|item| match item {
+        Item::Fn(f) if f.sig.ident == name && !matches!(f.vis, Visibility::Inherited) => Some(f),
+        _ => None,
+    })
+}
+
+/// The generated POST adapter and the template checker must use identical keys.
+pub fn server_arguments(file: &File) -> Result<Option<Vec<(String, &Type)>>> {
+    let Some(f) = function(file, "call") else {
+        return Ok(None);
+    };
+    ensure!(
+        function(file, "post").is_none(),
+        "Choose either pub fn call or pub fn post"
+    );
+    ensure!(!f.sig.inputs.is_empty(), "call requires a Context argument");
+    let mut args = Vec::new();
+    for arg in f.sig.inputs.iter().skip(1) {
+        let FnArg::Typed(field) = arg else {
+            bail!("Expected named server arguments")
+        };
+        let Pat::Ident(name) = field.pat.as_ref() else {
+            bail!("Expected named server arguments")
+        };
+        args.push((name.ident.to_string(), field.ty.as_ref()));
+    }
+    Ok(Some(args))
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) enum Shape {
+    #[default]
+    Unknown,
+    Text,
+    Integer,
+    Number,
+    Boolean,
+    List(Box<Shape>),
+    Record(Arc<BTreeMap<String, Shape>>),
+}
+
+impl Shape {
+    fn label(&self) -> String {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Text => "String",
+            Self::Integer => "integer",
+            Self::Number => "number",
+            Self::Boolean => "bool",
+            Self::List(item) => return format!("Vec<{}>", item.label()),
+            Self::Record(_) => "object",
+        }
+        .into()
+    }
+    fn accepts(&self, actual: &Self) -> bool {
+        match (self, actual) {
+            (Self::Unknown, _) | (_, Self::Unknown) | (Self::Number, Self::Integer) => true,
+            (Self::List(a), Self::List(b)) => a.accepts(b),
+            (Self::Record(_), Self::Record(_)) => true,
+            _ => self == actual,
+        }
+    }
+    fn field(&self, name: &str) -> Result<Self, String> {
+        match self {
+            Self::Unknown => Ok(Self::Unknown),
+            Self::Record(fields) => fields.get(name).cloned().ok_or_else(|| {
+                let names = fields
+                    .keys()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("Unknown response field '{name}'. Available fields: {names}")
+            }),
+            _ => Err(format!("Cannot read field '{name}' on {}", self.label())),
+        }
+    }
+}
+
+fn first_type(segment: &syn::PathSegment) -> Option<&Type> {
+    let syn::PathArguments::AngleBracketed(args) = &segment.arguments else {
+        return None;
+    };
+    args.args.iter().find_map(|arg| match arg {
+        syn::GenericArgument::Type(t) => Some(t),
+        _ => None,
+    })
+}
+
+#[derive(Default)]
+struct Schema {
+    records: BTreeMap<String, Shape>,
+}
+
+impl Schema {
+    fn shape(&mut self, file: &File, ty: &Type, output: bool) -> Shape {
+        let Type::Path(path) = ty else {
+            return Shape::Unknown;
+        };
+        let Some(segment) = path.path.segments.last() else {
+            return Shape::Unknown;
+        };
+        let name = segment.ident.to_string();
+        match name.as_str() {
+            "String" | "str" => Shape::Text,
+            "bool" => Shape::Boolean,
+            "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8" | "u16" | "u32" | "u64"
+            | "u128" | "usize" => Shape::Integer,
+            "f32" | "f64" => Shape::Number,
+            "Option" | "Vec" | "Box" => {
+                let inner = first_type(segment)
+                    .map(|t| self.shape(file, t, output))
+                    .unwrap_or_default();
+                if name == "Vec" {
+                    Shape::List(Box::new(inner))
+                } else {
+                    inner
+                }
+            }
+            _ if output && path.path.segments.len() == 1 => {
+                if let Some(shape) = self.records.get(&name) {
+                    return shape.clone();
+                }
+                let Some(record) = file.items.iter().find_map(|item| match item {
+                    Item::Struct(s) if s.ident == segment.ident => Some(s),
+                    _ => None,
+                }) else {
+                    return Shape::Unknown;
+                };
+                // Mark recursion before following nested records.
+                self.records.insert(name.clone(), Shape::Unknown);
+                let result = self.record(file, record).unwrap_or_default();
+                self.records.insert(name, result.clone());
+                result
+            }
+            _ => Shape::Unknown,
+        }
+    }
+
+    fn record(&mut self, file: &File, record: &syn::ItemStruct) -> Option<Shape> {
+        let syn::Fields::Named(fields) = &record.fields else {
+            return None;
+        };
+        let mut derived = false;
+        let mut camel = false;
+        for attr in &record.attrs {
+            if attr.path().is_ident("derive") {
+                attr.parse_nested_meta(|meta| {
+                    derived |= meta
+                        .path
+                        .segments
+                        .last()
+                        .is_some_and(|s| s.ident == "Serialize");
+                    Ok(())
+                })
+                .ok()?;
+            } else if attr.path().is_ident("serde") {
+                attr.parse_nested_meta(|meta| {
+                    if !meta.path.is_ident("rename_all") {
+                        return Err(meta.error("dynamic serialization"));
+                    }
+                    match meta.value()?.parse::<syn::LitStr>()?.value().as_str() {
+                        "camelCase" => camel = true,
+                        "snake_case" => (),
+                        _ => return Err(meta.error("other case")),
+                    }
+                    Ok(())
+                })
+                .ok()?;
+            } else if attr.path().is_ident("cfg_attr") {
+                return None;
+            }
+        }
+        if !derived {
+            return None;
+        }
+        let mut properties = BTreeMap::new();
+        for field in &fields.named {
+            let raw = field.ident.as_ref()?.to_string();
+            let raw = raw.strip_prefix("r#").unwrap_or(&raw);
+            let mut key = raw.to_owned();
+            if camel {
+                let mut upper = false;
+                key.clear();
+                for ch in raw.chars() {
+                    if ch == '_' {
+                        upper = true;
+                        continue;
+                    }
+                    key.push(if upper { ch.to_ascii_uppercase() } else { ch });
+                    upper = false;
+                }
+                key.get_mut(..1)?.make_ascii_lowercase();
+            }
+            let mut skip = false;
+            for attr in &field.attrs {
+                if attr.path().is_ident("cfg_attr") {
+                    return None;
+                }
+                if !attr.path().is_ident("serde") {
+                    continue;
+                }
+                attr.parse_nested_meta(|meta| {
+                    if meta.path.is_ident("rename") {
+                        key = meta.value()?.parse::<syn::LitStr>()?.value();
+                    } else if meta.path.is_ident("skip") || meta.path.is_ident("skip_serializing") {
+                        skip = true;
+                    } else if meta.path.is_ident("skip_serializing_if") {
+                        meta.value()?.parse::<syn::LitStr>()?;
+                    } else {
+                        return Err(meta.error("dynamic serialization"));
+                    }
+                    Ok(())
+                })
+                .ok()?;
+            }
+            if !skip {
+                properties.insert(key, self.shape(file, &field.ty, true));
+            }
+        }
+        Some(Shape::Record(Arc::new(properties)))
+    }
+}
+
+struct Contract {
+    inputs: Vec<(String, Shape)>,
+    output: Shape,
+}
+
+#[derive(Default)]
+pub struct Contracts {
+    routes: Vec<String>,
+    handlers: BTreeMap<String, Option<Contract>>,
+}
+
+impl Contracts {
+    pub fn insert(&mut self, route: &str, source: &str) -> Result<()> {
+        let file = syn::parse_file(source)?;
+        let mut schema = Schema::default();
+        let contract = if let Some(args) = server_arguments(&file)? {
+            let inputs = args
+                .into_iter()
+                .map(|(key, t)| (key, schema.shape(&file, t, false)))
+                .collect();
+            let output = match &function(&file, "call").unwrap().sig.output {
+                ReturnType::Type(_, ty) => match ty.as_ref() {
+                    Type::Path(p) => p
+                        .path
+                        .segments
+                        .last()
+                        .filter(|s| s.ident == "Result")
+                        .and_then(first_type)
+                        .map(|t| schema.shape(&file, t, true))
+                        .unwrap_or_default(),
+                    _ => Shape::Unknown,
+                },
+                _ => Shape::Unknown,
+            };
+            Some(Contract { inputs, output })
+        } else if function(&file, "post").is_some() {
+            None // Ordinary JSON POST handlers have no named argument contract.
+        } else {
+            // A GET-only route must still participate in route precedence.
+            self.add_route(route);
+            return Ok(());
+        };
+        self.add_route(route);
+        self.handlers.insert(route.into(), contract);
+        Ok(())
+    }
+
+    fn add_route(&mut self, route: &str) {
+        let key = zidren_router::priority(route);
+        let at = self
+            .routes
+            .partition_point(|r| zidren_router::priority(r) < key);
+        self.routes.insert(at, route.into());
+    }
+
+    fn resolve(&self, path: &str) -> Result<Option<&Contract>, String> {
+        // Frontend-only projects can use a separate same-origin API.
+        if self.routes.is_empty() {
+            return Ok(None);
+        }
+        let decoded = zidren_router::decode(path.split('?').next().unwrap())
+            .ok_or_else(|| format!("Invalid server path '{path}'"))?;
+        let Some((route, _)) = zidren_router::resolve(&self.routes, &decoded) else {
+            return Err(format!(
+                "No API route for server('{path}'). Add an api.rs with pub fn call or post"
+            ));
+        };
+        self.handlers
+            .get(route)
+            .map(Option::as_ref)
+            .ok_or_else(|| format!("API route '{route}' needs pub fn call or post for server()"))
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Types<'a> {
+    pub contracts: Option<&'a Contracts>,
+    calls: BTreeMap<String, (&'a Contract, String)>,
+    vars: BTreeMap<String, Shape>,
+}
+
+impl Types<'_> {
+    pub fn has_servers(&self) -> bool {
+        !self.calls.is_empty()
+    }
+
+    pub fn server(&mut self, name: &str, path: &str) -> Result<(), String> {
+        if let Some(contracts) = self.contracts
+            && let Some(target) = contracts.resolve(path)?
+        {
+            self.calls.insert(name.into(), (target, path.into()));
+            self.vars.insert(
+                name.into(),
+                Shape::Record(Arc::new(BTreeMap::from([
+                    ("data".into(), target.output.clone()),
+                    ("loading".into(), Shape::Boolean),
+                    ("error".into(), Shape::Text),
+                    ("status".into(), Shape::Integer),
+                ]))),
+            );
+        }
+        Ok(())
+    }
+
+    pub fn check_call(&self, name: &str, args: &Bindings) -> Result<(), String> {
+        let Some((contract, path)) = self.calls.get(name) else {
+            return Ok(());
+        };
+        let inputs = &contract.inputs;
+        if args.len() != inputs.len()
+            || args
+                .iter()
+                .any(|(key, _)| !inputs.iter().any(|(k, _)| k == key))
+        {
+            let expected = inputs
+                .iter()
+                .map(|(k, _)| k.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            return Err(format!(
+                "Wrong arguments for {path}. Expected {name}.call({expected})"
+            ));
+        }
+        for (key, expected) in inputs {
+            if let Some(actual) = self.vars.get(key)
+                && !expected.accepts(actual)
+            {
+                return Err(format!(
+                    "Argument '{key}' for {path} expects {}, found {}",
+                    expected.label(),
+                    actual.label()
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn awaited(&mut self, request: &str, branch: &str, name: &str) {
+        if let Some((contract, _)) = self.calls.get(request) {
+            let shape = match branch {
+                "then" => contract.output.clone(),
+                "catch" => Shape::Record(Arc::new(BTreeMap::from([
+                    ("message".into(), Shape::Text),
+                    ("status".into(), Shape::Integer),
+                ]))),
+                _ => return,
+            };
+            self.vars.insert(name.into(), shape);
+        }
+    }
+
+    pub fn each(&mut self, name: &str, list: &Expr) -> Result<(), String> {
+        if self.has_servers()
+            && let Shape::List(inner) = self.infer(list)?
+        {
+            self.vars.insert(name.into(), *inner);
+        }
+        Ok(())
+    }
+
+    pub fn index(&mut self, name: &str) {
+        self.vars.insert(name.into(), Shape::Integer);
+    }
+    pub fn remove(&mut self, name: &str) {
+        self.vars.remove(name);
+    }
+    pub fn declare(&mut self, name: &str, value: &Expr) {
+        if self.contracts.is_some_and(|c| !c.handlers.is_empty()) {
+            self.vars
+                .insert(name.into(), self.infer(value).unwrap_or_default());
+        }
+    }
+
+    pub fn infer(&self, expr: &Expr) -> Result<Shape, String> {
+        use Shape::*;
+        Ok(match expr {
+            Expr::Lit(Value::Text(_)) | Expr::Param(_) | Expr::Query(_, false) => Text,
+            Expr::Lit(Value::Bool(_)) => Boolean,
+            Expr::Lit(Value::Num(_)) => Integer,
+            Expr::Query(_, true) => List(Box::new(Text)),
+            Expr::Var(k) => self.vars.get(k).cloned().unwrap_or_default(),
+            Expr::Field(base, key) => self.infer(base)?.field(key)?,
+            Expr::Not(x) => {
+                self.infer(x)?;
+                Boolean
+            }
+            Expr::Bin(op, left, right) => {
+                let a = self.infer(left)?;
+                let b = self.infer(right)?;
+                match op.as_str() {
+                    "==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||" => Boolean,
+                    "+" if a == Text || b == Text => Text,
+                    _ if a == Integer && b == Integer => Integer,
+                    _ => Unknown,
+                }
+            }
+            Expr::TextMethod(method, base, arg) => {
+                let receiver = self.infer(base)?;
+                if let Some(arg) = arg {
+                    self.infer(arg)?;
+                }
+                match *method {
+                    "trim" | "to_lowercase" | "to_uppercase" | "join" => Text,
+                    "is_empty" | "contains" | "starts_with" | "ends_with" => Boolean,
+                    "len" => Integer,
+                    "split" => List(Box::new(Text)),
+                    "push" | "remove" | "reverse" | "clear" => receiver,
+                    _ => Unknown,
+                }
+            }
+            Expr::Array(items) => {
+                let values = items
+                    .iter()
+                    .map(|x| self.infer(x))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let item = values
+                    .first()
+                    .filter(|first| values.iter().all(|v| v == *first))
+                    .cloned()
+                    .unwrap_or_default();
+                List(Box::new(item))
+            }
+            _ => Unknown,
+        })
+    }
+}
+
+/// Complete the same scoped record fields that the compiler validates. Stop
+/// parsing at the cursor so an incomplete member access still has its locals.
+pub fn response_fields(
+    file: &str,
+    source: &str,
+    signatures: &super::Signatures,
+    contracts: &Contracts,
+    at: usize,
+) -> Option<Vec<(String, String)>> {
+    let before = source.get(..at)?.strip_suffix('.')?;
+    let chain = before
+        .rsplit(|c: char| c != '.' && c != '_' && !c.is_alphanumeric())
+        .next()?;
+    let mut names = chain.split('.');
+    let mut parser = super::Parser::new(file, &source[..at], signatures, String::new());
+    parser.types.contracts = Some(contracts);
+    if parser.script().is_ok() {
+        let _ = parser.nodes(0, true);
+    }
+    let first = names.next()?;
+    if parser.types.calls.contains_key(first) && names.clone().next().is_none() {
+        return None; // Include .call() via normal request completion.
+    }
+    let mut shape = parser.types.vars.get(first)?;
+    for name in names {
+        let Shape::Record(fields) = shape else {
+            return None;
+        };
+        shape = fields.get(name)?;
+    }
+    let Shape::Record(fields) = shape else {
+        return None;
+    };
+    Some(fields.iter().map(|(k, v)| (k.clone(), v.label())).collect())
+}

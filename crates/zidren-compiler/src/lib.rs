@@ -1,4 +1,6 @@
 pub mod codegen;
+mod contracts;
+pub use contracts::{Contracts, response_fields, server_arguments};
 mod events;
 mod expression;
 mod resource;
@@ -219,7 +221,17 @@ pub fn loop_bindings_at<'a>(
 }
 
 pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit> {
+    compile_with_contracts(file, source, signatures, &Contracts::default())
+}
+
+pub fn compile_with_contracts(
+    file: &str,
+    source: &str,
+    signatures: &Signatures,
+    contracts: &Contracts,
+) -> Result<Unit> {
     let mut p = Parser::new(file, source, signatures, scope(file));
+    p.types.contracts = Some(contracts);
     let mut ops = p.script()?;
     ops.extend(p.nodes(0, true)?);
     let mut css = String::new();
@@ -276,6 +288,7 @@ struct Parser<'s> {
     known: BTreeSet<String>,
     mutable: BTreeSet<String>,
     requests: BTreeMap<String, bool>,
+    types: contracts::Types<'s>,
     handlers: BTreeMap<String, Bindings>,
     props: Signature,
     refs: BTreeSet<String>,
@@ -298,6 +311,7 @@ impl<'s> Parser<'s> {
             known: BTreeSet::new(),
             mutable: BTreeSet::new(),
             requests: BTreeMap::new(),
+            types: contracts::Types::default(),
             handlers: BTreeMap::new(),
             props: Signature::new(),
             refs: BTreeSet::new(),
@@ -442,6 +456,9 @@ impl<'s> Parser<'s> {
                         let initial = rest.map(|s| self.expr(s)).transpose()?;
                         self.bind(key)?;
                         self.mutable.insert(key.into());
+                        if let Some(value) = &initial {
+                            self.types.declare(key, value);
+                        }
                         ops.push(Op::Shared(key.into(), path, kind == "context", initial));
                     } else {
                         if mutable
@@ -454,6 +471,9 @@ impl<'s> Parser<'s> {
                             return Err(self.error("Use server with a fixed path and no options"));
                         }
                         self.bind(key)?;
+                        self.types
+                            .server(key, &path)
+                            .map_err(|message| self.error(message))?;
                         self.requests.insert(key.into(), true);
                         ops.push(Op::Resource(key.into(), path, true, 0));
                     }
@@ -466,6 +486,7 @@ impl<'s> Parser<'s> {
                     .unwrap_or(value);
                 let expr = self.expr(value)?;
                 self.bind(key)?;
+                self.types.declare(key, &expr);
                 if mutable {
                     self.mutable.insert(key.into());
                     ops.push(Op::State(key.into(), expr));
@@ -508,6 +529,9 @@ impl<'s> Parser<'s> {
                             }
                             args.push((key.into(), Expr::Var(key.into())));
                         }
+                    }
+                    if let Err(message) = self.types.check_call(target, &args) {
+                        return Err(self.at_source(line, message));
                     }
                     "call"
                 } else {
@@ -571,7 +595,30 @@ impl<'s> Parser<'s> {
         Ok(())
     }
     fn expr(&self, s: &str) -> Result<Expr> {
-        expression::parse(s.trim(), &self.known, &self.reads_auth, false).map_err(|e| self.error(e))
+        let expr = expression::parse(s.trim(), &self.known, &self.reads_auth, false)
+            .map_err(|e| self.error(e))?;
+        if self.types.has_servers() {
+            self.types
+                .infer(&expr)
+                .map_err(|message| self.at_source(s.trim(), message))?;
+        }
+        Ok(expr)
+    }
+
+    // Expressions and handler statements borrow the original source. Use their
+    // byte offset even when braced() already advanced beyond a multiline body.
+    fn at_source(&self, piece: &str, message: String) -> anyhow::Error {
+        let offset = (piece.as_ptr() as usize).wrapping_sub(self.src.as_ptr() as usize);
+        diagnostic(
+            self.file,
+            self.src,
+            if offset < self.src.len() {
+                offset
+            } else {
+                self.pos
+            },
+            message,
+        )
     }
     fn braced(&mut self) -> Result<&'s str> {
         let mut quoted = false;
@@ -672,8 +719,12 @@ impl<'s> Parser<'s> {
                         None => (bindings, None),
                     };
                     self.bind(name)?;
+                    self.types
+                        .each(name, &list)
+                        .map_err(|message| self.error(message))?;
                     if let Some(index) = index {
                         self.bind(index)?;
+                        self.types.index(index);
                     }
                     let mut declarations = 0..0;
                     if let Some(locals) = &mut self.loop_bindings {
@@ -710,8 +761,10 @@ impl<'s> Parser<'s> {
                         }
                     }
                     self.known.remove(name);
+                    self.types.remove(name);
                     if let Some(index) = index {
                         self.known.remove(index);
+                        self.types.remove(index);
                     }
                     let empty = if self.take("{:else}") {
                         self.nodes(depth + 1, root)?
@@ -760,6 +813,7 @@ impl<'s> Parser<'s> {
             if !raw.trim().is_empty() {
                 name = raw.trim();
                 self.bind(name)?;
+                self.types.awaited(request, branch, name);
                 if let Some(locals) = &mut self.loop_bindings {
                     declaration = Some(locals.len());
                     locals.push(LoopBinding {
@@ -777,6 +831,7 @@ impl<'s> Parser<'s> {
             self.loop_bindings.as_mut().unwrap()[index].end = self.pos;
         }
         self.known.remove(name);
+        self.types.remove(name);
         Ok(Op::Each {
             list: Expr::Await(Box::new(Expr::Var(request.into())), branch),
             name: name.into(),

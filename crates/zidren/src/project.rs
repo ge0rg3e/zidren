@@ -7,7 +7,7 @@ use std::{
 };
 use walkdir::WalkDir;
 use zidren_compiler::{
-    Signatures, SlotIndex, compile as compile_template, signature, validate_slots,
+    Contracts, Signatures, SlotIndex, compile_with_contracts, signature, validate_slots,
 };
 use zidren_server::{LiveSite, Site};
 
@@ -119,6 +119,7 @@ pub fn load(root: &Path) -> Result<Site> {
         );
         sources.insert(name.to_owned(), (file, src));
     }
+    let mut contracts = Contracts::default();
     for path in files(&routes)? {
         if path.ends_with("api.rs") {
             let route = format!("/{}", relative(&routes, path.parent().unwrap())?);
@@ -127,6 +128,9 @@ pub fn load(root: &Path) -> Result<Site> {
                 !matches!(route.as_str(), "/_zidren/events" | "/_zidren/csrf"),
                 "Reserved API route {route}"
             );
+            contracts
+                .insert(&route, &fs::read_to_string(&path)?)
+                .with_context(|| path.display().to_string())?;
             site.routes.push(route);
             continue;
         }
@@ -178,7 +182,7 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut slots = SlotIndex::new();
     let mut slot_calls = Vec::new();
     for (name, (file, source)) in sources {
-        let unit = compile_template(&file, &source, &signatures)?;
+        let unit = compile_with_contracts(&file, &source, &signatures, &contracts)?;
         if signatures.contains_key(&name) {
             slots.insert(name.clone(), unit.slots);
         }
