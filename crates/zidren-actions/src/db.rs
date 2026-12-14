@@ -139,6 +139,12 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
             session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
             path TEXT NOT NULL, message TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS zidren_stripe_customers(
+            user_id INTEGER NOT NULL, live INTEGER NOT NULL,
+            request_key TEXT NOT NULL UNIQUE, customer_id TEXT UNIQUE,
+            PRIMARY KEY(user_id,live),
+            FOREIGN KEY(user_id) REFERENCES zidren_users(id) ON DELETE CASCADE
+        );
         CREATE TABLE IF NOT EXISTS zidren_migrations(name TEXT PRIMARY KEY, checksum TEXT NOT NULL);
     ")?;
     // Older invitations remain organization-only. The same migration runs on fresh databases.

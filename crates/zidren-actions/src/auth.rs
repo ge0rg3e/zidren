@@ -34,6 +34,10 @@ pub(super) fn random_token() -> String {
 }
 
 impl Context {
+    /// Access the configured Stripe billing client for this authenticated request.
+    pub fn stripe(&self) -> crate::stripe::Stripe<'_> {
+        crate::stripe::Stripe::new(self)
+    }
     pub(super) fn start(
         db: Connection,
         orm: Orm,

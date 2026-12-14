@@ -256,6 +256,10 @@ version="2"
             include_str!("../../zidren-actions/src/auth.rs"),
         )?;
         write(
+            &dir.join("zidren-actions/src/stripe.rs"),
+            include_str!("../../zidren-actions/src/stripe.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/db.rs"),
             include_str!("../../zidren-actions/src/db.rs"),
         )?;

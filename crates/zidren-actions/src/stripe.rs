@@ -1,0 +1,360 @@
+//! Stripe Checkout, Billing Portal and webhook helpers.
+//!
+//! The secret key is read only on the server from STRIPE_SECRET_KEY. No Stripe
+//! credential or customer lookup is exposed to the browser.
+use super::{Context, Error, Result};
+use reqwest::blocking::Client;
+use rusqlite::OptionalExtension;
+use serde::{Deserialize, Serialize};
+
+const API: &str = "https://api.stripe.com";
+
+#[derive(Clone, Copy, Debug)]
+pub enum StripeMode {
+    Payment,
+    Subscription,
+}
+impl StripeMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Payment => "payment",
+            Self::Subscription => "subscription",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CheckoutSession {
+    pub id: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PortalSession {
+    pub id: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Subscription {
+    pub id: String,
+    #[serde(skip_serializing)]
+    customer: String,
+    pub status: String,
+    pub cancel_at_period_end: bool,
+    pub items: SubscriptionItems,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SubscriptionItems {
+    pub data: Vec<SubscriptionItem>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SubscriptionItem {
+    pub price: StripePrice,
+    pub quantity: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StripePrice {
+    pub id: String,
+}
+
+pub struct Stripe<'a> {
+    ctx: &'a Context,
+    attempt: Option<String>,
+}
+
+fn key() -> Result<String> {
+    let key = std::env::var("STRIPE_SECRET_KEY")
+        .map_err(|_| Error::Internal("Stripe is not configured.".into()))?;
+    if !["sk_test_", "sk_live_", "rk_test_", "rk_live_"]
+        .iter()
+        .any(|prefix| key.starts_with(prefix))
+        || key.len() < 16
+        || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+    {
+        return Err(Error::Internal("Invalid STRIPE_SECRET_KEY.".into()));
+    }
+    Ok(key)
+}
+
+fn live(key: &str) -> bool {
+    key.starts_with("sk_live_") || key.starts_with("rk_live_")
+}
+
+fn client() -> Result<&'static Client> {
+    static CLIENT: std::sync::OnceLock<Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    let built = Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|_| Error::Internal("Stripe client unavailable.".into()))?;
+    Ok(CLIENT.get_or_init(|| built))
+}
+
+impl<'a> Stripe<'a> {
+    pub(crate) fn new(ctx: &'a Context) -> Self {
+        Self { ctx, attempt: None }
+    }
+
+    /// Reuse a unique operation identifier when retrying the same POST.
+    pub fn idempotency_key(mut self, attempt: &str) -> Result<Self> {
+        if attempt.trim().is_empty() || attempt.len() > 255 {
+            return Err(super::invalid("Invalid payment attempt."));
+        }
+        self.attempt = Some(attempt.to_owned());
+        Ok(self)
+    }
+
+    fn call<T: for<'de> Deserialize<'de>>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        fields: &[(&str, &str)],
+        attempt: Option<&str>,
+    ) -> Result<T> {
+        let key = key()?;
+        // The local protocol fixture can never receive a real credential.
+        let base = if cfg!(debug_assertions) && key == "sk_test_zidren_local" {
+            let port = std::env::var("ZIDREN_STRIPE_TEST_PORT")
+                .ok()
+                .and_then(|v| v.parse::<u16>().ok())
+                .ok_or_else(|| Error::Internal("Missing Stripe fixture port.".into()))?;
+            format!("http://127.0.0.1:{port}")
+        } else {
+            API.to_owned()
+        };
+        let mut request = client()?
+            .request(method.clone(), format!("{base}{path}"))
+            .bearer_auth(key);
+        if method == reqwest::Method::POST {
+            let attempt = attempt
+                .or(self.attempt.as_deref())
+                .map(str::to_owned)
+                .unwrap_or_else(super::auth::random_token);
+            let id = self.ctx.require_user()?.id;
+            let scope = super::digest(&format!("{id}:{path}:{attempt}"));
+            request = request
+                .header("Idempotency-Key", format!("zidren-{scope}"))
+                .form(fields);
+        } else {
+            request = request.query(fields);
+        }
+        let response = request
+            .send()
+            .map_err(|_| Error::Internal("Stripe request failed.".into()))?;
+        if !response.status().is_success() {
+            // Provider error bodies can include private request fields.
+            return Err(Error::Internal(format!(
+                "Stripe returned HTTP {}.",
+                response.status().as_u16()
+            )));
+        }
+        serde_json::from_reader(response)
+            .map_err(|_| Error::Internal("Invalid Stripe response.".into()))
+    }
+
+    fn account(&self) -> Result<(i64, i64)> {
+        let id = self.ctx.require_user()?.id;
+        if self.ctx.is_guest()? {
+            return Err(Error::Forbidden);
+        }
+        Ok((id, i64::from(live(&key()?))))
+    }
+
+    fn existing_customer(&self) -> Result<Option<String>> {
+        let account = self.account()?;
+        let customer=self.ctx.identity().query_row(
+            "SELECT customer_id FROM zidren_stripe_customers WHERE user_id=?1 AND live=?2 AND customer_id IS NOT NULL",
+            account, |row| row.get::<_,String>(0)).optional()?;
+        if let Some(id) = &customer {
+            valid_id(id, "cus")?;
+        }
+        Ok(customer)
+    }
+
+    fn customer(&self) -> Result<String> {
+        if let Some(id) = self.existing_customer()? {
+            return Ok(id);
+        }
+        let (user, mode) = self.account()?;
+        let db = self.ctx.identity();
+        // Persist a random per-account key before contacting Stripe, including
+        // across timeouts and concurrent first checkouts. Never hold a DB lock over HTTP.
+        db.execute("INSERT OR IGNORE INTO zidren_stripe_customers(user_id,live,request_key) VALUES(?1,?2,?3)",
+            (user,mode,super::auth::random_token()))?;
+        let attempt: String = db.query_row(
+            "SELECT request_key FROM zidren_stripe_customers WHERE user_id=?1 AND live=?2",
+            (user, mode),
+            |r| r.get(0),
+        )?;
+        #[derive(Deserialize)]
+        struct Customer {
+            id: String,
+        }
+        let customer: Customer = self.call(
+            reqwest::Method::POST,
+            "/v1/customers",
+            &[("metadata[user_id]", &user.to_string())],
+            Some(&attempt),
+        )?;
+        valid_id(&customer.id, "cus")?;
+        db.execute("UPDATE zidren_stripe_customers SET customer_id=?1 WHERE request_key=?2 AND customer_id IS NULL",
+            (&customer.id,attempt))?;
+        self.existing_customer()?.ok_or(Error::Forbidden)
+    }
+
+    pub fn checkout(
+        &self,
+        price_id: &str,
+        mode: StripeMode,
+        quantity: u64,
+        success_url: &str,
+        cancel_url: &str,
+    ) -> Result<CheckoutSession> {
+        valid_id(price_id, "price")?;
+        valid_url(success_url)?;
+        valid_url(cancel_url)?;
+        if !(1..=10_000).contains(&quantity) {
+            return Err(super::invalid("Choose a quantity between 1 and 10000."));
+        }
+        let session: CheckoutSession = self.call(
+            reqwest::Method::POST,
+            "/v1/checkout/sessions",
+            &[
+                ("mode", mode.as_str()),
+                ("line_items[0][price]", price_id),
+                ("line_items[0][quantity]", &quantity.to_string()),
+                ("success_url", success_url),
+                ("cancel_url", cancel_url),
+                ("customer", &self.customer()?),
+            ],
+            None,
+        )?;
+        valid_url(&session.url)?;
+        Ok(session)
+    }
+
+    pub fn portal(&self, return_url: &str) -> Result<PortalSession> {
+        valid_url(return_url)?;
+        let session: PortalSession = self.call(
+            reqwest::Method::POST,
+            "/v1/billing_portal/sessions",
+            &[("customer", &self.customer()?), ("return_url", return_url)],
+            None,
+        )?;
+        valid_url(&session.url)?;
+        Ok(session)
+    }
+
+    pub fn subscriptions(&self) -> Result<Vec<Subscription>> {
+        #[derive(Deserialize)]
+        struct List {
+            data: Vec<Subscription>,
+            has_more: bool,
+        }
+        let Some(customer) = self.existing_customer()? else {
+            return Ok(vec![]);
+        };
+        let mut subscriptions: Vec<Subscription> = vec![];
+        loop {
+            let mut query = vec![
+                ("customer", customer.as_str()),
+                ("status", "all"),
+                ("limit", "100"),
+            ];
+            if let Some(last) = subscriptions.last() {
+                query.push(("starting_after", last.id.as_str()));
+            }
+            let list: List = self.call(reqwest::Method::GET, "/v1/subscriptions", &query, None)?;
+            if list.data.iter().any(|s| s.customer != customer) {
+                return Err(Error::Forbidden);
+            }
+            if list.has_more
+                && (list.data.is_empty()
+                    || list.data.last().map(|s| &s.id) == subscriptions.last().map(|s| &s.id))
+            {
+                return Err(Error::Internal("Invalid Stripe pagination.".into()));
+            }
+            subscriptions.extend(list.data);
+            if !list.has_more {
+                return Ok(subscriptions);
+            }
+        }
+    }
+
+    pub fn cancel_subscription(&self, id: &str, at_period_end: bool) -> Result<Subscription> {
+        self.update_subscription(id, if at_period_end { Some("true") } else { None })
+    }
+
+    pub fn restore_subscription(&self, id: &str) -> Result<Subscription> {
+        self.update_subscription(id, Some("false"))
+    }
+
+    fn update_subscription(&self, id: &str, end: Option<&str>) -> Result<Subscription> {
+        valid_id(id, "sub")?;
+        let customer = self.existing_customer()?.ok_or(Error::Forbidden)?;
+        let path = format!("/v1/subscriptions/{id}");
+        let current: Subscription = self.call(reqwest::Method::GET, &path, &[], None)?;
+        if current.customer != customer || current.id != id {
+            return Err(Error::Forbidden);
+        }
+        match end {
+            Some(value) => self.call(
+                reqwest::Method::POST,
+                &path,
+                &[("cancel_at_period_end", value)],
+                None,
+            ),
+            None => self.call(reqwest::Method::DELETE, &path, &[], None),
+        }
+    }
+}
+
+fn valid_id(value: &str, prefix: &str) -> Result<()> {
+    if !value.starts_with(&format!("{prefix}_"))
+        || value.len() <= prefix.len() + 1
+        || value.len() > 128
+        || !value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    {
+        return Err(super::invalid("Invalid Stripe identifier."));
+    }
+    Ok(())
+}
+
+fn valid_url(value: &str) -> Result<()> {
+    let url =
+        url::Url::parse(value).map_err(|_| super::invalid("Invalid payment redirect URL."))?;
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || !url.has_host()
+        || !(url.scheme() == "https"
+            || (url.scheme() == "http"
+                && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))))
+    {
+        return Err(super::invalid("Payment redirect URLs must use HTTPS."));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn validates_ids_and_redirects_before_remote_requests() {
+        assert!(valid_id("price_test", "price").is_ok());
+        assert!(valid_id("sub_test", "sub").is_ok());
+        assert!(valid_id("cus_test", "price").is_err());
+        assert!(valid_id("price_test/other", "price").is_err());
+        assert!(valid_url("https://example.com/success").is_ok());
+        assert!(valid_url("http://example.com/success").is_err());
+        assert!(valid_url("http://localhost:3000/success").is_ok());
+    }
+}

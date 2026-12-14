@@ -23,6 +23,7 @@ mod passkeys;
 pub use passkeys::PasskeyInfo;
 mod recovery;
 mod sessions;
+mod stripe;
 mod two_factor;
 pub use auth::{Context, User};
 use axum::{
@@ -44,6 +45,10 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
     sync::Arc,
+};
+pub use stripe::{
+    CheckoutSession, PortalSession, Stripe, StripeMode, StripePrice, Subscription,
+    SubscriptionItem, SubscriptionItems,
 };
 pub use two_factor::TwoFactorSetup;
 use zidren_router::{Params, decode, resolve};
