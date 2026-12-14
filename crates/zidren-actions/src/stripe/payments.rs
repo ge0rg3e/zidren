@@ -171,7 +171,16 @@ impl Stripe<'_> {
         let customer = self.customer()?;
         let mode = i64::from(live(&key()?));
         let db = self.ctx.identity();
-        let prefix = format!("{price}:{days}:");
+        let prefix = match &self.discount {
+            None => format!("{price}:{days}:"),
+            Some(discount) => {
+                let (field, value) = discount.field();
+                format!(
+                    "discount:{}:",
+                    crate::digest(&format!("{price}:{days}:{field}:{value}"))
+                )
+            }
+        };
         let attempt = format!("{prefix}{}", random_token());
         db.execute(
             "DELETE FROM zidren_stripe_trials WHERE customer_id=?1 AND live=?2 AND created<?3",
@@ -192,9 +201,7 @@ impl Stripe<'_> {
                 "A trial checkout is pending. Finish it or try again after it expires.",
             ));
         }
-        let session: CheckoutSession = self.call(
-            reqwest::Method::POST,
-            "/v1/checkout/sessions",
+        let session: CheckoutSession = self.checkout_call(
             &[
                 ("mode", "subscription"),
                 ("customer", &customer),

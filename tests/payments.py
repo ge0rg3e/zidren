@@ -70,11 +70,14 @@ class Provider(BaseHTTPRequestHandler):
         elif path.path.startswith("/v1/checkout/sessions/"):
             assert self.command == "GET" and fields == {"expand[]": ["line_items"]}
             sid = path.path.rsplit("/", 1)[1]
-            data = {"id": sid, "customer": "cus_demo", "amount_total": 1500, "currency": "ron",
+            discount = 300 if sid == "cs_demo" else 0
+            data = {"id": sid, "customer": "cus_demo", "amount_total": 1500 - discount, "currency": "ron",
+                    "allow_promotion_codes": True, "amount_subtotal": 1500, "total_details": {"amount_discount": discount},
                     "mode": "payment", "livemode": False, "status": "complete", "payment_status": "paid",
                     "payment_intent": sid.replace("cs_", "pi_"),
                     "line_items": {"has_more": False, "data": [{"price": {"id": self.server.pack_price},
-                                  "currency": "ron", "amount_total": 1500, "quantity": 1}]}}
+                                  "currency": "ron", "amount_total": 1500 - discount, "quantity": 1,
+                                  "amount_subtotal": 1500, "amount_discount": discount}]}}
         elif path.path == "/v1/billing_portal/sessions":
             expected = {"customer": ["cus_demo"], "return_url": [RETURN]}
             if "flow_data[type]" in fields:
@@ -190,11 +193,17 @@ def check(page, base, remote, db):
     assert not remote.calls
     for _ in range(2):
         response = request.post(base, form={**form, "customer": "cus_other", "quantity": "9",
+                                           "coupon": "hacked", "promotion_code": "promo_bad",
                                            "success_url": "https://other.invalid"}, max_redirects=0)
         assert response.status == 303 and response.headers["location"] == CHECKOUT
     assert len(remote.calls) == 3 and remote.calls[1][3] == remote.calls[2][3]
     assert remote.calls[1][2]["mode"] == ["payment"]
     assert remote.calls[1][2]["line_items[0][price]"] == ["price_pack"]
+    assert remote.calls[1][2]["allow_promotion_codes"] == ["true"]
+    assert not any(k.startswith("discounts") for k in remote.calls[1][2])
+    assert request.post(base, form={**form, "plan": "offer"}, max_redirects=0).status == 303
+    assert remote.calls[-1][2]["discounts[0][promotion_code]"] == ["promo_welcome"]
+    assert "allow_promotion_codes" not in remote.calls[-1][2]
     page.get_by_role("button", name="Subscribe to Pro").click()
     page.wait_for_url(CHECKOUT)
     assert remote.calls[-1][2]["mode"] == ["subscription"]
@@ -202,6 +211,8 @@ def check(page, base, remote, db):
     assert remote.calls[-1][3] != remote.calls[1][3]
     assert "subscription_data[trial_period_days]" not in remote.calls[1][2]
     trial = remote.calls[-1]
+    assert trial[2]["discounts[0][coupon]"] == ["launch-25"]
+    assert "allow_promotion_codes" not in trial[2]
     assert trial[2]["subscription_data[trial_period_days]"] == ["14"]
     assert abs(int(trial[2]["expires_at"][0]) - time.time() - 3600) < 60
     retry = {**form, "plan": "pro", "_attempt": "a" * 64}
@@ -257,7 +268,7 @@ def check(page, base, remote, db):
         raw = json.dumps({"id": event, "livemode": live, "type": kind,
                           "data": {"object": {"customer": "cus_demo", "id": "cs_demo",
                                               "payment_status": "paid", "mode": "payment",
-                                              "currency": "ron", "amount_total": 1500,
+                                              "currency": "ron", "amount_total": 1200,
                                               "payment_intent": "pi_demo", **overrides}}}, indent=2).encode()
         digest = hmac.new(SECRET.encode(), timestamp.encode() + b"." + raw, hashlib.sha256).hexdigest()
         response = request.post(url, data=raw + (b" " if change else b""), headers={
@@ -337,7 +348,7 @@ def check(page, base, remote, db):
         conn.execute("""INSERT INTO zidren_credit_orders(session_id,live,customer_id,price_id,amount,currency,credits)
             VALUES('cs_other',0,'cus_demo','price_pack',1500,'ron',2)""")
         conn.commit()
-        other = {"id":"cs_other", "payment_intent":"pi_other"}
+        other = {"id":"cs_other", "payment_intent":"pi_other", "amount_total":1500}
         assert send("evt_pending", payment_status="unpaid", **other).status == 200
         assert send("evt_early", kind="charge.refunded", refunded=True, **other).status == 200
         assert send("evt_later", kind="checkout.session.async_payment_succeeded", **other).status == 200
@@ -417,7 +428,8 @@ if __name__ == "__main__":
         os.environ.update(STRIPE_SECRET_KEY=KEY, STRIPE_WEBHOOK_SECRET=SECRET, ZIDREN_DB=str(db),
                           ZIDREN_STRIPE_TEST_PORT=str(remote.server_port), ZIDREN_STRIPE_RETURN_URL=RETURN,
                           ZIDREN_STRIPE_CREDITS="pack=2", ZIDREN_STRIPE_TRIALS="pro=14,basic=7", ZIDREN_PLAN_LIMITS="pro.projects=1",
-                          ZIDREN_STRIPE_PLANS="pro:subscription:price_pro,pack:payment:price_pack,basic:subscription:price_basic")
+                          ZIDREN_STRIPE_DISCOUNTS="pro=coupon:launch-25,pack=codes,offer=promotion:promo_welcome",
+                          ZIDREN_STRIPE_PLANS="pro:subscription:price_pro,pack:payment:price_pack,basic:subscription:price_basic,offer:payment:price_sale")
         subprocess.run(["zidren", "db", "migrate"], cwd=root, check=True)
         binary = root / ".zidren/dev/target/debug" / ("zidren-app.exe" if os.name == "nt" else "zidren-app")
         with serve([binary], root) as port, sync_playwright() as pw:

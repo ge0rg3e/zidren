@@ -72,7 +72,64 @@ pub struct StripePrice {
     pub id: String,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+enum Discount {
+    Codes,
+    Coupon(String),
+    Promotion(String),
+}
+
+impl Discount {
+    fn field(&self) -> (&'static str, &str) {
+        match self {
+            Self::Codes => ("allow_promotion_codes", "true"),
+            Self::Coupon(id) => ("discounts[0][coupon]", id),
+            Self::Promotion(id) => ("discounts[0][promotion_code]", id),
+        }
+    }
+
+    fn from_rules(rules: &str, plans: &str, name: &str) -> Result<Option<Self>> {
+        if rules.trim().is_empty() {
+            return Ok(None);
+        }
+        let prices = catalog(plans)?;
+        let mut seen = std::collections::BTreeSet::new();
+        let bad = || Error::Internal("Invalid ZIDREN_STRIPE_DISCOUNTS.".into());
+        let mut selected = None;
+        for entry in rules.split(',').map(str::trim) {
+            let (alias, rule) = entry.split_once('=').ok_or_else(bad)?;
+            if !prices.contains_key(alias) || !seen.insert(alias) {
+                return Err(bad());
+            }
+            let discount = if rule == "codes" {
+                Self::Codes
+            } else if let Some(id) = rule.strip_prefix("coupon:") {
+                if id.is_empty()
+                    || id.len() > 128
+                    || !id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                {
+                    return Err(bad());
+                }
+                Self::Coupon(id.to_owned())
+            } else if let Some(id) = rule.strip_prefix("promotion:") {
+                valid_id(id, "promo").map_err(|_| bad())?;
+                Self::Promotion(id.to_owned())
+            } else {
+                return Err(bad());
+            };
+            if alias == name {
+                selected = Some(discount);
+            }
+        }
+        Ok(selected)
+    }
+}
+
+#[derive(Clone)]
 pub struct Stripe<'a> {
+    discount: Option<Discount>,
     ctx: &'a Context,
     attempt: Option<String>,
     organization: Option<String>,
@@ -113,6 +170,7 @@ impl<'a> Stripe<'a> {
     pub(crate) fn new(ctx: &'a Context) -> Self {
         Self {
             ctx,
+            discount: None,
             attempt: None,
             organization: None,
         }
@@ -312,9 +370,7 @@ impl<'a> Stripe<'a> {
         cancel_url: &str,
         customer: &str,
     ) -> Result<T> {
-        self.call(
-            reqwest::Method::POST,
-            "/v1/checkout/sessions",
+        self.checkout_call(
             &[
                 ("mode", mode.as_str()),
                 ("line_items[0][price]", price_id),
@@ -324,6 +380,23 @@ impl<'a> Stripe<'a> {
                 ("customer", customer),
             ],
             None,
+        )
+    }
+
+    fn checkout_call<T: for<'de> Deserialize<'de>>(
+        &self,
+        fields: &[(&str, &str)],
+        attempt: Option<&str>,
+    ) -> Result<T> {
+        let mut params = fields.to_vec();
+        if let Some(discount) = &self.discount {
+            params.push(discount.field());
+        }
+        self.call(
+            reqwest::Method::POST,
+            "/v1/checkout/sessions",
+            &params,
+            attempt,
         )
     }
 
@@ -459,13 +532,24 @@ impl Stripe<'_> {
     /// Start hosted checkout using only a server-configured plan alias.
     pub fn checkout_plan(&self, name: &str) -> Result<CheckoutSession> {
         let plans = configured("ZIDREN_STRIPE_PLANS")?;
-        let (mode, price) = plan(&plans, name)?;
+        let rules = match std::env::var("ZIDREN_STRIPE_DISCOUNTS") {
+            Ok(value) => value,
+            Err(std::env::VarError::NotPresent) => String::new(),
+            Err(_) => return Err(Error::Internal("Invalid ZIDREN_STRIPE_DISCOUNTS.".into())),
+        };
+        let mut checkout = self.clone();
+        checkout.discount = Discount::from_rules(&rules, &plans, name)?;
+        checkout.start_plan(&plans, name)
+    }
+
+    fn start_plan(&self, plans: &str, name: &str) -> Result<CheckoutSession> {
+        let (mode, price) = plan(plans, name)?;
         let back = configured("ZIDREN_STRIPE_RETURN_URL")?;
         let success = std::env::var("ZIDREN_STRIPE_SUCCESS_URL").unwrap_or_else(|_| back.clone());
         if matches!(mode, StripeMode::Subscription) {
             let days = payments::trial_days(
                 &std::env::var("ZIDREN_STRIPE_TRIALS").unwrap_or_default(),
-                &plans,
+                plans,
                 name,
             )?;
             let checked_at = payments::now()?;
@@ -484,7 +568,7 @@ impl Stripe<'_> {
                 return self.trial_checkout(&price, days, &success, &back, checked_at);
             }
         }
-        if let Some(credits) = credits::pack_size(&plans, name)? {
+        if let Some(credits) = credits::pack_size(plans, name)? {
             return self.credit_checkout(&price, credits, &success, &back);
         }
         self.checkout(&price, mode, 1, &success, &back)
@@ -790,6 +874,36 @@ mod tests {
         assert!(verify_signature(body, &format!("t={},v1=00", timestamp - 301), secret).is_err());
         let changed = String::from_utf8_lossy(body).replace("evt_test", "evt_other");
         assert!(verify_signature(changed.as_bytes(), &signature, secret).is_err());
+    }
+
+    #[test]
+    fn discounts_are_exclusive_and_scoped_to_known_plans() {
+        let plans = "pro:subscription:price_P,pack:payment:price_X";
+        let rules = "pro=codes,pack=coupon:launch-25";
+        let parse = |s, alias| Discount::from_rules(s, plans, alias);
+        assert_eq!(parse(rules, "pro").unwrap(), Some(Discount::Codes));
+        assert_eq!(
+            parse(rules, "pack").unwrap().unwrap().field(),
+            ("discounts[0][coupon]", "launch-25")
+        );
+        assert_eq!(
+            parse("pro=promotion:promo_ID", "pro")
+                .unwrap()
+                .unwrap()
+                .field(),
+            ("discounts[0][promotion_code]", "promo_ID")
+        );
+        assert_eq!(parse("pro=codes", "pack").unwrap(), None);
+        for bad in [
+            "missing=codes",
+            "pro=codes,pro=coupon:foo",
+            "pro=promotion:SAVE",
+            "pack=coupon:",
+            "pack=coupon:a/b",
+            "pro=true",
+        ] {
+            assert!(parse(bad, "pro").is_err());
+        }
     }
 
     #[test]

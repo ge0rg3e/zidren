@@ -62,7 +62,12 @@ impl Stripe<'_> {
         if created.customer != customer
             || created.livemode != mode
             || created.mode != "payment"
-            || created.amount_total <= 0
+            || created.amount_total < 0
+            || (created.amount_total == 0
+                && !matches!(
+                    self.discount,
+                    Some(Discount::Coupon(_) | Discount::Promotion(_))
+                ))
             || created.currency.len() != 3
             || !created.currency.bytes().all(|c| c.is_ascii_lowercase())
         {
@@ -99,30 +104,66 @@ struct Order {
 }
 
 impl Order {
-    fn verify(&self, session: &Data, id: &str, mode: bool, intent: &str) -> Result<()> {
+    fn verify(&self, session: &Data, event: &Data, id: &str, mode: bool) -> Result<String> {
         let lines = &session["line_items"];
         let item = &lines["data"][0];
+        let total = session["amount_total"].as_i64().ok_or(Error::Forbidden)?;
+        // A hosted code can change the total after the order was recorded. Only
+        // accept a difference fully accounted for by Stripe on this single item.
+        if total != self.amount || total == 0 {
+            let subtotal = session["amount_subtotal"]
+                .as_i64()
+                .ok_or(Error::Forbidden)?;
+            let discount = session["total_details"]["amount_discount"]
+                .as_i64()
+                .ok_or(Error::Forbidden)?;
+            if total < 0
+                || discount <= 0
+                || total.checked_add(discount) != Some(subtotal)
+                || (total != self.amount
+                    && (session["allow_promotion_codes"] != true || subtotal != self.amount))
+                || item["amount_subtotal"] != subtotal
+                || item["amount_discount"] != discount
+            {
+                return Err(Error::Forbidden);
+            }
+        }
         if session["id"] != id
             || session["livemode"] != mode
             || session["customer"] != self.customer
             || session["mode"] != "payment"
             || session["status"] != "complete"
-            || session["payment_status"] != "paid"
-            || session["payment_intent"] != intent
+            || session["payment_status"] != event["payment_status"]
+            || session["payment_intent"] != event["payment_intent"]
             || session["currency"] != self.currency
-            || session["amount_total"] != self.amount
+            || event["amount_total"] != total
             || lines["has_more"] != false
             || lines["data"].as_array().is_none_or(|v| v.len() != 1)
             || item["quantity"] != 1
             || item["price"]["id"] != self.price
-            || item["amount_total"] != self.amount
+            || item["amount_total"] != total
             || item["currency"] != self.currency
         {
             return Err(Error::Internal(
                 "Credit checkout verification failed.".into(),
             ));
         }
-        Ok(())
+        if total == 0
+            && session["payment_intent"].is_null()
+            && matches!(
+                session["payment_status"].as_str(),
+                Some("paid" | "no_payment_required")
+            )
+        {
+            // No PaymentIntent exists for a free order. Keep the unique settlement marker local.
+            return Ok(format!("free:{}", digest(id)));
+        }
+        if total <= 0 || session["payment_status"] != "paid" {
+            return Err(Error::Forbidden);
+        }
+        let intent = session["payment_intent"].as_str().ok_or(Error::Forbidden)?;
+        valid_id(intent, "pi")?;
+        Ok(intent.to_owned())
     }
 
     fn settle(&self, ctx: &Context, id: &str, mode: i64, intent: &str) -> Result<()> {
@@ -174,7 +215,10 @@ impl StripeEvent {
             self.event_type.as_str(),
             "checkout.session.completed" | "checkout.session.async_payment_succeeded"
         ) || object["mode"] != "payment"
-            || object["payment_status"] != "paid"
+            || !matches!(
+                object["payment_status"].as_str(),
+                Some("paid" | "no_payment_required")
+            )
         {
             return Ok(());
         }
@@ -202,12 +246,7 @@ impl StripeEvent {
             return Ok(());
         };
         valid_id(id, "cs")?;
-        let intent = object["payment_intent"].as_str().ok_or(Error::Forbidden)?;
-        valid_id(intent, "pi")?;
-        if object["customer"] != order.customer
-            || object["amount_total"] != order.amount
-            || object["currency"] != order.currency
-        {
+        if object["customer"] != order.customer || object["currency"] != order.currency {
             return Err(Error::Forbidden);
         }
         let session: Data = ctx.stripe().call(
@@ -216,8 +255,8 @@ impl StripeEvent {
             &[("expand[]", "line_items")],
             None,
         )?;
-        order.verify(&session, id, self.livemode, intent)?;
-        order.settle(ctx, id, mode, intent)
+        let intent = order.verify(&session, object, id, self.livemode)?;
+        order.settle(ctx, id, mode, &intent)
     }
 }
 
@@ -342,8 +381,35 @@ mod tests {
         let session = crate::json!({"id":"cs_A","customer":"cus_A","mode":"payment","livemode":false,
             "status":"complete","payment_status":"paid","payment_intent":"pi_A","currency":"ron","amount_total":200,
             "line_items":{"has_more":false,"data":[{"price":{"id":"price_P"},"quantity":1,"currency":"ron","amount_total":200}]}});
-        let verify = |data: &Data| order.verify(data, "cs_A", false, "pi_A");
+        let verify = |data: &Data| order.verify(data, &session, "cs_A", false);
         verify(&session).unwrap();
+        let mut discounted = session.clone();
+        discounted["allow_promotion_codes"] = true.into();
+        discounted["amount_subtotal"] = 200.into();
+        discounted["amount_total"] = 150.into();
+        discounted["total_details"] = crate::json!({"amount_discount":50});
+        let line = &mut discounted["line_items"]["data"][0];
+        line["amount_subtotal"] = 200.into();
+        line["amount_discount"] = 50.into();
+        line["amount_total"] = 150.into();
+        let check = |data: &Data| order.verify(data, data, "cs_A", false);
+        assert!(verify(&discounted).is_err());
+        assert_eq!(check(&discounted).unwrap(), "pi_A");
+        for key in ["allow_promotion_codes", "amount_subtotal", "total_details"] {
+            let mut bad = discounted.clone();
+            bad[key] = Data::Null;
+            assert!(check(&bad).is_err());
+        }
+        discounted["payment_intent"] = Data::Null;
+        discounted["payment_status"] = "no_payment_required".into();
+        assert!(check(&discounted).is_err());
+        discounted["amount_total"] = 0.into();
+        discounted["total_details"]["amount_discount"] = 200.into();
+        discounted["line_items"]["data"][0]["amount_total"] = 0.into();
+        discounted["line_items"]["data"][0]["amount_discount"] = 200.into();
+        assert!(check(&discounted).unwrap().starts_with("free:"));
+        discounted["line_items"]["data"][0]["amount_discount"] = 199.into();
+        assert!(check(&discounted).is_err());
         for field in [
             "id",
             "customer",
