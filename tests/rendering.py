@@ -76,6 +76,28 @@ def fixture(root):
           <label><input name="topic" type="checkbox" {value} bind:group />{value}</label>
         {/each}""")
     for mode in ("client", "hybrid", "server"):
+        save(f"app/routes/events-{mode}/page.zidren", """
+            <script>
+              let mut note = ""
+              let mut saves = 0
+              let mut submitted = 0
+              let mut parent = 0
+              let mut child = 0
+              let mut spaces = 0
+              fn save() { saves += 1 }
+            </script>
+            <zidren:options render="MODE" />
+            <form id="draft" onsubmit|preventDefault={() => submitted += 1}>
+              <textarea bind:value={note} onkeydown:Enter|ctrl|exact|preventDefault|noRepeat={save}
+                onkeyup:Escape={() => note = ""} onkeydown:Space|once={() => spaces += 1}></textarea>
+              <button>Apply</button>
+              <output>{note.trim()} / {saves} / {submitted} / {spaces}</output>
+            </form>
+            <div id="parent" onclick|self={() => parent += 1}>
+              <button onclick|stopPropagation={() => child += 1}>Nested</button>
+              <span>Other child</span>
+            </div>
+            <strong>{parent} / {child}</strong>""".replace("MODE", mode))
         save(f"app/routes/controls-{mode}/page.zidren", """
             <script>
               let mut note = query.q
@@ -356,6 +378,43 @@ def check_text(page, url, mode):
     assert page.evaluate("document === window.beforeFilter")
 
 
+def check_events(page, url, mode):
+    page.goto(f"{url}/events-{mode}")
+    form = page.locator("#draft")
+    result = form.locator("output")
+    expect(result).to_have_text("/ 0 / 0 / 0")
+    if mode == "server":
+        assert not form.locator("[data-zidren-b]").count()
+        return
+    page.evaluate("window.original = document")
+    note = form.locator("textarea")
+    note.fill("Draft")
+    note.press("Control+Enter")
+    expect(note).to_have_value("Draft")
+    expect(result).to_have_text("Draft / 1 / 0 / 0")
+    for flag in ["isComposing", "repeat", "shiftKey"]:
+        assert note.evaluate("""(node, flag) => node.dispatchEvent(new KeyboardEvent(
+            'keydown', { key:'Enter', ctrlKey:true, cancelable:true, [flag]:true }))""", flag)
+    note.press("Enter")
+    expect(note).to_have_value("Draft\n")
+    note.press("Space")
+    note.press("Space")
+    expect(result).to_have_text("Draft / 1 / 0 / 1")
+    note.press("Escape")
+    expect(note).to_have_value("")
+    form.get_by_text("Apply").click()
+    expect(result).to_have_text("/ 1 / 1 / 1")
+    parent = page.locator("#parent")
+    parent.evaluate("node => { window.bubbles = 0; node.addEventListener('click', () => window.bubbles++); }")
+    parent.get_by_text("Nested").click()
+    assert page.evaluate("window.bubbles") == 0
+    parent.get_by_text("Other child").click()
+    expect(page.locator("strong")).to_have_text("0 / 1")
+    parent.evaluate("node => node.click()")
+    expect(page.locator("strong")).to_have_text("1 / 1")
+    assert page.evaluate("window.original === document && window.bubbles === 2")
+
+
 def check(browser, port):
     url = f"http://127.0.0.1:{port}"
     docs = "/docs/installation"
@@ -381,6 +440,7 @@ def check(browser, port):
     check_bindings(basic, url, "server")
     check_groups(basic, url, "server")
     check_controls(basic, url, "server")
+    check_events(basic, url, "server")
     basic.close()
 
     page = browser.new_page()
@@ -448,6 +508,7 @@ def check(browser, port):
         check_bindings(page, url, mode)
         check_groups(page, url, mode)
         check_controls(page, url, mode)
+        check_events(page, url, mode)
     assert not errors, errors
     page.close()
 

@@ -108,29 +108,39 @@ fn asset(
     gzip(dir, src, path, content.as_bytes())
 }
 
-fn uses_groups(ops: &[zidren_runtime::Op]) -> bool {
+fn uses(ops: &[zidren_runtime::Op], feature: fn(&zidren_runtime::Op) -> bool) -> bool {
     use zidren_runtime::Op;
-    ops.iter().any(|op| match op {
-        Op::Group { .. } => true,
-        Op::Select { body, .. } => uses_groups(body),
-        Op::If(_, yes, no) => uses_groups(yes) || uses_groups(no),
-        Op::Each { body, empty, .. } => uses_groups(body) || uses_groups(empty),
-        Op::Component(_, _, slots) => slots.iter().any(|(_, body)| uses_groups(body)),
-        Op::Slot(_, fallback) => uses_groups(fallback),
-        _ => false,
+    ops.iter().any(|op| {
+        feature(op)
+            || match op {
+                Op::Select { body, .. } => uses(body, feature),
+                Op::If(_, yes, no) => uses(yes, feature) || uses(no, feature),
+                Op::Each { body, empty, .. } => uses(body, feature) || uses(empty, feature),
+                Op::Component(_, _, slots) => slots.iter().any(|(_, body)| uses(body, feature)),
+                Op::Slot(_, fallback) => uses(fallback, feature),
+                _ => false,
+            }
     })
 }
 
+fn bindings(site: &Site) -> String {
+    use zidren_runtime::Op;
+    let active = |feature| site.templates.values().any(|ops| uses(ops, feature));
+    let mut source = include_str!("../../zidren-runtime/src/bindings.js").to_owned();
+    if !active(|op| matches!(op, Op::Group { .. })) {
+        source = source.replace("const enableGroups = true;", "const enableGroups = false;");
+    }
+    if !active(|op| matches!(op, Op::Event(name, _) if name.contains([':', '|']))) {
+        source = source.replace(
+            "const enableEventFilters = true;",
+            "const enableEventFilters = false;",
+        );
+    }
+    source
+}
+
 pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Result<()> {
-    let bindings = include_str!("../../zidren-runtime/src/bindings.js");
-    let without_groups;
-    let bindings = if site.templates.values().any(|ops| uses_groups(ops)) {
-        bindings
-    } else {
-        without_groups =
-            bindings.replace("const enableGroups = true;", "const enableGroups = false;");
-        &without_groups
-    };
+    let bindings = bindings(site);
     let actions = include_str!("../../zidren-runtime/src/actions.js");
     let stripped;
     let actions = if site.auth_routes.values().any(|names| {
@@ -228,6 +238,12 @@ pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prune_unused_event_filters_from_release_runtime() {
+        let output = javascript(&bindings(&Site::default()), true).unwrap();
+        assert!(!output.contains("isComposing") && !output.contains("noRepeat"));
+    }
+
     #[test]
     fn public_scripts_keep_globals_strings_and_licenses() {
         let js = "/*! license */\nfunction shared() { /* removed */ return 'a   b'; }";

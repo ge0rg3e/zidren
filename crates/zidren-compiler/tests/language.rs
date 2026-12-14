@@ -29,6 +29,22 @@ fn rejects_broken_templates() {
     }
 }
 #[test]
+fn validate_event_filters_and_modifiers() {
+    for (attr, expected) in [
+        ("onkeydown:Esc", "Unknown key"),
+        ("onkeydown:Enter:Escape", "Unknown key"),
+        ("oninput:Enter", "Key filters require"),
+        ("onclick|ctrl", "Unsupported modifier"),
+        ("onkeyup|once|once", "Duplicate modifier"),
+        ("onreset|prevent", "Unsupported modifier"),
+        ("onload|once", "Unsupported event"),
+    ] {
+        let src = format!("<script>let mut n = 0</script><button {attr}={{() => n += 1}}/>");
+        assert!(error(&src).contains(expected), "{attr}");
+    }
+}
+
+#[test]
 fn class_directives_reject_invalid_names_and_conditions() {
     for (attr, expected) in [
         ("class:={true}", "Expected class:name"),

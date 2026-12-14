@@ -1,7 +1,9 @@
 pub mod codegen;
+mod events;
 mod expression;
 mod style;
 use anyhow::{Result, anyhow};
+pub use events::{EVENT_MODIFIERS, KEY_MODIFIERS, KEYS};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use zidren_runtime::{Bindings, Expr, Op, Prop, Value};
@@ -886,7 +888,14 @@ impl<'s> Parser<'s> {
             if shorthand {
                 self.skip();
             }
-            let key = self.name()?;
+            let start = self.pos;
+            let mut key = self.name()?;
+            if !component && !shorthand && key.starts_with("on") {
+                while self.take("|") {
+                    self.name()?;
+                }
+                key = &self.src[start..self.pos];
+            }
             if key == "slot"
                 && !shorthand
                 && parent.is_some()
@@ -1012,19 +1021,7 @@ impl<'s> Parser<'s> {
                     return Err(self.error("Use {handler} or {() => state = value}"));
                 }
                 let action = self.braced()?.trim();
-                if !matches!(
-                    event,
-                    "click"
-                        | "input"
-                        | "change"
-                        | "focus"
-                        | "blur"
-                        | "dblclick"
-                        | "toggle"
-                        | "reset"
-                ) {
-                    return Err(self.error(format!("Unsupported event '{event}'")));
-                }
+                events::validate(event).map_err(|message| self.error(message))?;
                 let body = if let Some(source) = action.strip_prefix("() =>") {
                     self.assignments(source)?
                 } else {

@@ -1,5 +1,34 @@
 let queue, navigateAfterAction, listeners, state = new Map();
 const enableGroups = true;
+const enableEventFilters = true;
+
+function listen(node, spec, run, signal) {
+  if (!enableEventFilters || !/[:|]/.test(spec)) {
+    node.addEventListener(spec, run, { signal });
+    return;
+  }
+  const [trigger, ...flags] = spec.split("|");
+  const [type, key] = trigger.split(":");
+  const keyboard = type === "keydown" || type === "keyup";
+  const expected = key === "Space" ? " " : key?.toLowerCase();
+  function handle(event) {
+    if (flags.includes("self") && event.target !== node) return;
+    if (keyboard) {
+      if (event.isComposing || (event.repeat && flags.includes("noRepeat"))) return;
+      if (expected && event.key.toLowerCase() !== expected) return;
+      for (const name of ["ctrl", "alt", "shift", "meta"]) {
+        const required = flags.includes(name);
+        if ((required || flags.includes("exact")) && event[name + "Key"] !== required) return;
+      }
+    }
+    // A non-matching key must not consume a one-shot handler.
+    if (flags.includes("once")) node.removeEventListener(type, handle);
+    if (flags.includes("preventDefault")) event.preventDefault();
+    if (flags.includes("stopPropagation")) event.stopPropagation();
+    run();
+  }
+  node.addEventListener(type, handle, { signal });
+}
 
 function updateHead({title, description, markdown}) {
   document.title = title;
@@ -263,10 +292,10 @@ function mount(program, reset = false) {
           flush();
         }, { signal, capture: true });
       }
-      if (kind === "event") node.addEventListener(key, () => {
+      if (kind === "event") listen(node, key, () => {
         for (const [index, expr] of value) set(index, read(expr));
         flush();
-      }, { signal });
+      }, signal);
       if (kind === "bind") {
         observe(() => update(node, key, get(value)));
         node.addEventListener(key === "open" ? "toggle" : "input", () => {
