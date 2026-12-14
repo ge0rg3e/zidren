@@ -1,0 +1,74 @@
+<link rel="stylesheet" href="/billing.css" />
+<main>
+  <header><strong>Zidren / Billing</strong>
+    {#if auth.signed_in}
+      <form action={auth.sign_out}><button class="link">Sign out</button></form>
+    {/if}
+  </header>
+  {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+  {#if auth.signed_in}
+    <h1>Your billing</h1>
+    <p>{auth.session.user.email}</p>
+    {#if data.configured}
+      <section>
+        <h2>Checkout</h2>
+        <p>Review the amount on Stripe before paying.</p>
+        <div>
+          <form action={stripe.checkout}>
+            <input type="hidden" name="plan" value="pro" />
+            <button>Subscribe to Pro</button>
+          </form>
+          <form action={stripe.checkout}>
+            <input type="hidden" name="plan" value="pack" />
+            <button>Buy a credit pack</button>
+          </form>
+        </div>
+      </section>
+      <section>
+        <h2>Subscriptions</h2>
+        {#each data.subscriptions as sub (sub.id)}
+          <article>
+            <strong>{sub.status}</strong>
+            {#if sub.status == "active" || sub.status == "trialing"}
+              {#if sub.cancel_at_period_end}
+                <form action={stripe.restore}>
+                  <input type="hidden" name="subscription" value={sub.id} />
+                  <button class="link">Keep subscription</button>
+                </form>
+              {:else}
+                <form action={stripe.cancel}>
+                  <input type="hidden" name="subscription" value={sub.id} />
+                  <button class="link">Cancel at period end</button>
+                </form>
+              {/if}
+            {/if}
+          </article>
+        {:else}
+          <p>No subscriptions yet.</p>
+        {/each}
+        <form action={stripe.portal}><button>Open billing portal</button></form>
+      </section>
+      <p>Confirmed checkouts: {data.receipts}</p>
+    {:else}
+      <p>Configure Stripe on the server to try checkout. See docs/payments.md.</p>
+    {/if}
+  {:else}
+    <h1>Billing demo</h1>
+    <p>Create an account to try checkout and manage subscriptions.</p>
+    <section>
+      <form action={auth.sign_up_email}>
+        <label>Email<input type="email" name="email" autocomplete="username" required /></label>
+        <label>Password<input type="password" name="password" minlength="12" autocomplete="new-password" required /></label>
+        <button>Create account</button>
+      </form>
+    </section>
+    <details>
+      <summary>Already registered?</summary>
+      <form action={auth.sign_in_email}>
+        <label>Email<input type="email" name="email" autocomplete="username" required /></label>
+        <label>Password<input type="password" name="password" autocomplete="current-password" required /></label>
+        <button>Sign in</button>
+      </form>
+    </details>
+  {/if}
+</main>
