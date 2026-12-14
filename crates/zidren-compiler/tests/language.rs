@@ -190,6 +190,9 @@ fn component_defaults_and_shorthand_respect_the_contract() {
 #[test]
 fn bound_controls_reject_ambiguous_defaults() {
     for src in [
+        r#"<script>let mut open = true</script><div bind:open/>"#,
+        r#"<script>let mut open = true</script><details open bind:open/>"#,
+        r#"<script>let mut mixed = true</script><input type="text" bind:indeterminate={mixed}/>"#,
         r#"<script>let mut value = ""</script><textarea bind:value>Other</textarea>"#,
         r#"<script>let mut value = ""</script><select bind:value value="extra"></select>"#,
         r#"<script>let mut value = []</script><select multiple={query.kind == "all"} bind:value/>"#,

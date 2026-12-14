@@ -710,7 +710,9 @@ impl Frame<'_, '_> {
                 Op::Event(..) if mode == RenderMode::Server => {}
                 Op::Event(name, body) => self.client.event(name, body, scope, request)?,
                 Op::Bind(attr, k) => {
-                    out.push_str(&attribute(attr, scope.values[k].clone())?);
+                    if attr != "indeterminate" {
+                        out.push_str(&attribute(attr, scope.values[k].clone())?);
+                    }
                     if mode != RenderMode::Server {
                         self.client.bind(attr, k, scope)?;
                     }
@@ -749,7 +751,9 @@ impl Frame<'_, '_> {
                             ));
                         }
                         (_, false) => {
-                            return Err(format!("A select requires a string or integer in '{key}'"));
+                            return Err(format!(
+                                "A select requires a string or integer in '{key}'"
+                            ));
                         }
                     };
                     if mode != RenderMode::Server {

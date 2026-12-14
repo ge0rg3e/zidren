@@ -55,6 +55,10 @@ function update(node, key, value) {
     return;
   }
   if (key === "checked" && "checked" in node) node.checked = value;
+  if (key === "indeterminate") {
+    node.indeterminate = value;
+    return;
+  }
   if (typeof value === "boolean" && /^(disabled|checked|selected|readonly|required|hidden|multiple|autofocus|open|controls|inert|novalidate|autoplay|loop|muted|reversed)$/i.test(key)) {
     node.toggleAttribute(key, value);
     return;
@@ -232,10 +236,15 @@ function mount(program, reset = false) {
     const old = previous.get(key);
     state.set(key, !reset && typeof old === typeof value ? old : value);
   }
+  const forms = new Map();
   // Resolve every target in one DOM traversal, even for long lists.
   for (const node of document.querySelectorAll("[data-zidren-b]")) {
     for (const id of node.getAttribute("data-zidren-b").split(" ")) {
       const [kind, key, value] = program[id];
+      if ((kind === "bind" || (enableGroups && kind === "group")) && node.form) {
+        if (!forms.has(node.form)) forms.set(node.form, new Set());
+        forms.get(node.form).add(kind === "bind" ? value : key);
+      }
       if (kind === "watch") observe(() => update(node, key, read(value)));
       if (enableGroups && kind === "group") {
         const multiple = node.type === "checkbox";
@@ -252,7 +261,7 @@ function mount(program, reset = false) {
             set(key, node.checked ? [...selected, option] : selected.filter(item => item !== option));
           } else if (node.checked) set(key, option);
           flush();
-        }, { signal });
+        }, { signal, capture: true });
       }
       if (kind === "event") node.addEventListener(key, () => {
         for (const [index, expr] of value) set(index, read(expr));
@@ -260,13 +269,21 @@ function mount(program, reset = false) {
       }, { signal });
       if (kind === "bind") {
         observe(() => update(node, key, get(value)));
-        node.addEventListener("input", () => {
+        node.addEventListener(key === "open" ? "toggle" : "input", () => {
           const next = key === "selectedOptions" ? Array.from(node.selectedOptions, option => option.value) :
             typeof get(value) === "number" ? Math.trunc(Number(node[key]) || 0) : node[key];
           set(value, next);
           flush();
-        }, { signal });
+        }, { signal, capture: true });
       }
     }
+  }
+  for (const [form, ids] of forms) {
+    form.addEventListener("reset", event => queueMicrotask(() => {
+      // An enhanced action may have mounted a fresh program during reset.
+      if (signal.aborted || event.defaultPrevented) return;
+      for (const id of ids) set(id, program[id][2]);
+      flush();
+    }), { signal });
   }
 }

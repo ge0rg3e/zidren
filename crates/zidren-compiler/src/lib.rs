@@ -953,9 +953,11 @@ impl<'s> Parser<'s> {
                     group = Some(target);
                 } else if matches!(
                     (tag, attr),
-                    ("input", "value" | "checked") | ("select" | "textarea", "value")
+                    ("input", "value" | "checked" | "indeterminate")
+                        | ("select" | "textarea", "value")
+                        | ("details", "open")
                 ) {
-                    events.push(Op::Bind(attr.into(), target.into()));
+                    events.insert(0, Op::Bind(attr.into(), target.into()));
                 } else {
                     return Err(self.error(format!("Unsupported bind:{attr} on <{tag}>")));
                 }
@@ -1012,7 +1014,14 @@ impl<'s> Parser<'s> {
                 let action = self.braced()?.trim();
                 if !matches!(
                     event,
-                    "click" | "input" | "change" | "focus" | "blur" | "dblclick"
+                    "click"
+                        | "input"
+                        | "change"
+                        | "focus"
+                        | "blur"
+                        | "dblclick"
+                        | "toggle"
+                        | "reset"
                 ) {
                     return Err(self.error(format!("Unsupported event '{event}'")));
                 }
@@ -1041,6 +1050,15 @@ impl<'s> Parser<'s> {
             };
             attrs.push((key.into(), value));
         };
+        if tag == "input"
+            && seen.contains("bind:indeterminate")
+            && !attrs.iter().any(|(k, v)| {
+                k.eq_ignore_ascii_case("type")
+                    && matches!(v, Expr::Lit(Value::Text(t)) if t.eq_ignore_ascii_case("checkbox"))
+            })
+        {
+            return Err(self.error("bind:indeterminate requires a checkbox"));
+        }
         if let Some(key) = group {
             if seen.iter().any(|name| name.eq_ignore_ascii_case("checked"))
                 || seen.contains("bind:checked")

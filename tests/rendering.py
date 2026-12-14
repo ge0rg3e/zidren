@@ -81,6 +81,12 @@ def fixture(root):
               let mut note = query.q
               let mut hour = 18
               let mut areas = ["North", "West"]
+              let mut mixed = true
+              let mut approved = false
+              let mut expanded = true
+              let mut toggled = true
+              let mut resets = 0
+              let mut latest = ""
               fn clear() {
                 note = ""
                 hour = 9
@@ -88,8 +94,10 @@ def fixture(root):
               }
             </script>
             <zidren:options render="MODE" />
-            <form id="controls">
-              <textarea name="note" bind:value={note} aria-label="Note"></textarea>
+            <form id="controls" onreset={() => resets += 1}>
+              <textarea name="note" bind:value={note} aria-label="Note" oninput={() => latest = note}></textarea>
+              <label><input type="checkbox" bind:indeterminate={mixed} bind:checked={approved} />Approval</label>
+              <small>{mixed} {approved} {resets} {latest}</small>
               <select name="hour" bind:value={hour} aria-label="Hour">
                 <option value="9">Morning</option>
                 <option value={18}>Evening</option>
@@ -102,7 +110,13 @@ def fixture(root):
               </select>
               <output>{note.trim()} {hour + 1} {areas.join(",")}</output>
               <button type="button" onclick={clear}>Clear fields</button>
-            </form>""".replace("MODE", mode))
+              <button type="reset">Reset fields</button>
+            </form>
+            <details bind:open={expanded} ontoggle={() => toggled = expanded}>
+              <summary>More info</summary>Details body
+            </details>
+            <strong>{expanded} {toggled}</strong>
+            <button onclick={() => expanded = true}>Expand</button>""".replace("MODE", mode))
         save(f"app/routes/groups-{mode}/page.zidren", """
             <script>
               let mut days = 7
@@ -119,6 +133,7 @@ def fixture(root):
               <Topics bind:group={topics}/>
               <output>{days + 1} / {topics.len()} / {topics.join(", ")} / {topics.contains("Tips")}</output>
               <button type="button" onclick={restore}>Restore</button>
+              <button type="reset">Native reset</button>
               <button disabled={topics.is_empty()}>Send preferences</button>
             </form>""".replace("MODE", mode))
         save(f"app/routes/bind-{mode}/page.zidren", """
@@ -183,9 +198,18 @@ def check_controls(page, url, mode):
     expect(areas).to_have_values(["North", "West"])
     expect(form.locator("output")).to_have_text("</textarea><b>& 19 North,West")
     assert form.evaluate("f => new FormData(f).getAll('area')") == ["North", "West"]
+    expect(page.locator("details")).to_have_attribute("open", "")
     if mode == "server":
         return
+    page.get_by_text("More info", exact=True).click()
+    expect(page.locator("strong")).to_have_text("false false")
+    page.get_by_role("button", name="Expand").click()
+    expect(page.locator("strong")).to_have_text("true true")
+    approval = form.get_by_label("Approval")
+    assert approval.evaluate("input => input.indeterminate")
+    approval.click()
     note.fill("Draft")
+    expect(form.locator("small")).to_have_text("false true 0 Draft")
     hour.select_option("9")
     areas.select_option(["West", "East"])
     expect(form.locator("output")).to_have_text("Draft 10 East,West")
@@ -193,6 +217,16 @@ def check_controls(page, url, mode):
     expect(note).to_have_value("")
     expect(areas).to_have_values([])
     expect(form.locator("output")).to_have_text("10")
+    form.get_by_role("button", name="Reset fields").click()
+    expect(note).to_have_value("\n</textarea><b>&")
+    expect(hour).to_have_value("18")
+    expect(areas).to_have_values(["North", "West"])
+    expect(form.locator("small")).to_have_text("true false 1 Draft")
+    assert approval.evaluate("input => input.indeterminate && !input.checked")
+    note.fill("Keep")
+    form.evaluate("f => { f.addEventListener('reset', e => e.preventDefault(), { once:true }); f.reset(); }")
+    expect(note).to_have_value("Keep")
+    expect(form.locator("output")).to_have_text("Keep 19 North,West")
 
 
 def check_groups(page, url, mode):
@@ -215,6 +249,12 @@ def check_groups(page, url, mode):
         news.check()
         expect(result).to_have_text("2 / 2 / Events, News / false")
         page.get_by_role("button", name="Restore").click()
+        expect(result).to_have_text("8 / 1 / Tips / true")
+        expect(weekly).to_be_checked()
+        expect(events).not_to_be_checked()
+        daily.check()
+        events.check()
+        page.get_by_role("button", name="Native reset").click()
         expect(result).to_have_text("8 / 1 / Tips / true")
         expect(weekly).to_be_checked()
         expect(events).not_to_be_checked()
