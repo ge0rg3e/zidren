@@ -3,6 +3,7 @@ mod contracts;
 pub use contracts::{Contracts, response_fields, server_arguments};
 mod events;
 mod expression;
+mod http;
 mod resource;
 mod style;
 use anyhow::{Result, anyhow};
@@ -274,6 +275,12 @@ struct Children<'a> {
     slots: Vec<(String, Vec<Op>)>,
 }
 
+enum RequestKind {
+    Resource,
+    Server,
+    Http(String),
+}
+
 struct Parser<'s> {
     reads_auth: AuthReads,
     auth_actions: BTreeSet<String>,
@@ -287,7 +294,7 @@ struct Parser<'s> {
     scope: String,
     known: BTreeSet<String>,
     mutable: BTreeSet<String>,
-    requests: BTreeMap<String, bool>,
+    requests: BTreeMap<String, RequestKind>,
     types: contracts::Types<'s>,
     handlers: BTreeMap<String, Bindings>,
     props: Signature,
@@ -425,18 +432,29 @@ impl<'s> Parser<'s> {
                 let key = key.strip_prefix("mut ").unwrap_or(key).trim();
                 let value = val.trim();
                 if let Some((kind, args)) = value.split_once('(')
-                    && matches!(kind, "store" | "context" | "resource" | "server")
+                    && matches!(kind, "store" | "context" | "resource" | "server" | "http")
                 {
                     let args = args
                         .strip_suffix(')')
                         .ok_or_else(|| self.error("Missing closing parenthesis"))?;
+                    if kind == "http" {
+                        if mutable {
+                            return Err(self.error("Declare an HTTP client with let"));
+                        }
+                        let base = http::base(args).map_err(|e| self.error(e))?;
+                        self.bind(key)?;
+                        self.requests.insert(key.into(), RequestKind::Http(base));
+                        ops.push(Op::Http(key.into()));
+                        self.pos += line.len();
+                        continue;
+                    }
                     if kind == "resource" {
                         if mutable {
                             return Err(self.error("Declare a resource with let"));
                         }
                         let op = self.resource(key, args)?;
                         self.bind(key)?;
-                        self.requests.insert(key.into(), false);
+                        self.requests.insert(key.into(), RequestKind::Resource);
                         ops.push(op);
                         self.pos += line.len();
                         continue;
@@ -474,7 +492,7 @@ impl<'s> Parser<'s> {
                         self.types
                             .server(key, &path)
                             .map_err(|message| self.error(message))?;
-                        self.requests.insert(key.into(), true);
+                        self.requests.insert(key.into(), RequestKind::Server);
                         ops.push(Op::Resource(key.into(), path, true, 0));
                     }
                     self.pos += line.len();
@@ -503,15 +521,22 @@ impl<'s> Parser<'s> {
     fn assignments(&self, source: &str) -> Result<Bindings> {
         let mut body = vec![];
         for line in source
-            .split([';', '\n'])
+            .split(http::statements())
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
             if let Some((target, method)) = line.split_once('.')
-                && let Some(server) = self.requests.get(target)
+                && let Some(kind) = self.requests.get(target)
             {
+                if let RequestKind::Http(base) = kind {
+                    let call = self
+                        .http_call(base, method)
+                        .map_err(|e| self.at_source(line, e.to_string()))?;
+                    body.push((target.into(), call));
+                    continue;
+                }
                 let mut args = vec![];
-                let operation = if *server {
+                let operation = if matches!(kind, RequestKind::Server) {
                     let fields = method
                         .strip_prefix("call(")
                         .and_then(|s| s.strip_suffix(')'))
@@ -623,6 +648,7 @@ impl<'s> Parser<'s> {
     fn braced(&mut self) -> Result<&'s str> {
         let mut quoted = false;
         let mut escaped = false;
+        let mut depth = 0;
         for (i, c) in self.rest().char_indices() {
             if escaped {
                 escaped = false;
@@ -631,6 +657,8 @@ impl<'s> Parser<'s> {
             match c {
                 '\\' if quoted => escaped = true,
                 '"' => quoted = !quoted,
+                '{' if !quoted => depth += 1,
+                '}' if !quoted && depth > 0 => depth -= 1,
                 '}' if !quoted => {
                     let s = &self.rest()[..i];
                     self.pos += i + 1;
@@ -683,7 +711,9 @@ impl<'s> Parser<'s> {
                 } else if let Some(name) = raw.strip_prefix("#await ") {
                     let name = name.trim();
                     if !self.requests.contains_key(name) {
-                        return Err(self.error("Expected a resource or server binding in {#await}"));
+                        return Err(
+                            self.error("Expected a resource, server or HTTP binding in {#await}")
+                        );
                     }
                     out.push(self.await_branch(name, "pending", depth, root)?);
                     if !self.take("{:then") {

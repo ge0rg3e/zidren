@@ -5089,6 +5089,7 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "syn 2.0.119",
+ "url",
  "zidren-router",
  "zidren-runtime",
 ]

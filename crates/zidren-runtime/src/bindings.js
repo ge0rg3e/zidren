@@ -2,6 +2,7 @@ let queue, navigateAfterAction, listeners, state = new Map();
 const enableGroups = true;
 const enableLists = true;
 const enableResources = true;
+const enableHttp = true;
 const enableAwait = true;
 const enableDynamicUrls = true;
 const enableEventFilters = true;
@@ -306,11 +307,8 @@ function mount(program, reset = false, navigation = false) {
   const forms = new WeakMap();
   const cache = new Map(), pendingRequests = new Map();
   let token;
-  function resourcePath(id) {
-    const [, template,,,,, inputs] = program[id];
-    if (!inputs?.length) return template;
-    // Read every dependency even if a different parameter is currently invalid.
-    const values = inputs.map(read);
+  function interpolate(template, values) {
+    if (!values?.length) return template;
     let i = 0;
     const query = template.indexOf("?");
     const path = template.replace(/\{[^{}]+\}/g, (_, offset) => {
@@ -327,15 +325,36 @@ function mount(program, reset = false, navigation = false) {
   }
   async function request(id, operation, input, changed = false) {
     if (signal.aborted) return;
-    const [,, initial, write, ttl, debounce] = program[id];
-    if (write && pendingRequests.has(id)) return;
+    const [, template, initial, manual, ttl, debounce, inputs] = program[id];
+    const http = enableHttp && manual && !template;
+    const write = http ? operation !== "GET" : manual;
     const current = pendingRequests.get(id);
+    if (current?.writing) return;
     current?.abort();
     pendingRequests.delete(id);
-    let path = program[id][1];
-    if (enableDynamicUrls) {
+    let path = template, external = false;
+    if (enableDynamicUrls || http) {
       try {
-        path = resourcePath(id);
+        if (http) {
+          path = interpolate(input.$url, input.$params);
+          const url = new URL(path, location.origin);
+          external = !path.startsWith("/");
+          if (external ? (url.protocol !== "https:" &&
+            !(url.protocol === "http:" && ["localhost","127.0.0.1","[::1]"].includes(url.hostname)))
+            : url.origin !== location.origin) throw TypeError();
+          if (url.username || url.password || /^\/_zidren(?:\/|$)/.test(decodeURIComponent(url.pathname))) throw TypeError();
+          for (const [key, value] of Object.entries(input)) {
+            if (!key.startsWith("$params:")) continue;
+            for (const part of Array.isArray(value) ? value : [value]) {
+              if (!["string", "boolean", "number"].includes(typeof part)) throw TypeError();
+              url.searchParams.append(key.slice(8), part);
+            }
+          }
+          path = url.href;
+        } else if (enableDynamicUrls && inputs?.length) {
+          // Read all dependencies even if a parameter is currently invalid.
+          path = interpolate(template, inputs.map(read));
+        }
       } catch {
         set(id, { ...initial, loading:false, error:"Invalid resource parameter" });
         flush();
@@ -356,12 +375,14 @@ function mount(program, reset = false, navigation = false) {
       return;
     }
     const controller = new AbortController();
+    controller.writing = write;
     pendingRequests.set(id, controller);
     const options = { signal:controller.signal, mode:"same-origin", redirect:"error", cache:"no-store" };
     // Reading the old response must not subscribe the calling effect to it.
     const prior = changed ? initial : state.get(id);
     set(id, { ...prior, loading:true, error:"" });
     flush();
+    let timer;
     try {
       if (enableDynamicUrls && changed && debounce) {
         await new Promise(resolve => {
@@ -373,29 +394,57 @@ function mount(program, reset = false, navigation = false) {
         });
         if (controller.signal.aborted || signal.aborted) return;
       }
-      if (write) {
+      if (write && !external) {
         token ??= fetch("/_zidren/csrf", { ...options, signal, headers:{"X-Zidren-Request":"1"} })
           .then(async response => {
             if (!response.ok) throw Error();
             return (await response.json()).csrf;
           });
         const csrf = await token;
-        if (signal.aborted) return;
+        if (controller.signal.aborted || signal.aborted) return;
         if (typeof csrf !== "string" || !csrf) throw Error();
         options.method = "POST";
         options.headers = { "Content-Type":"application/json", "X-Zidren-CSRF":csrf };
-        options.body = JSON.stringify(input);
+        if (!http) options.body = JSON.stringify(input);
+      }
+      if (http) {
+        options.method = operation;
+        if (external) {
+          options.mode = "cors";
+          options.credentials = "omit";
+          options.referrerPolicy = "no-referrer";
+        }
+        const headers = new Headers(options.headers);
+        const body = Object.create(null);
+        for (const [key, value] of Object.entries(input)) {
+          if (key.startsWith("$headers:")) headers.set(key.slice(9), value);
+          else if (!key.startsWith("$")) body[key] = value;
+        }
+        if (write && operation !== "DELETE") {
+          headers.set("Content-Type","application/json");
+          options.body = JSON.stringify(body);
+        }
+        options.headers = headers;
+        if (input.$timeout) timer = setTimeout(() => {
+          if (pendingRequests.get(id) !== controller || signal.aborted) return;
+          controller.abort();
+          pendingRequests.delete(id);
+          set(id, { ...initial, loading:false, error:"Request timed out" });
+          flush();
+        }, input.$timeout);
       }
       const response = await fetch(path, options);
-      const json = await response.json().catch(() => undefined);
+      const json = http && (response.status === 204 || response.status === 205)
+        ? null : await response.json().catch(() => undefined);
       if (controller.signal.aborted || signal.aborted) return;
-      if (response.status === 403) token = undefined;
+      if (!external && response.status === 403) token = undefined;
       if (!response.ok || json === undefined) {
         set(id, { ...initial, loading:false, status:response.status,
-          error:typeof json?.error === "string" && json.error ? json.error : "Request failed" });
+          error:typeof json?.error === "string" && json.error ? json.error :
+            http && typeof json?.message === "string" && json.message ? json.message : "Request failed" });
       } else {
         const value = { data:json, status:response.status, loading:false, error:"" };
-        if (write) cache.clear();
+        if (write && !external) cache.clear();
         else if (ttl) {
           // A live search can produce unbounded distinct URLs on one page.
           cache.delete(path);
@@ -406,9 +455,10 @@ function mount(program, reset = false, navigation = false) {
       }
     } catch {
       if (controller.signal.aborted || signal.aborted) return;
-      if (write) token = undefined;
+      if (write && !external) token = undefined;
       set(id, { ...initial, loading:false, error:"Request failed" });
     } finally {
+      if (timer !== undefined) clearTimeout(timer);
       if (pendingRequests.get(id) === controller) pendingRequests.delete(id);
     }
     flush();

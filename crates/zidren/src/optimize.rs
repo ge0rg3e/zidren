@@ -127,7 +127,15 @@ fn bindings(site: &Site) -> String {
     use zidren_runtime::Op;
     let active = |feature| site.templates.values().any(|ops| uses(ops, feature));
     let mut source = include_str!("../../zidren-runtime/src/bindings.js").to_owned();
-    if !active(|op| matches!(op, Op::Resource(..) | Op::ReactiveResource(..))) {
+    if !active(|op| matches!(op, Op::Http(..))) {
+        source = source.replace("const enableHttp = true;", "const enableHttp = false;");
+    }
+    if !active(|op| {
+        matches!(
+            op,
+            Op::Resource(..) | Op::ReactiveResource(..) | Op::Http(..)
+        )
+    }) {
         source = source.replace(
             "const enableResources = true;",
             "const enableResources = false;",
@@ -290,6 +298,7 @@ mod tests {
         assert!(output.contains("Request failed"));
         assert!(!output.contains("Invalid resource parameter"));
         assert!(!output.contains("encodeURIComponent"));
+        assert!(!output.contains("no-referrer"));
         assert!(!output.contains("\"await\""));
     }
 

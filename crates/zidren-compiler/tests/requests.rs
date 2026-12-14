@@ -2,6 +2,70 @@ use zidren_compiler::{Signatures, compile};
 use zidren_runtime::{Op, Params, ParamsData, RenderMode, Renderer, Templates};
 
 #[test]
+fn http_methods_accept_multiline_objects_and_local_or_external_paths() {
+    let source = r#"<script>
+        let api = http("https://example.org/v1/")
+        let local = http()
+        let id = 23
+        let title = "Draft"
+        fn save() {
+            api.patch("/posts/{id}", {
+                title, visible: true, "note": "Hello; world"
+            }, { headers: { "X-App": "Demo" }, timeout: 5000 })
+        }
+    </script>
+    <button onclick={save}>Patch</button>
+    <button onclick={() => local.get("/api/posts")}>Read</button>
+    <button onclick={() => local.post("/api/posts", { title })}>Create</button>
+    <button onclick={() => api.put("/posts/{id}", { title: title.trim() })}>Replace</button>
+    <button onclick={() => api.delete("/posts/{id}")}>Delete</button>
+    {#await api}Pending{:then result}{result.title}{:catch error}{error.message}{/await}"#;
+    let ops = compile("page", source, &Signatures::new()).unwrap().ops;
+    let code = zidren_compiler::codegen::emit(&ops);
+    assert!(code.contains("https://example.org/v1/posts/{id}"));
+    let templates = Templates::from([("page".into(), ops)]);
+    let renderer = Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    };
+    for mode in [RenderMode::Server, RenderMode::Hybrid, RenderMode::Client] {
+        let page = renderer
+            .fragment_in("page", "", &[], ParamsData::new(), mode)
+            .unwrap();
+        assert!(!page.html.contains("Pending"));
+        assert_eq!(page.program.is_empty(), mode == RenderMode::Server);
+    }
+}
+
+#[test]
+fn http_rejects_invalid_origins_fields_and_managed_headers() {
+    for expr in [
+        r#"api.get("//example.org")"#,
+        r#"api.get("http://example.org")"#,
+        r#"api.get("https://user:pass@example.org")"#,
+        r#"api.get("https://{id}.example.org/")"#,
+        r#"api.get("https://example.org/#fragment")"#,
+        r#"api.get("/api/%2e%2e/example")"#,
+        r#"api.get("/%5fzidren/csrf")"#,
+        r#"api.get("/api/{missing}")"#,
+        r#"api.get("/api", {timeout: 0})"#,
+        r#"api.get("/api", {headers: {"cOoKiE": "secret"}})"#,
+        r#"api.get("/api", {headers: {"X-Zidren-CSRF": "token"}})"#,
+        r#"api.get("/api", {headers: {"X-Key": "x", "x-key": "y"}})"#,
+        r#"api.post("/api", { id, id })"#,
+        r#"api.post("/api", { missing })"#,
+        r#"api.post("/api", { "$url": "/other" })"#,
+        r#"api.trace("/api")"#,
+    ] {
+        let page = format!("<script>let api = http()\nlet id = 1\nfn send() {{ {expr} }}</script>");
+        assert!(
+            compile("page", &page, &Signatures::new()).is_err(),
+            "{expr}"
+        );
+    }
+}
+
+#[test]
 fn dynamic_get_tracks_bindings_and_preserves_static_syntax() {
     let source = r#"<script>
     let mut term = ""

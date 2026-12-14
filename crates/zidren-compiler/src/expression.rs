@@ -30,7 +30,7 @@ pub fn parse(
     }
     lower(expr, known, auth)
 }
-fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> Result<Expr> {
+pub(super) fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> Result<Expr> {
     let sub = |e: Box<E>| lower(*e, known, auth).map(Box::new);
     Ok(match e {
         E::Lit(l) => Expr::Lit(match l.lit {

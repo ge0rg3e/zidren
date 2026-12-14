@@ -8,3 +8,4 @@ zidren-runtime.workspace = true
 zidren-router.workspace = true
 anyhow.workspace = true
 syn.workspace = true
+url = "2"

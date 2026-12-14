@@ -96,6 +96,7 @@ pub enum Prop {
 pub enum Op {
     Shared(String, String, bool, Option<Expr>),
     Resource(String, String, bool, u32),
+    Http(String),
     ReactiveResource(String, String, Vec<Expr>, u32, u32),
     Hook(String, Bindings),
     Head(Bindings),
@@ -723,8 +724,12 @@ impl Frame<'_, '_> {
                         self.client.watch(name, e, scope, request)?
                     }
                 }
-                Op::Resource(k, path, _, ttl) | Op::ReactiveResource(k, path, _, ttl, _) => {
-                    let write = matches!(op, Op::Resource(_, _, true, _));
+                Op::Resource(k, ..) | Op::ReactiveResource(k, ..) | Op::Http(k) => {
+                    let (path, write, ttl) = match op {
+                        Op::Resource(_, path, write, ttl) => (path.as_str(), *write, *ttl),
+                        Op::ReactiveResource(_, path, _, ttl, _) => (path.as_str(), false, *ttl),
+                        _ => ("", true, 0),
+                    };
                     if self.client.prototype {
                         return Err("Declare resources outside a reactive list".into());
                     }

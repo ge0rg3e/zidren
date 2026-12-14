@@ -290,6 +290,10 @@ version="2"
     if dev {
         bundle!("zidren-compiler");
         write(
+            &dir.join("zidren-compiler/src/http.rs"),
+            include_str!("../../zidren-compiler/src/http.rs"),
+        )?;
+        write(
             &dir.join("zidren-compiler/src/contracts.rs"),
             include_str!("../../zidren-compiler/src/contracts.rs"),
         )?;
