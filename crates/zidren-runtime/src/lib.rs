@@ -82,6 +82,14 @@ pub enum Expr {
     Not(Box<Expr>),
 }
 
+/// How a component receives a prop from its caller.
+#[derive(Debug)]
+pub enum Prop {
+    Read(Expr),
+    Initial(Expr),
+    Bind(String),
+}
+
 #[derive(Debug)]
 pub enum Op {
     Head(Bindings),
@@ -91,6 +99,7 @@ pub enum Op {
     Attr(String, Expr),
     Let(String, Expr),
     DefaultProp(String, Expr),
+    MutableProp(String, Option<Expr>),
     State(String, Expr),
     Event(String, Bindings),
     Bind(String, String),
@@ -105,7 +114,7 @@ pub enum Op {
         empty: Vec<Op>,
     },
     RowKey,
-    Component(String, Bindings, Vec<Op>),
+    Component(String, Vec<(String, Prop)>, Vec<Op>),
 }
 
 pub fn local_path(raw: &str) -> bool {
@@ -523,6 +532,11 @@ struct Frame<'a, 'b> {
     client: &'a mut Client,
 }
 impl Frame<'_, '_> {
+    fn supplied(&self, scope: &Scope, key: &str) -> bool {
+        // An implicit request form is not an explicit prop from the caller.
+        scope.values.contains_key(key) && !(key == "form" && self.inherited_form)
+    }
+
     fn run(&mut self, ops: &[Op], scope: &mut Scope, markup: &mut Markup) -> Result<()> {
         let request = self.renderer.request;
         let mode = self.client.fragment.mode;
@@ -577,12 +591,21 @@ impl Frame<'_, '_> {
                         self.client.watch(name, e, scope, request)?
                     }
                 }
-                // An implicit request form is not an explicit prop from the caller.
-                Op::DefaultProp(k, _)
-                    if scope.values.contains_key(k) && !(k == "form" && self.inherited_form) =>
-                {
-                    continue;
+                Op::MutableProp(k, default) => {
+                    if !self.supplied(scope, k) {
+                        let initial = default
+                            .as_ref()
+                            .ok_or_else(|| format!("Missing required prop '{k}'"))?
+                            .evaluate(&scope.values, request)?;
+                        scope.values.insert(k.clone(), initial);
+                    }
+                    // Bound props already point at the caller's state, even across wrappers.
+                    if mode != RenderMode::Server && !scope.refs.contains_key(k) {
+                        let id = self.client.state(self.name, k, &scope.values[k])?;
+                        scope.refs.insert(k.clone(), id);
+                    }
                 }
+                Op::DefaultProp(k, _) if self.supplied(scope, k) => continue,
                 Op::DefaultProp(k, e) | Op::Let(k, e) | Op::State(k, e) => {
                     let value = e.evaluate(&scope.values, request)?;
                     if matches!(op, Op::State(..)) && mode != RenderMode::Server {
@@ -700,15 +723,34 @@ impl Frame<'_, '_> {
                         self.run(children, &mut scope.clone(), &mut inner)?;
                     }
                     let mut props_scope = Scope::default();
-                    for (key, e) in props {
-                        props_scope
-                            .values
-                            .insert(key.clone(), e.evaluate(&scope.values, request)?);
-                        if e.reactive(scope) {
-                            props_scope
-                                .refs
-                                .insert(key.clone(), self.client.derive(e, scope, request)?);
-                        }
+                    for (key, prop) in props {
+                        let value = match prop {
+                            Prop::Bind(source) => {
+                                if mode != RenderMode::Server {
+                                    let id = scope
+                                        .refs
+                                        .get(source)
+                                        .ok_or_else(|| format!("Missing state '{source}'"))?;
+                                    props_scope.refs.insert(key.clone(), *id);
+                                }
+                                scope
+                                    .values
+                                    .get(source)
+                                    .ok_or_else(|| format!("Missing binding '{source}'"))?
+                                    .clone()
+                            }
+                            Prop::Read(e) | Prop::Initial(e) => {
+                                let value = e.evaluate(&scope.values, request)?;
+                                if matches!(prop, Prop::Read(_)) && e.reactive(scope) {
+                                    props_scope.refs.insert(
+                                        key.clone(),
+                                        self.client.derive(e, scope, request)?,
+                                    );
+                                }
+                                value
+                            }
+                        };
+                        props_scope.values.insert(key.clone(), value);
                     }
                     markup.append(&self.renderer.template(
                         name,

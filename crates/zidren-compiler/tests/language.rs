@@ -148,8 +148,8 @@ fn component_defaults_and_shorthand_respect_the_contract() {
         "<script>prop title\nprop subtitle = title\nprop active = false;</script>",
     )
     .unwrap();
-    assert_eq!(card["title"], None);
-    assert_eq!(card["subtitle"].as_deref(), Some("title"));
+    assert_eq!(card["title"].default, None);
+    assert_eq!(card["subtitle"].default.as_deref(), Some("title"));
     let sig = Signatures::from([("Card".into(), card)]);
     let check = |body: &str| {
         compile(
@@ -185,6 +185,55 @@ fn component_defaults_and_shorthand_respect_the_contract() {
     ] {
         assert!(!error(src).is_empty());
     }
+}
+
+#[test]
+fn component_bindings_require_a_mutable_prop_and_a_writable_target() {
+    let field = signature(
+        "Field",
+        "<script>prop mut value\nprop label = \"Field\"</script>",
+    )
+    .unwrap();
+    assert!(field["value"].mutable);
+    assert!(!field["label"].mutable);
+    let sig = Signatures::from([("Field".into(), field)]);
+    let check = |body: &str| {
+        compile(
+            "page",
+            &format!("<script>let mut value = 2\nlet fixed = 3</script>{body}"),
+            &sig,
+        )
+    };
+    for body in [
+        "<Field bind:value />",
+        "<Field bind:value={value} />",
+        "<Field value={fixed} />",
+        "<input bind:value />",
+    ] {
+        assert!(check(body).is_ok(), "{body}");
+    }
+    for (body, message) in [
+        ("<Field />", "Missing required prop"),
+        ("<Field bind:value={fixed}/>", "requires a let mut"),
+        ("<Field bind:value={value + 1}/>", "requires a let mut"),
+        ("<Field bind:value={missing}/>", "requires a let mut"),
+        ("<Field bind:value bind:label={value}/>", "prop mut label"),
+        ("<Field bind:value bind:missing={value}/>", "Unknown prop"),
+        ("<Field bind:value {value}/>", "Duplicate attribute"),
+        ("<Field value={fixed} bind:value/>", "Duplicate attribute"),
+        (
+            "<Field bind:value bind:value={value}/>",
+            "Duplicate attribute",
+        ),
+        ("<input bind:value {value}/>", "Duplicate binding"),
+        ("<div bind:value/>", "Unsupported bind"),
+    ] {
+        assert!(
+            check(body).err().unwrap().to_string().contains(message),
+            "{body}"
+        );
+    }
+    assert!(!error("<script>prop value</script><input bind:value/>").is_empty());
 }
 
 #[test]

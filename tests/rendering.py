@@ -53,7 +53,26 @@ def fixture(root):
           prop title = needle.to_uppercase()
         </script>
         <small {title}>{title}</small>""")
+    save("app/components/Editor.zidren", """
+        <script>
+          prop mut value = "Local"
+          prop label
+        </script>
+        <input aria-label={label} bind:value />
+        <button onclick={() => value = value.to_uppercase()}>Capitalize {label}</button>""")
+    save("app/components/Wrapper.zidren", """
+        <script>prop mut title</script>
+        <Editor label="Nested" bind:value={title} />""")
     for mode in ("client", "hybrid", "server"):
+        save(f"app/routes/bind-{mode}/page.zidren", """
+            <script>let mut title = "Start"</script>
+            <zidren:options render="MODE" />
+            <Wrapper bind:title />
+            <Editor label="Sibling" bind:value={title} />
+            <Editor label="Independent" value={title} />
+            <Editor label="Default" />
+            <strong>{title}</strong>
+            <button onclick={() => title = "Start"}>Reset title</button>""".replace("MODE", mode))
         save(f"app/routes/search-{mode}/page.zidren", """
             <script>
               let mut term = query.q
@@ -84,6 +103,35 @@ def fixture(root):
             {#each ["Școală", "Straße"] as item}
               <article hidden={!item.to_lowercase().contains(needle)}>{item}</article>
             {/each}""".replace("MODE", mode))
+
+
+def check_bindings(page, url, mode):
+    page.goto(f"{url}/bind-{mode}")
+    nested, sibling, independent, local = [page.get_by_label(name, exact=True)
+        for name in ("Nested", "Sibling", "Independent", "Default")]
+    for field in (nested, sibling, independent):
+        expect(field).to_have_value("Start")
+    expect(local).to_have_value("Local")
+    expect(page.locator("strong")).to_have_text("Start")
+    if mode == "server":
+        return
+    page.evaluate("window.originalInput = document.querySelector('[aria-label=Nested]')")
+    nested.fill("<test>")
+    expect(sibling).to_have_value("<test>")
+    expect(page.locator("strong")).to_have_text("<test>")
+    expect(page.locator("strong test")).to_have_count(0)
+    page.get_by_role("button", name="Capitalize Sibling").click()
+    expect(nested).to_have_value("<TEST>")
+    expect(independent).to_have_value("Start")
+    independent.fill("Private")
+    local.fill("Draft")
+    expect(page.locator("strong")).to_have_text("<TEST>")
+    page.get_by_role("button", name="Reset title").click()
+    expect(nested).to_have_value("Start")
+    expect(sibling).to_have_value("Start")
+    expect(independent).to_have_value("Private")
+    expect(local).to_have_value("Draft")
+    assert nested.evaluate("node => node === window.originalInput")
 
 
 def check_text(page, url, mode):
@@ -161,6 +209,7 @@ def check(browser, port):
     basic.goto(url + "/server?q=rust+%2B+css")
     expect(basic.locator("aside")).to_have_text("rust + css")
     check_text(basic, url, "server")
+    check_bindings(basic, url, "server")
     basic.close()
 
     page = browser.new_page()
@@ -225,6 +274,7 @@ def check(browser, port):
     expect(page.locator("main button")).to_have_text("Total 6")
     for mode in ("client", "hybrid"):
         check_text(page, url, mode)
+        check_bindings(page, url, mode)
     assert not errors, errors
     page.close()
 

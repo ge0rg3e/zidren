@@ -1,6 +1,6 @@
 // Emit only compiler-owned constructors. All application strings are
 // escaped as Rust string literals, including text containing quotes.
-use zidren_runtime::{Expr, Op, Value};
+use zidren_runtime::{Expr, Op, Prop, Value};
 
 fn string(s: &str) -> String {
     format!("{s:?}.into()")
@@ -101,6 +101,12 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
             Op::Bind(k, v) => format!("Op::Bind({},{})", string(k), string(v)),
             Op::Let(k, e) => format!("Op::Let({},{})", string(k), expr(e)),
             Op::DefaultProp(k, e) => format!("Op::DefaultProp({},{})", string(k), expr(e)),
+            Op::MutableProp(k, default) => {
+                let value = default
+                    .as_ref()
+                    .map_or_else(|| "None".into(), |e| format!("Some({})", expr(e)));
+                format!("Op::MutableProp({},{value})", string(k))
+            }
             Op::If(e, t, f) => format!(
                 "Op::If({},{},{})",
                 expr(e),
@@ -131,7 +137,18 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
                 )
             }
             Op::Component(k, attrs, children) => {
-                let args = bindings(attrs);
+                let args = attrs
+                    .iter()
+                    .map(|(key, prop)| {
+                        let value = match prop {
+                            Prop::Read(e) => format!("Read({})", expr(e)),
+                            Prop::Initial(e) => format!("Initial({})", expr(e)),
+                            Prop::Bind(name) => format!("Bind({})", string(name)),
+                        };
+                        format!("({},zidren_runtime::Prop::{value})", string(key))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
                 format!(
                     "Op::Component({},vec![{args}],{})",
                     string(k),

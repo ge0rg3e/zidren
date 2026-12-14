@@ -27,7 +27,13 @@ fn declarations(text: &str) -> Vec<Symbol<'_>> {
         let detail = line.trim();
         let pos = start + line.len() - line.trim_start().len();
         start += line.len();
-        for (prefix, kind) in [("let mut ", 13), ("let ", 14), ("prop ", 7), ("fn ", 12)] {
+        for (prefix, kind) in [
+            ("let mut ", 13),
+            ("let ", 14),
+            ("prop mut ", 7),
+            ("prop ", 7),
+            ("fn ", 12),
+        ] {
             if let Some(after) = detail.strip_prefix(prefix) {
                 let name = after.trim_start().split(|c| !ident(c)).next().unwrap();
                 if !name.is_empty() {
@@ -88,9 +94,12 @@ const BUILTINS: &[(&str, &str)] = &[
 fn component_detail(project: &Project, name: &str) -> String {
     let props = project.signatures[name]
         .iter()
-        .map(|(name, default)| match default {
-            None => name.clone(),
-            Some(value) => format!("{name} = {value}"),
+        .map(|(name, spec)| {
+            let prefix = if spec.mutable { "mut " } else { "" };
+            match &spec.default {
+                None => format!("{prefix}{name}"),
+                Some(value) => format!("{prefix}{name} = {value}"),
+            }
         })
         .collect::<Vec<_>>()
         .join(", ");
@@ -186,21 +195,43 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
     {
         let name = tag.split_whitespace().next().unwrap_or_default();
         if let Some(props) = project.signatures.get(name) {
-            for (prop, default) in props {
-                if !tag.split_whitespace().any(|token| {
-                    token.split('=').next() == Some(prop)
+            for (prop, spec) in props {
+                if tag.split_whitespace().any(|token| {
+                    token
+                        .strip_prefix("bind:")
+                        .unwrap_or(token)
+                        .split('=')
+                        .next()
+                        == Some(prop)
                         || token.strip_prefix('{').and_then(|s| s.strip_suffix('}')) == Some(prop)
                 }) {
-                    if let Some(value) = default {
-                        add(
-                            prop,
-                            10,
-                            &format!("Optional component prop (default: {value})"),
-                        );
-                    } else {
-                        add(prop, 10, "Required component prop");
-                    }
+                    continue;
                 }
+                if tag.ends_with("bind:") {
+                    if spec.mutable {
+                        add(prop, 10, "Two-way component binding");
+                    }
+                    continue;
+                }
+                if spec.mutable {
+                    add(&format!("bind:{prop}"), 10, "Two-way component binding");
+                }
+                if let Some(value) = &spec.default {
+                    add(
+                        prop,
+                        10,
+                        &format!("Optional component prop (default: {value})"),
+                    );
+                } else {
+                    add(prop, 10, "Required component prop");
+                }
+            }
+        } else if tag.ends_with("bind:") {
+            if matches!(name, "input" | "select" | "textarea") {
+                add("value", 10, "Bind a form value");
+            }
+            if name == "input" {
+                add("checked", 10, "Bind a checkbox");
             }
         } else if tag.ends_with("class:") {
             for symbol in symbols.iter().filter(|s| s.kind != 12) {
@@ -301,11 +332,13 @@ pub(super) fn answer(server: &Server, method: &str, params: &Json) -> Option<Jso
     let word = |c| ident(c) || c == ':';
     let start = text[..at].trim_end_matches(word).len();
     let end = text.len() - text[at..].trim_start_matches(word).len();
-    let start = if text[start..end].starts_with("class:")
-        && at >= start + "class:".len()
+    let start = if let Some(prefix) = ["class:", "bind:"]
+        .into_iter()
+        .find(|p| text[start..end].starts_with(p))
+        && at >= start + prefix.len()
         && !text[end..].trim_start().starts_with(['=', '-'])
     {
-        start + "class:".len()
+        start + prefix.len()
     } else {
         start
     };

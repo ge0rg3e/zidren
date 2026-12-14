@@ -18,11 +18,13 @@ def main(root):
         path.parent.mkdir(parents=True)
     (root / "zidren.toml").write_text('name = "editor"')
     card.write_text("<script>prop title\nprop subtitle = title</script><div>{subtitle}</div>")
+    (card.parent / "Toggle.zidren").write_text(
+        "<script>prop mut checked = false\nprop label</script><input type=\"checkbox\" bind:checked />")
     page.write_text("<p>Saved text</p>")
     uri = page.as_uri()
     if os.name == "nt":
         uri = uri.replace(":", "%3A").replace("file%3A", "file:")
-    source = '<script>\r\n  let name = params.slug\r\n</script>\r\n🎯ă<Card title={name}/>'
+    source = '<script>let mut checked = true\r\n  let name = params.slug\r\n</script>\r\n🎯ă<Card title={name}/>'
     source += '\r\n<form action={auth.reset_password}></form>\r\n{auth.mail_enabled}'
     source += '\r\n{auth.organization.name}'
     source += '\r\n{auth.organization.transfer.status}'
@@ -31,6 +33,7 @@ def main(root):
     source += '\r\n{#if false}A\r\n{:else if name.is_empty()}B{:else}C{/if}'
     source += '\r\n{#each [true] as active}\r\n<div class:active class:is-ready={active}></div>\r\n{/each}'
     source += '\r\n{#each ["A"] as title}\r\n<Card {title} />\r\n{/each}'
+    source += '\r\n<Toggle label="Alerts" bind:checked />'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -64,6 +67,11 @@ def main(root):
         request(23, "definition", line=15, char=len("<div class:act")),
         request(24, "completion", line=18, char=len("<Card {title} ")),
         request(25, "definition", line=18, char=len("<Card {ti")),
+        request(26, "completion", line=20, char=len("<Toggle ")),
+        request(27, "completion", line=20, char=len('<Toggle label="Alerts" bind:')),
+        request(28, "definition", line=20, char=len('<Toggle label="Alerts" bind:ch')),
+        request(29, "completion", line=20, char=len('<Toggle label="Alerts" bind:checked ')),
+        request(30, "hover", line=20, char=3),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source),
@@ -92,7 +100,12 @@ def main(root):
     assert props == {"title": "Required component prop", "subtitle": "Optional component prop (default: title)"}
     assert [item["label"] for item in replies[24]["result"]] == ["subtitle"]
     assert replies[25]["result"]["range"]["start"] == {"line": 17, "character": len('{#each ["A"] as ')}
-    assert replies[4]["result"][0]["name"] == "name"
+    assert [s["name"] for s in replies[4]["result"]] == ["checked", "name"]
+    assert {item["label"] for item in replies[26]["result"]} == {"label", "checked", "bind:checked"}
+    assert [item["label"] for item in replies[27]["result"]] == ["checked"]
+    assert replies[28]["result"]["range"]["start"] == {"line": 0, "character": len("<script>let mut ")}
+    assert replies[29]["result"] == []
+    assert "mut checked = false" in replies[30]["result"]["contents"]["value"]
     assert replies[5]["result"]["range"]["start"] == {"line": 1, "character": 6}
     assert replies[6]["result"][0]["label"] == "slug"
     assert {item["label"] for item in replies[14]["result"]} == {

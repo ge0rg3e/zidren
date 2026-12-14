@@ -4,10 +4,16 @@ mod style;
 use anyhow::{Result, anyhow};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
-use zidren_runtime::{Bindings, Expr, Op, Value};
+use zidren_runtime::{Bindings, Expr, Op, Prop, Value};
 
-/// Prop names mapped to their default expression source, or None for required props.
-pub type Signature = BTreeMap<String, Option<String>>;
+#[derive(Debug, Default, PartialEq, Eq, Clone)]
+pub struct PropSpec {
+    pub mutable: bool,
+    /// Source of the default expression, or None for a required prop.
+    pub default: Option<String>,
+}
+
+pub type Signature = BTreeMap<String, PropSpec>;
 pub type Signatures = BTreeMap<String, Signature>;
 
 /// Text methods available in templates, with their argument count and editor signature.
@@ -299,20 +305,31 @@ impl<'s> Parser<'s> {
                 .unwrap();
             let stmt = line.trim().trim_end_matches(';');
             if let Some(decl) = stmt.strip_prefix("prop ") {
+                let decl = decl.trim_start();
+                let mutable = decl.starts_with("mut ");
+                let decl = decl.strip_prefix("mut ").unwrap_or(decl);
                 let (name, default) = match decl.split_once('=') {
                     Some((name, value)) => (name.trim(), Some(value.trim())),
                     None => (decl.trim(), None),
                 };
-                if let Some(value) = default {
-                    if value.is_empty() {
-                        return Err(
-                            self.error(format!("Expected a default value for prop '{name}'"))
-                        );
-                    }
-                    ops.push(Op::DefaultProp(name.into(), self.expr(value)?));
+                if default == Some("") {
+                    return Err(self.error(format!("Expected a default value for prop '{name}'")));
                 }
+                let initial = default.map(|value| self.expr(value)).transpose()?;
                 self.bind(name)?;
-                self.props.insert(name.into(), default.map(str::to_owned));
+                if mutable {
+                    self.mutable.insert(name.into());
+                    ops.push(Op::MutableProp(name.into(), initial));
+                } else if let Some(expr) = initial {
+                    ops.push(Op::DefaultProp(name.into(), expr));
+                }
+                self.props.insert(
+                    name.into(),
+                    PropSpec {
+                        mutable,
+                        default: default.map(str::to_owned),
+                    },
+                );
             } else if let Some((key, val)) =
                 stmt.strip_prefix("let ").and_then(|v| v.split_once('='))
             {
@@ -728,6 +745,7 @@ impl<'s> Parser<'s> {
             return Err(self.error(format!("Unknown component <{tag}>")));
         }
         let mut attrs = Bindings::new();
+        let mut props = Vec::new();
         let mut classes = Bindings::new();
         let mut events = vec![];
         let mut seen = BTreeSet::new();
@@ -755,8 +773,52 @@ impl<'s> Parser<'s> {
                     self.error("The data-zidren- prefix is reserved for generated attributes")
                 );
             }
-            if !seen.insert(key.to_string()) {
-                return Err(self.error(format!("Duplicate attribute '{key}'")));
+            let binding = key.strip_prefix("bind:");
+            let name = if component {
+                binding.unwrap_or(key)
+            } else {
+                key
+            };
+            if !seen.insert(name.to_string()) {
+                return Err(self.error(format!("Duplicate attribute '{name}'")));
+            }
+            if let Some(attr) = binding {
+                self.skip();
+                let target = if self.take("=") {
+                    self.skip();
+                    if !self.take("{") {
+                        return Err(self.error("Expected a mutable binding in braces"));
+                    }
+                    self.braced()?.trim()
+                } else {
+                    attr
+                };
+                if !self.mutable.contains(target) {
+                    return Err(self.error(format!(
+                        "bind:{attr} requires a let mut or prop mut binding, got '{target}'"
+                    )));
+                }
+                if component {
+                    match self.sig[tag].get(attr) {
+                        Some(spec) if spec.mutable => {
+                            props.push((attr.into(), Prop::Bind(target.into())))
+                        }
+                        Some(_) => {
+                            return Err(self.error(format!(
+                                "Declare 'prop mut {attr}' in <{tag}> to use bind:{attr}"
+                            )));
+                        }
+                        None => return Err(self.error(format!("Unknown prop '{attr}' on <{tag}>"))),
+                    }
+                } else if matches!(
+                    (tag, attr),
+                    ("input", "value" | "checked") | ("select" | "textarea", "value")
+                ) {
+                    events.push(Op::Bind(attr.into(), target.into()));
+                } else {
+                    return Err(self.error(format!("Unsupported bind:{attr} on <{tag}>")));
+                }
+                continue;
             }
             if shorthand {
                 attrs.push((key.into(), self.expr(key)?));
@@ -798,7 +860,7 @@ impl<'s> Parser<'s> {
                 classes.push((name.into(), condition));
                 continue;
             }
-            if !component && (key.starts_with("on") || key.starts_with("bind:")) {
+            if !component && let Some(event) = key.strip_prefix("on") {
                 if !self.take("=") {
                     return Err(self.error("Expected an event or binding"));
                 }
@@ -807,35 +869,21 @@ impl<'s> Parser<'s> {
                     return Err(self.error("Use {handler} or {() => state = value}"));
                 }
                 let action = self.braced()?.trim();
-                if let Some(attr) = key.strip_prefix("bind:") {
-                    if !self.mutable.contains(action)
-                        || !matches!(
-                            (tag, attr),
-                            ("input", "value" | "checked") | ("select" | "textarea", "value")
-                        )
-                    {
-                        return Err(
-                            self.error("Bind a form control to a compatible mutable variable")
-                        );
-                    }
-                    events.push(Op::Bind(attr.into(), action.into()));
-                } else {
-                    let event = &key[2..];
-                    if !matches!(
-                        event,
-                        "click" | "input" | "change" | "focus" | "blur" | "dblclick"
-                    ) {
-                        return Err(self.error(format!("Unsupported event '{event}'")));
-                    }
-                    let body = if let Some(source) = action.strip_prefix("() =>") {
-                        self.assignments(source)?
-                    } else {
-                        self.handlers.get(action).cloned().ok_or_else(|| {
-                            self.error(format!("Unknown event function '{action}'"))
-                        })?
-                    };
-                    events.push(Op::Event(event.into(), body));
+                if !matches!(
+                    event,
+                    "click" | "input" | "change" | "focus" | "blur" | "dblclick"
+                ) {
+                    return Err(self.error(format!("Unsupported event '{event}'")));
                 }
+                let body = if let Some(source) = action.strip_prefix("() =>") {
+                    self.assignments(source)?
+                } else {
+                    self.handlers
+                        .get(action)
+                        .cloned()
+                        .ok_or_else(|| self.error(format!("Unknown event function '{action}'")))?
+                };
+                events.push(Op::Event(event.into(), body));
                 continue;
             }
             let value = if self.take("=") {
@@ -880,8 +928,8 @@ impl<'s> Parser<'s> {
         }
         if component {
             let signature = &self.sig[tag];
-            for (name, default) in signature {
-                if default.is_none() && !seen.contains(name) {
+            for (name, spec) in signature {
+                if spec.default.is_none() && !seen.contains(name) {
                     return Err(self.error(format!("Missing required prop '{name}' on <{tag}>")));
                 }
             }
@@ -941,7 +989,15 @@ impl<'s> Parser<'s> {
             action_name = Some(name);
         }
         if component {
-            out.push(Op::Component(tag.into(), attrs, body));
+            props.extend(attrs.into_iter().map(|(key, value)| {
+                let prop = if self.sig[tag][&key].mutable {
+                    Prop::Initial(value)
+                } else {
+                    Prop::Read(value)
+                };
+                (key, prop)
+            }));
+            out.push(Op::Component(tag.into(), props, body));
         } else {
             out.push(Op::Html(format!("<{tag} {}", self.scope)));
             if root {

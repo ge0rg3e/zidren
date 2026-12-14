@@ -164,6 +164,65 @@ fn defaults_are_lazy_and_scoped_to_the_component_instance() {
 }
 
 #[test]
+fn nested_bindings_share_one_state_and_unbound_instances_own_their_values() {
+    let field = r#"<script>prop mut value = 1 / 0</script><input bind:value/><button onclick={() => value += 1}>{value}</button>"#;
+    let wrapper = r#"<script>prop mut amount</script><Field bind:value={amount}/>"#;
+    let sig = Signatures::from([
+        (
+            "Field".into(),
+            zidren_compiler::signature("Field", field).unwrap(),
+        ),
+        (
+            "Wrapper".into(),
+            zidren_compiler::signature("Wrapper", wrapper).unwrap(),
+        ),
+    ]);
+    let page = r#"<script>let mut amount = 7</script><Wrapper bind:amount/><Wrapper bind:amount/><Wrapper amount={amount}/><Wrapper amount={0}/>"#;
+    let templates = Templates::from([
+        ("page".into(), compile("page", page, &sig).unwrap().ops),
+        (
+            "Wrapper".into(),
+            compile("Wrapper", wrapper, &sig).unwrap().ops,
+        ),
+        ("Field".into(), compile("Field", field, &sig).unwrap().ops),
+    ]);
+    let renderer = Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    };
+    for mode in [RenderMode::Server, RenderMode::Hybrid, RenderMode::Client] {
+        let fragment = renderer
+            .fragment_in("page", "", &[], ParamsData::new(), mode)
+            .unwrap();
+        if mode == RenderMode::Server {
+            assert!(fragment.program.is_empty());
+            assert_eq!(fragment.html.matches("value=\"7\"").count(), 3);
+            assert!(fragment.html.contains("value=\"0\""));
+            continue;
+        }
+        let program = fragment.program;
+        assert_eq!(program.iter().filter(|op| op[0] == "state").count(), 3);
+        assert!(program.iter().all(|op| op[0] != "derive"));
+        let inputs = program
+            .iter()
+            .filter(|op| op[0] == "bind")
+            .map(|op| op[2].as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let clicks = program
+            .iter()
+            .filter(|op| op[0] == "event")
+            .map(|op| op[2][0][0].as_u64().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(inputs, clicks);
+        assert_eq!(inputs.len(), 4);
+        assert_eq!(inputs[..2], [0, 0]);
+        assert_ne!(inputs[2], 0);
+        assert_ne!(inputs[3], 0);
+        assert_ne!(inputs[2], inputs[3]);
+    }
+}
+
+#[test]
 fn nested_keyed_lists_keep_component_state_scoped_to_the_row() {
     let signatures = Signatures::from([("Editor".into(), Default::default())]);
     let page = compile(
