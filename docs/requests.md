@@ -124,9 +124,17 @@ Run `zidren dev` in `examples/launch` and open [the team directory](http://127.0
 **Server**
 
 ```rust
-use zidren_actions::{Context, Data, Result, invalid, json};
+use serde::Serialize;
+use zidren_actions::{Context, Result, invalid};
 
-pub fn get(ctx: &Context) -> Result<Data> {
+#[derive(Serialize)]
+pub struct Person {
+    id: i64,
+    name: &'static str,
+    team: &'static str,
+}
+
+pub fn get(ctx: &Context) -> Result<Vec<Person>> {
     let query = ctx.query.get("q").unwrap_or_default().trim().to_lowercase();
     if query.chars().count() > 40 {
         return Err(invalid("Use up to 40 characters."));
@@ -137,14 +145,13 @@ pub fn get(ctx: &Context) -> Result<Data> {
         (3, "Mira Chen", "Marketing"),
         (4, "Noah Silva", "Engineering"),
     ];
-    let matches: Vec<_> = people
+    Ok(people
         .into_iter()
         .filter(|(_, name, team)| {
             name.to_lowercase().contains(&query) || team.to_lowercase().contains(&query)
         })
-        .map(|(id, name, team)| json!({ "id": id, "name": name, "team": team }))
-        .collect();
-    Ok(json!(matches))
+        .map(|(id, name, team)| Person { id, name, team })
+        .collect())
 }
 ```
 
@@ -208,7 +215,28 @@ A newer read on the same binding cancels the previous one. A successful server c
 
 `quote.call(seats)` sends `{"seats":8}` when the binding contains the integer 8. For `pub fn call(ctx: &Context, seats: i64, currency: String)`, use `quote.call(seats, currency)` with both bindings declared. Use local names once each. Assign expressions to a binding first. For a handler taking only the context, use `.call()`.
 
-Zidren builds the adapter from the Rust signature. The compiler checks the binding names in the component. The server checks the submitted keys and deserializes each value at request time. Extra, missing or mistyped arguments return 422. A successful call returns 201 and a serializable Rust value. Define either `call` or `post` in one `api.rs`. Both would handle the same POST.
+Arguments travel by name. Both `quote.call(currency, seats)` and `quote.call(seats, currency)` send the same keys. Define either `call` or `post` in one `api.rs`. Both handle POST.
+
+## Check requests before running
+
+Run `zidren check` after editing a Rust handler. The compiler reads the local `api.rs` files and checks your templates before invoking Cargo. The same checks run in `zidren build`, in development and in the editor.
+
+Try these edits one at a time in the examples above.
+
+| Change | Diagnostic |
+| --- | --- |
+| Replace `quote.call(seats)` with `quote.call()` | Expected `quote.call(seats)` |
+| Initialize `seats` with `"3"` | Expected an integer, found a string |
+| Write `quote.data.totla` | Unknown field. Available fields are `seats` and `total` |
+| Write `person.department` in the search results | Unknown field. Available fields are `id`, `name` and `team` |
+
+For `server()`, Zidren checks the names of all arguments and infers strings, booleans, integers, numbers and lists when possible. A project with local API routes also gets an error for a missing server route or a route without a POST handler.
+
+For both `get` and `call`, return a struct that derives `Serialize` in the same `api.rs` to get field checks. Zidren follows nested records and lists through `.data`, `{:then}` and `{#each}`. Use JSON field names in templates. For example, `#[serde(rename_all = "camelCase")]` exposes `grand_total` as `grandTotal`. Explicit `rename` and skipped fields are respected.
+
+A query such as `?q={search}` keeps the GET response type. A variable in the path itself can select different handlers, so the response stays dynamic. Field checks also stop at `Data`, imported structs and unsupported serialization rules. Ordinary `post` handlers validate their body at runtime.
+
+The server still checks every submitted key and deserializes each value. Missing, extra or mistyped arguments return 422. A successful call returns 201. Keep range checks and permission checks in Rust.
 
 ## Sessions and errors
 

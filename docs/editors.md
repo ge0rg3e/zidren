@@ -13,6 +13,10 @@ Inside `{#each items as item, i}`, completion suggests both `item` and `i`. Hove
 
 Type `people.` after declaring a resource named `people` to see its fields and methods. Inside `{#await}`, use **Go to Definition** on a result or error to locate its branch. The VS Code snippets `zresource` and `zawait` insert a reactive GET and a response block.
 
+With `let quote = server("/api/estimate")`, type `quote.` in a click handler. If the local Rust function takes `seats: i64`, selecting `call` inserts `call(seats)`. Declare the `seats` binding first. Hover over `call` to see the expected argument names and types.
+
+Type `quote.data.` to see the fields of the serialized result. Completion also works on `{:then}` bindings and list items from a typed GET. In the Launch team directory, type `person.` inside the loop to see `id`, `name` and `team`. The language server reads saved `api.rs` files. After changing Rust code, save the template to refresh the index if the editor does not watch Rust files.
+
 Type `class:` inside an HTML tag to see local bindings. Choose a boolean binding for a shorthand directive such as `class:active`. In VS Code, `zclass` inserts an explicit class condition.
 
 ## Zed

@@ -161,7 +161,7 @@ pub fn post(ctx: &Context, input: Note) -> Result<Data> {
 }
 ```
 
-Define only the methods the route supports. Standard handlers return `Result<Data>`. A [server function](requests.md) can return any serializable success type. Use `ctx.params` for path parameters and `ctx.query.get("status")` for query values. Share Rust helpers between handlers by defining them in `app/lib.rs` and importing them with `use crate::app;`.
+Define only the methods the route supports. For `get` and `call`, return `Result<T>` with a serializable Rust type such as `Vec<Person>` or `Data`. See [request checks](requests.md#check-requests-before-running) for field completion and validation. Other methods return `Result<Data>`. Use `ctx.params` for path parameters and `ctx.query.get("status")` for query values. Share Rust helpers between handlers by defining them in `app/lib.rs` and importing them with `use crate::app;`.
 
 | Rust function | HTTP method | Success |
 | --- | --- | --- |
