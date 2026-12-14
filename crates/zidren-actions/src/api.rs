@@ -131,6 +131,9 @@ impl Api {
                 super::finish(response, &ctx, secure)
             }
             Err(Error::BadJson) => error(StatusCode::BAD_REQUEST, "Invalid JSON."),
+            Err(Error::Fields(errors)) => {
+                json_response(StatusCode::UNPROCESSABLE_ENTITY, json!({"errors":errors}))
+            }
             Err(Error::Invalid(message)) => error(StatusCode::UNPROCESSABLE_ENTITY, &message),
             Err(Error::Forbidden) => error(StatusCode::FORBIDDEN, "Forbidden."),
             Err(Error::NotFound) => error(StatusCode::NOT_FOUND, "Not found."),

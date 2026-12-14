@@ -300,6 +300,10 @@ impl Expr {
                 let Value::Object(mut object) = base.evaluate(env, request)? else {
                     return Err(format!("Expected object before .{k}"));
                 };
+                if matches!(base.as_ref(),Self::Field(form,field) if matches!(form.as_ref(),Self::Var(name) if name=="form") && field=="errors")
+                {
+                    return Ok(object.remove(k).unwrap_or(Value::Text(String::new())));
+                }
                 object
                     .remove(k)
                     .ok_or_else(|| format!("Missing field {k}"))?

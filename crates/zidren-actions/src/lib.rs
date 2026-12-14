@@ -7,6 +7,8 @@ mod auth_api;
 pub use audit::Event as AuditEvent;
 pub use auth_api::{Auth, AuthMut, Session};
 mod db;
+mod form;
+pub use form::{Form, Rule};
 mod mail;
 mod oauth;
 pub use oauth::AuthProvider;
@@ -53,6 +55,7 @@ pub type Routes = BTreeMap<String, (Load, Option<Action>)>;
 
 #[derive(Debug)]
 pub enum Error {
+    Fields(Params),
     Invalid(String),
     Forbidden,
     NotFound,
@@ -93,12 +96,6 @@ impl From<rusqlite::Error> for Error {
     }
 }
 
-pub struct Form(Vec<u8>);
-impl Form {
-    pub fn parse<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
-        serde_urlencoded::from_bytes(&self.0).map_err(|_| invalid("Check the submitted fields."))
-    }
-}
 fn digest(s: &str) -> String {
     format!("{:x}", Sha256::digest(s.as_bytes()))
 }
@@ -176,6 +173,7 @@ impl App {
         let auth = site.auth_routes.get(route);
         let mut ctx = self.context(params, uri, headers, post)?;
         let mut validation_error = None;
+        let mut field_errors = Params::new();
         if post {
             let action = handlers.and_then(|(_, action)| *action);
             if action.is_none() && auth.is_none_or(|allowed| allowed.is_empty()) {
@@ -188,23 +186,12 @@ impl App {
             {
                 return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
             }
-            let fields: Vec<(String, String)> =
-                serde_urlencoded::from_bytes(body).map_err(|_| Error::Forbidden)?;
-            let mut input = Params::new();
-            for (k, v) in fields {
-                if input.insert(k, v).is_some() {
-                    return Ok(StatusCode::BAD_REQUEST.into_response());
-                }
-            }
-            if input.remove("_csrf") != Some(ctx.csrf()) {
+            let Some((csrf, action_name, form)) = Form::decode(body) else {
+                return Ok(StatusCode::BAD_REQUEST.into_response());
+            };
+            if csrf != ctx.csrf() {
                 return Err(Error::Forbidden);
             }
-            let action_name = input.remove("_action").ok_or(Error::Forbidden)?;
-            let form = Form(
-                serde_urlencoded::to_string(input)
-                    .map_err(|e| Error::Internal(e.to_string()))?
-                    .into_bytes(),
-            );
             let result = if action_name.starts_with("auth.") {
                 if !auth.is_some_and(|allowed| allowed.contains(&action_name))
                     || !auth_api::same_origin(headers, self.secure)
@@ -241,6 +228,10 @@ impl App {
             match result {
                 Ok(()) => (),
                 Err(Error::Invalid(s)) => validation_error = Some(s),
+                Err(Error::Fields(errors)) => {
+                    field_errors = errors;
+                    validation_error = Some("Check the highlighted fields.".into());
+                }
                 Err(e) => return Err(e),
             }
         }
@@ -335,7 +326,7 @@ impl App {
             let message = validation_error.as_deref().unwrap_or_default();
             data.insert(
                 "form".into(),
-                Value::try_from(json!({"error":message,"csrf":ctx.csrf(),"success":ctx.notice}))
+                Value::try_from(json!({"error":message,"errors":field_errors,"csrf":ctx.csrf(),"success":ctx.notice}))
                     .map_err(Error::Internal)?,
             );
             let mut r = if enhanced {

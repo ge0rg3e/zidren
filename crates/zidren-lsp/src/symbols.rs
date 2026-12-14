@@ -209,7 +209,7 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             }
         }
     } else if prefix.ends_with("form.") {
-        for field in ["success", "error", "csrf"] {
+        for field in ["success", "error", "errors", "csrf"] {
             add(field, 10, "Form state");
         }
     } else if prefix.ends_with('.')
