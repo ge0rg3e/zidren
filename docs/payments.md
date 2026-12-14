@@ -33,7 +33,7 @@ Each comma-separated entry in `ZIDREN_STRIPE_PLANS` follows `alias:mode:price_id
 
 `ZIDREN_STRIPE_RETURN_URL` is the destination after leaving Checkout or the portal. Optionally set `ZIDREN_STRIPE_SUCCESS_URL` to a separate destination after Checkout succeeds. Use absolute HTTPS URLs. Loopback HTTP works for local development. Built-in forms support the standard `checkout.stripe.com` and `billing.stripe.com` hosted pages.
 
-Keep credentials in server configuration. Use the same Stripe account and mode for prices, portal settings, API keys and webhook signing secrets. Use separate databases for separate Stripe accounts. Before upgrading a deployed app, run the rebuilt executable with `migrate` to add the customer, subscription snapshot, trial, credit and event tables. They follow Zidren's identity storage setting.
+Keep credentials in server configuration. Use the same Stripe account and mode for prices, portal settings, API keys and webhook signing secrets. Use separate databases for separate Stripe accounts. Before upgrading a deployed app, run the rebuilt executable with `migrate` to add the customer, subscription snapshot, trial, credit, merchant operation and event tables. They follow Zidren's identity storage setting.
 
 ## Checkout and portal
 
@@ -53,6 +53,24 @@ Add the following to a page with account sign-in. Zidren registers the actions u
 ```
 
 All configured aliases are available to signed-in non-guest users of a checkout form. For restricted plans, use your own Rust action and check permissions there. The subscription shortcut checks for an existing subscription and directs the customer to manage it in the portal. Independent pending Checkout sessions can still race. Enforce any strict one-subscription rule in your order workflow.
+
+## Promotion codes and coupons
+
+Create [coupons and promotion codes in Stripe](https://docs.stripe.com/payments/checkout/discounts). Set a single discount rule per plan on the server. With the three aliases from the demo, you could use the following configuration after replacing the two example IDs.
+
+```powershell
+$env:ZIDREN_STRIPE_DISCOUNTS = "pro=codes,basic=coupon:launch-25,pack=promotion:promo_EXAMPLE"
+```
+
+| Rule | Checkout experience |
+| --- | --- |
+| `pro=codes` | Customers enter a public code on Stripe's hosted page |
+| `basic=coupon:launch-25` | Stripe applies the specified coupon ID automatically |
+| `pack=promotion:promo_EXAMPLE` | Stripe applies a specific promotion code by its internal ID |
+
+Omit a plan to leave discounts disabled. Duplicate rules and unknown plans fail configuration checks. Both `stripe.checkout` and `ctx.stripe().checkout_plan("pro")?` use these rules, including trial and organization checkout. Low-level `checkout` and portal plan changes are separate. Browser fields cannot override a rule.
+
+Every signed-in buyer can request any configured alias through a built-in checkout form. Restrict eligible products, customers, dates and redemption counts in Stripe. Keep private offers off public aliases. Review the final amount on Stripe before paying. For a pending trial, finish or wait for expiry before changing its discount.
 
 ## List and manage subscriptions
 
@@ -90,7 +108,7 @@ $env:ZIDREN_STRIPE_PLANS = "pack:payment:price_PACK"
 $env:ZIDREN_STRIPE_CREDITS = "pack=100"
 ```
 
-Use comma-separated entries for multiple packs. Choose 1 to 1,000,000,000 credits per pack. Only `stripe.checkout` and `checkout_plan("pack")` record orders. The low-level `checkout` method leaves fulfillment to your application. Use one fixed price in one currency. Changes to the final amount or currency, including discounts or currency conversion, fail verification.
+Use comma-separated entries for multiple packs. Choose 1 to 1,000,000,000 credits per pack. Only `stripe.checkout` and `checkout_plan("pack")` record orders. The low-level `checkout` method leaves fulfillment to your application. Use one fixed price in one currency. A server-applied discount fixes the initial total. For a code entered during Checkout, the Stripe session and single line item must account for the entire reduction. A fully discounted order must show a verified discount and zero total. Currency changes fail verification.
 
 ```zidren
 {#if auth.signed_in}
@@ -102,7 +120,7 @@ Use comma-separated entries for multiple packs. Choose 1 to 1,000,000,000 credit
 {/if}
 ```
 
-Install a [signed webhook](#signed-webhooks) and subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`. On a paid event, Zidren retrieves the [Checkout Session](https://docs.stripe.com/api/checkout/sessions/object) with line items. It checks the customer, mode, payment intent, currency, total and single price against the original order. Each session can grant credits once. The credit transaction commits before your application webhook runs. Retrying a failed handler cannot grant another pack.
+Install a [signed webhook](#signed-webhooks) and subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`. For a paid or fully discounted order, Zidren retrieves the [Checkout Session](https://docs.stripe.com/api/checkout/sessions/object) with line items. It verifies the customer, mode, currency, total, single price and matching PaymentIntent for a positive total. A fully discounted session can complete without a PaymentIntent. Each session can grant credits once. The credit transaction commits before your application webhook runs. Retrying a failed handler cannot grant another pack.
 
 Read `ctx.payments().credits()?` for the balance or `ctx.payments().pack_credits("pack")?` for the configured pack size. The latter returns `None` for an alias without credits. The balance is local to the Stripe customer and test or live mode. Deleting a Stripe customer disconnects that balance.
 
@@ -117,6 +135,55 @@ Choose the cost on the server and use a stable, unique ID for an authorized busi
 To use a shared balance, select `ctx.payments().organization(id)?`. Members of the active organization can spend its credits. The owner purchases packs through `ctx.stripe().organization(id)?.checkout_plan("pack")?`.
 
 A full refund reverses one pack, even if its webhook arrives before the payment event. Previously spent credits can leave a negative balance. New purchases repay that balance first. Handle partial refunds and disputes in your application according to your policy.
+
+## Refunds
+
+Rebuild your application and run the executable with `migrate` to install the merchant operations table. By default nobody has merchant access. Allow only trusted staff by pairing each existing Zidren user ID with its verified email address in server configuration. Use the exact email stored on the account.
+
+```powershell
+$env:ZIDREN_STRIPE_OPERATORS = "42:billing@example.org,73:support@example.org"
+```
+
+Operators can act across customer accounts. Zidren checks the signed-in session and verified identity. Organization roles alone never grant these rights. Use a protected POST handler with CSRF protection, require confirmation and authorize the support case before calling the API. Read the customer, PaymentIntent, approved amount and operation ID from trusted server records. Never let a browser supply arbitrary refund instructions.
+
+```rust
+use zidren_actions::{Context, Refund, Result};
+
+fn refund_order(ctx: &Context, buyer: i64, intent: &str, case: &str) -> Result<Refund> {
+    let merchant = ctx.stripe().merchant_user(buyer)?;
+    merchant.refund(intent, Some(500), &format!("refund:{case}"))
+}
+```
+
+Use `Some(500)` for 500 minor currency units or `None` for the entire remaining amount. For organization purchases select `ctx.stripe().merchant_organization(&organization_id)?`. Zidren checks the PaymentIntent, latest charge, customer, test or live mode, payment status and remaining balance before requesting a [Stripe refund](https://docs.stripe.com/api/refunds/create). Disputed charges are blocked.
+
+Check `merchant.get_refund(&refund.id)?` for the current status. A created refund can still be pending or fail. Subscribe to `refund.created`, `refund.updated`, `refund.failed` and `charge.refunded`. Use `event.refund()?` for PaymentIntent-backed refund snapshots. The last event carries a charge and drives full credit pack reversals. Keep the subscription cancellation and partial credit refund policies in your application.
+
+Each write needs a distinct, stable operation ID of up to 255 bytes. Reuse it for retries across operators. Zidren records a fingerprint and the result ID in identity storage. A completed retry reads current state. Changed parameters are rejected. Unresolved writes stop retrying after 23 hours, within [Stripe's idempotency window](https://docs.stripe.com/api/idempotent_requests). If a response was lost, check Stripe before starting any replacement operation. Keep the operations table across deployments.
+
+## Disputes
+
+Select the same authorized merchant as for refunds. Load a dispute by its `du_...` ID, check the deadline and stage text evidence for review.
+
+```rust
+let merchant = ctx.stripe().merchant_user(buyer_id)?;
+let dispute = merchant.dispute(&dispute_id)?;
+let deadline = dispute.evidence_details.due_by;
+let draft = merchant.stage_evidence(&dispute.id, &proof, &draft_operation)?;
+```
+
+`stage_evidence` saves up to 20,000 bytes of text in Stripe's uncategorized evidence field. Review all staged evidence in Stripe, including any previously saved files. Use a separate, explicitly confirmed action and operation ID for each decision.
+
+| Decision | Rust call |
+| --- | --- |
+| [Submit staged evidence to the bank](https://docs.stripe.com/api/disputes/update) | `merchant.submit_evidence(&dispute_id, &submit_operation)?` |
+| [Accept the dispute as lost](https://docs.stripe.com/api/disputes/close) | `merchant.accept_dispute(&dispute_id, &accept_operation)?` |
+
+**Accepting a dispute is irreversible.** Never call both actions. Zidren checks the linked charge, customer, mode, response status and deadline. To attach files use the Stripe Dashboard. Raw evidence, metadata and private customer details stay out of the serialized summaries.
+
+Subscribe to `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Read `event.dispute()?` in your signed webhook. For dispute and refund events, `event.user_id(ctx)?` and `event.organization_id(ctx)?` resolve ownership through the Stripe charge. Events can arrive out of order. Fetch current state before acting. Disputes do not automatically change credit balances.
+
+The billing demo shows the last five signed refund and dispute notifications for the current personal account in arrival order. Merchant writes stay out of the customer demo.
 
 ## Invoice history
 
