@@ -266,7 +266,7 @@ A `:global(...)` selector can affect the whole document while its template is in
 
 Each component instance owns its mutable state. A change updates expressions that read the changed binding, including through derived values. Assignments in the same handler run in order and the browser applies their UI changes together. For a condition like `enabled && ready`, changing `ready` has no effect while `enabled` is false.
 
-A handler can assign values to mutable names, including compound assignments. Named functions take no arguments. Supported event attributes are `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus`, `onblur`, `onreset` and `ontoggle`. The binding updates before the control's `oninput` or `ontoggle` handler reads it. This is a restricted expression language. It does not execute arbitrary JavaScript or Rust.
+A handler can assign values to mutable names, including compound assignments. Named functions take no arguments. Supported event attributes are `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus`, `onblur`, `onreset`, `onsubmit`, `ontoggle`, `onkeydown` and `onkeyup`. The binding updates before the control's `oninput` or `ontoggle` handler reads it. This is a restricted expression language. It does not execute arbitrary JavaScript or Rust.
 
 Bind `value` to a string or integer and `checked` to a boolean. Keep reactive arithmetic within the safe integer range of JavaScript. Arrays for `{#each}` must be immutable. For client-side filtering, bind `hidden` on each row to a reactive expression. Both branches of reactive conditions are present in the browser. Always decide what a user may access in the server handler.
 
@@ -339,6 +339,39 @@ The compiler checks method names and argument counts. A hidden row remains in th
 | `text.len()`, `text.split("")` | Count Unicode scalar values or return them as a list |
 
 These methods work in initial renders and reactive expressions. For example, `"one,two".split(",").join(" + ")` returns `"one + two"`. A single emoji can contain several Unicode scalar values.
+
+## Keyboard shortcuts and event modifiers
+
+Use a key after `:` to match a specific key. Append modifiers with `|`. This example previews text locally when you submit the form or press Ctrl+Enter. Escape clears the editor.
+
+```zidren
+<script>
+  let mut draft = ""
+  let mut preview = ""
+  fn apply() { preview = draft.trim() }
+</script>
+<form onsubmit|preventDefault={apply}>
+  <textarea aria-label="Draft" bind:value={draft}
+    onkeydown:Enter|ctrl|exact|preventDefault={apply}
+    onkeyup:Escape={() => draft = ""}></textarea>
+  <button>Preview</button>
+</form>
+<output>{preview}</output>
+```
+
+| Modifier | Effect |
+| --- | --- |
+| `preventDefault` | Cancel a matching browser action, such as a newline or form submission. |
+| `stopPropagation` | Keep a matching event from bubbling to ancestors. |
+| `self` | Handle events originating on this element only. |
+| `once` | Remove the handler after its first match. |
+| `ctrl`, `alt`, `shift`, `meta` | Require the specified keyboard modifiers. Use `meta` for Command on macOS. |
+| `exact` | Reject extra keyboard modifiers. Use it alone to require none. |
+| `noRepeat` | Ignore repeated key presses while the key is held down. |
+
+Key filters accept a single ASCII letter (case insensitive), a digit, or `Enter`, `Escape`, `Tab`, `Space`, `Backspace`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, `ArrowUp`, `ArrowDown`, `ArrowLeft` or `ArrowRight`. Filtered keyboard handlers ignore events during text composition. Unmatched events keep their native behavior.
+
+These handlers run in hybrid and client modes. Keep a working native form action for submissions that need to reach a server without scripting. Using `onsubmit|preventDefault` also cancels Zidren's enhanced submission.
 
 ## Radio buttons and checkbox groups
 
