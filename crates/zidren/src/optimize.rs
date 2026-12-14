@@ -177,11 +177,11 @@ pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Resu
     let bindings = bindings(site);
     let actions = include_str!("../../zidren-runtime/src/actions.js");
     let without_stripe;
-    let actions = if site
-        .auth_routes
-        .values()
-        .any(|names| names.contains("stripe.checkout") || names.contains("stripe.portal"))
-    {
+    let actions = if site.auth_routes.values().any(|names| {
+        names.contains("stripe.checkout")
+            || names.contains("stripe.portal")
+            || names.contains("stripe.change_plan")
+    }) {
         actions
     } else {
         without_stripe =

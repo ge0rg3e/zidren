@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS zidren_stripe_snapshots(
     revision VARCHAR(255) NOT NULL, payload LONGTEXT NOT NULL, synced BIGINT NOT NULL,
     PRIMARY KEY(customer_id,live)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS zidren_stripe_trials(
+    customer_id VARCHAR(255) NOT NULL, live BIGINT NOT NULL, attempt VARCHAR(255) NOT NULL,
+    created BIGINT NOT NULL, PRIMARY KEY(customer_id,live)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS zidren_memberships(
     organization_id VARCHAR(255) NOT NULL,
     user_id BIGINT NOT NULL,

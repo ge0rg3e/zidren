@@ -99,7 +99,84 @@ impl StripeEvent {
     }
 }
 
-fn now() -> Result<i64> {
+pub(super) fn trial_days(settings: &str, plans: &str, name: &str) -> Result<Option<u16>> {
+    if settings.trim().is_empty() {
+        return Ok(None);
+    }
+    let prices = catalog(plans)?;
+    let bad = || Error::Internal("Invalid ZIDREN_STRIPE_TRIALS.".into());
+    let mut trials = BTreeMap::new();
+    for rule in settings.split(',').map(str::trim) {
+        let (alias, value) = rule.split_once('=').ok_or_else(bad)?;
+        let days = value.parse::<u16>().map_err(|_| bad())?;
+        if !(1..=730).contains(&days)
+            || !matches!(prices.get(alias), Some((StripeMode::Subscription, _)))
+            || trials.insert(alias, days).is_some()
+        {
+            return Err(bad());
+        }
+    }
+    Ok(trials.get(name).copied())
+}
+
+impl Stripe<'_> {
+    // All tabs share one pending trial per customer. Never replace the attempt
+    // while Stripe can still accept the original session.
+    pub(super) fn trial_checkout(
+        &self,
+        price: &str,
+        days: u16,
+        success: &str,
+        back: &str,
+        checked_at: i64,
+    ) -> Result<CheckoutSession> {
+        valid_url(success)?;
+        valid_url(back)?;
+        let customer = self.customer()?;
+        let mode = i64::from(live(&key()?));
+        let db = self.ctx.identity();
+        let prefix = format!("{price}:{days}:");
+        let attempt = format!("{prefix}{}", random_token());
+        db.execute(
+            "DELETE FROM zidren_stripe_trials WHERE customer_id=?1 AND live=?2 AND created<?3",
+            (&customer, mode, checked_at - 3900),
+        )?;
+        db.execute(
+            "INSERT OR IGNORE INTO zidren_stripe_trials(customer_id,live,attempt,created)
+             VALUES(?1,?2,?3,?4)",
+            (&customer, mode, attempt, now()?),
+        )?;
+        let (attempt, created): (String, i64) = db.query_row(
+            "SELECT attempt,created FROM zidren_stripe_trials WHERE customer_id=?1 AND live=?2",
+            (&customer, mode),
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        if !attempt.starts_with(&prefix) || created + 3600 <= now()? {
+            return Err(invalid(
+                "A trial checkout is pending. Finish it or try again after it expires.",
+            ));
+        }
+        let session: CheckoutSession = self.call(
+            reqwest::Method::POST,
+            "/v1/checkout/sessions",
+            &[
+                ("mode", "subscription"),
+                ("customer", &customer),
+                ("line_items[0][price]", price),
+                ("line_items[0][quantity]", "1"),
+                ("subscription_data[trial_period_days]", &days.to_string()),
+                ("expires_at", &(created + 3600).to_string()),
+                ("success_url", success),
+                ("cancel_url", back),
+            ],
+            Some(&attempt),
+        )?;
+        valid_url(&session.url)?;
+        Ok(session)
+    }
+}
+
+pub(super) fn now() -> Result<i64> {
     Ok(SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| Error::Internal("Invalid system clock.".into()))?
@@ -305,6 +382,23 @@ mod tests {
             .execute("DELETE FROM zidren_sessions WHERE user_id=?1", [id])
             .unwrap();
         assert!(ctx.stripe().authorize(true).is_err());
+    }
+
+    #[test]
+    fn trial_settings_only_accept_known_recurring_plans() {
+        let catalog = "pro:subscription:price_P,pack:payment:price_X";
+        assert_eq!(trial_days("pro=14", catalog, "pro").unwrap(), Some(14));
+        assert_eq!(trial_days("pro=14", catalog, "pack").unwrap(), None);
+        for bad in [
+            "pro=0",
+            "pro=731",
+            "none=2",
+            "pack=7",
+            "pro=1,pro=2",
+            "pro=-5",
+        ] {
+            assert!(trial_days(bad, catalog, "pro").is_err());
+        }
     }
 
     #[test]

@@ -362,7 +362,7 @@ impl<'a> Stripe<'a> {
         self.update_subscription(id, Some("false"))
     }
 
-    fn update_subscription(&self, id: &str, end: Option<&str>) -> Result<Subscription> {
+    fn owned_subscription(&self, id: &str) -> Result<Subscription> {
         valid_id(id, "sub")?;
         let customer = self.existing_customer(true)?.ok_or(Error::Forbidden)?;
         let path = format!("/v1/subscriptions/{id}");
@@ -370,6 +370,12 @@ impl<'a> Stripe<'a> {
         if current.customer != customer || current.id != id {
             return Err(Error::Forbidden);
         }
+        Ok(current)
+    }
+
+    fn update_subscription(&self, id: &str, end: Option<&str>) -> Result<Subscription> {
+        let customer = self.owned_subscription(id)?.customer;
+        let path = format!("/v1/subscriptions/{id}");
         let updated: Subscription = match end {
             Some(value) => self.call(
                 reqwest::Method::POST,
@@ -431,20 +437,83 @@ fn plan(settings: &str, name: &str) -> Result<(StripeMode, String)> {
 impl Stripe<'_> {
     /// Start hosted checkout using only a server-configured plan alias.
     pub fn checkout_plan(&self, name: &str) -> Result<CheckoutSession> {
-        let (mode, price) = plan(&configured("ZIDREN_STRIPE_PLANS")?, name)?;
+        let plans = configured("ZIDREN_STRIPE_PLANS")?;
+        let (mode, price) = plan(&plans, name)?;
         let back = configured("ZIDREN_STRIPE_RETURN_URL")?;
         let success = std::env::var("ZIDREN_STRIPE_SUCCESS_URL").unwrap_or_else(|_| back.clone());
-        if matches!(mode, StripeMode::Subscription)
-            && self
-                .subscriptions()?
+        if matches!(mode, StripeMode::Subscription) {
+            let days = payments::trial_days(
+                &std::env::var("ZIDREN_STRIPE_TRIALS").unwrap_or_default(),
+                &plans,
+                name,
+            )?;
+            let checked_at = payments::now()?;
+            let history = self.subscriptions()?;
+            if history
                 .iter()
                 .any(|s| !matches!(s.status.as_str(), "canceled" | "incomplete_expired"))
-        {
-            return Err(super::invalid(
-                "Manage your existing subscription in the billing portal.",
-            ));
+            {
+                return Err(super::invalid(
+                    "Manage your existing subscription in the billing portal.",
+                ));
+            }
+            if history.is_empty()
+                && let Some(days) = days
+            {
+                return self.trial_checkout(&price, days, &success, &back, checked_at);
+            }
         }
         self.checkout(&price, mode, 1, &success, &back)
+    }
+
+    /// Open a hosted confirmation page. The portal controls proration and payment.
+    pub fn change_plan(&self, id: &str, name: &str) -> Result<PortalSession> {
+        let (mode, price) = plan(&configured("ZIDREN_STRIPE_PLANS")?, name)?;
+        if !matches!(mode, StripeMode::Subscription) {
+            return Err(super::invalid("Choose a recurring plan."));
+        }
+        let back = configured("ZIDREN_STRIPE_RETURN_URL")?;
+        valid_url(&back)?;
+        let current = self.owned_subscription(id)?;
+        let unsupported = || super::invalid("Manage this subscription in the billing portal.");
+        let [item] = current.items.data.as_slice() else {
+            return Err(unsupported());
+        };
+        if !matches!(current.status.as_str(), "active" | "trialing")
+            || current.cancel_at_period_end
+            || current.cancel_at.is_some()
+            || item.price.id == price
+        {
+            return Err(unsupported());
+        }
+        let item_id = item.id.as_deref().ok_or_else(unsupported)?;
+        valid_id(item_id, "si")?;
+        let quantity = item.quantity.filter(|q| *q > 0).ok_or_else(unsupported)?;
+        let session: PortalSession = self.call(
+            reqwest::Method::POST,
+            "/v1/billing_portal/sessions",
+            &[
+                ("customer", &current.customer),
+                ("return_url", &back),
+                ("flow_data[type]", "subscription_update_confirm"),
+                ("flow_data[subscription_update_confirm][subscription]", id),
+                (
+                    "flow_data[subscription_update_confirm][items][0][id]",
+                    item_id,
+                ),
+                (
+                    "flow_data[subscription_update_confirm][items][0][price]",
+                    &price,
+                ),
+                (
+                    "flow_data[subscription_update_confirm][items][0][quantity]",
+                    &quantity.to_string(),
+                ),
+            ],
+            None,
+        )?;
+        valid_url(&session.url)?;
+        Ok(session)
     }
 
     pub fn billing_portal(&self) -> Result<PortalSession> {
@@ -463,17 +532,24 @@ pub(super) fn submit(ctx: &Context, action: &str, form: &super::Form) -> Result<
         return Err(super::invalid("Invalid payment attempt."));
     }
     let target = match action {
-        "stripe.checkout" => field("plan")?,
+        "stripe.checkout" | "stripe.change_plan" => field("plan")?,
         "stripe.portal" => "",
         "stripe.cancel" | "stripe.restore" => field("subscription")?,
         _ => return Err(Error::Forbidden),
     };
+    let mut operation = format!("{attempt}:{action}:{target}");
+    if action == "stripe.change_plan" {
+        operation.push(':');
+        operation.push_str(field("subscription")?);
+    }
     ctx.limit(&format!("billing:{action}:{}", user.id))?;
-    let stripe = ctx
-        .stripe()
-        .idempotency_key(&super::digest(&format!("{attempt}:{action}:{target}")))?;
+    let stripe = ctx.stripe().idempotency_key(&super::digest(&operation))?;
     let (url, host) = match action {
         "stripe.checkout" => (stripe.checkout_plan(target)?.url, "checkout.stripe.com"),
+        "stripe.change_plan" => (
+            stripe.change_plan(field("subscription")?, target)?.url,
+            "billing.stripe.com",
+        ),
         "stripe.portal" => (stripe.billing_portal()?.url, "billing.stripe.com"),
         "stripe.cancel" => {
             stripe.cancel_subscription(target, true)?;

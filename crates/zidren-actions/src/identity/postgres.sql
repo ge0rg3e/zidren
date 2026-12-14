@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS zidren_stripe_snapshots(
     revision TEXT NOT NULL, payload TEXT NOT NULL, synced BIGINT NOT NULL,
     PRIMARY KEY(customer_id,live)
 );
+CREATE TABLE IF NOT EXISTS zidren_stripe_trials(
+    customer_id TEXT NOT NULL, live BIGINT NOT NULL, attempt TEXT NOT NULL,
+    created BIGINT NOT NULL, PRIMARY KEY(customer_id,live)
+);
 CREATE TABLE IF NOT EXISTS zidren_memberships(
     organization_id TEXT NOT NULL REFERENCES zidren_organizations(id) ON DELETE CASCADE,
     user_id BIGINT NOT NULL REFERENCES zidren_users(id) ON DELETE CASCADE,

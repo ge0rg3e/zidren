@@ -52,7 +52,7 @@ pub const TEXT_METHODS: &[(&str, usize, &str)] = &[
     ("ends_with", 1, "ends_with(text) → bool"),
 ];
 
-pub const STRIPE_ACTIONS: &[&str] = &["checkout", "portal", "cancel", "restore"];
+pub const STRIPE_ACTIONS: &[&str] = &["checkout", "portal", "cancel", "restore", "change_plan"];
 
 pub const AUTH_ACTIONS: &[&str] = &[
     "create_organization",
