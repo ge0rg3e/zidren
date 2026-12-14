@@ -137,6 +137,21 @@ fn component_detail(project: &Project, name: &str) -> String {
     detail
 }
 
+fn call_hint(project: &Project, initializer: &str) -> Option<(String, String)> {
+    let args = project.contracts.server_parameters(initializer)?;
+    let signature = args
+        .iter()
+        .map(|(k, t)| format!("{k}: {t}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let names = args
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some((format!("call({signature})"), format!("call({names})")))
+}
+
 fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'_>]) -> Json {
     let mut items = vec![];
     let prefix = &doc.text[..at];
@@ -184,6 +199,12 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                 2,
                 "Cancel pending work and clear the current result",
             );
+        } else if let Some((detail, insert)) = call_hint(project, value) {
+            let mut item = json!({"label":"call","kind":2,"detail":detail});
+            if !doc.text[at..].starts_with(ident) && !doc.text[at..].trim_start().starts_with('(') {
+                item["insertText"] = Json::String(insert);
+            }
+            items.push(item);
         } else {
             add("call", 2, "Call Rust with named bindings");
         }
@@ -471,7 +492,15 @@ pub(super) fn answer(server: &Server, method: &str, params: &Json) -> Option<Jso
         let uri = Url::from_file_path(component?).ok()?;
         return Some(json!({"uri":uri.as_str(),"range":range("",0,0)}));
     }
-    let detail = if text[..start].ends_with('.')
+    let detail = if name == "call"
+        && let Some(prefix) = text[..start].strip_suffix('.')
+        && let Some(receiver) = prefix.rsplit(|c| !ident(c)).next()
+        && let Some(binding) = symbols.iter().find(|s| s.name == receiver)
+        && let Some((_, initializer)) = binding.detail.split_once('=')
+        && let Some((signature, _)) = call_hint(project, initializer)
+    {
+        format!("{receiver}.{signature}")
+    } else if text[..start].ends_with('.')
         && text[end..].trim_start().starts_with('(')
         && let Some((_, _, signature)) = zidren_compiler::TEXT_METHODS
             .iter()

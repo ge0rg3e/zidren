@@ -258,6 +258,24 @@ pub struct Contracts {
 }
 
 impl Contracts {
+    /// Resolve a server binding for editor hints even while its call site is incomplete.
+    pub fn server_parameters(&self, initializer: &str) -> Option<Vec<(String, String)>> {
+        let literal = initializer
+            .trim()
+            .trim_end_matches(';')
+            .strip_prefix("server(")?
+            .strip_suffix(')')?;
+        let path = syn::parse_str::<syn::LitStr>(literal).ok()?.value();
+        let contract = self.resolve(&path).ok()??;
+        Some(
+            contract
+                .inputs
+                .iter()
+                .map(|(key, ty)| (key.clone(), ty.label()))
+                .collect(),
+        )
+    }
+
     pub fn insert(&mut self, route: &str, source: &str) -> Result<()> {
         let file = syn::parse_file(source)?;
         let mut schema = Schema::default();
