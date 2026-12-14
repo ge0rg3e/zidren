@@ -104,6 +104,7 @@ The generators preserve existing files. Edit the new SQL migration before starti
 Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. Backend applications use persistent SQLite by default. Keep the same working directory or specify an absolute `ZIDREN_DB` path. You can also [store authentication and application data together](docs/orm.md#unified-storage) on PostgreSQL, MySQL or MariaDB. Run the executable with the `migrate` argument before serving, then run it without arguments. Never put the database or secrets under `public/`.
 
 - [Component syntax, routing and client state](docs/components.md)
+- [Make GET and POST requests from a component](docs/requests.md)
 - [Shared state, resources, typed server calls, validation and middleware](docs/launch.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
 - [Built-in authentication, social providers and Rust server API](docs/auth.md)

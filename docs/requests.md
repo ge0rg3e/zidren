@@ -1,0 +1,138 @@
+# Requests and server functions
+
+Use `resource()` to fetch JSON when a page opens. Use `server()` to send named arguments to Rust when a user clicks a button. Both run in hybrid and client pages. Zidren generates the browser code and bundles the Rust handler into your application.
+
+| Task | Use |
+| --- | --- |
+| Render data in the initial response or without browser scripts | A [Rust loader](full-stack.md#read-and-write-data) and `data` |
+| Fetch or refresh JSON in the browser | `resource("/api/estimate", 60)` |
+| Call Rust from a click handler and display its result | `server("/api/estimate")` and `.call(seats)` |
+| Submit form fields, show errors or redirect | A [form action](full-stack.md#field-validation) |
+| Define PUT, PATCH or DELETE endpoints | [JSON API routes](full-stack.md#json-api-routes) |
+
+Declare both request bindings with `let`. Use a literal application path starting with a single slash. A fixed query such as `resource("/api/books?available=true")` works. External URLs, fragments, paths under `/_zidren/` and computed URLs are rejected. For changing input, pass named values to a server function or submit a GET form.
+
+## Request a quote
+
+Create the two files below in a Zidren project. The Client example goes in `app/routes/page.zidren`. The Server example goes in `app/routes/api/estimate/api.rs`. Both requests use the same path. GET reads the unit price and POST computes the total.
+
+**Client**
+
+```zidren
+<script>
+  let mut seats = 3
+  let price = resource("/api/estimate", 60)
+  let quote = server("/api/estimate")
+</script>
+
+{#if price.loading}
+  <p>Loading price…</p>
+{:else if price.error != ""}
+  <p role="alert">{price.error}</p>
+{:else if price.status == 200}
+  <p>{price.data.unit} USD per seat</p>
+{/if}
+<button onclick={() => price.refresh()}>Refresh price</button>
+
+<label>Seats <input type="number" bind:value={seats} /></label>
+<button disabled={quote.loading} onclick={() => quote.call(seats)}>Get quote</button>
+{#if quote.loading}
+  <p>Calculating…</p>
+{:else if quote.error != ""}
+  <p role="alert">{quote.error}</p>
+{:else if quote.status == 201}
+  <output>{quote.data.total} USD for {quote.data.seats} seats</output>
+{/if}
+```
+
+**Server**
+
+```rust
+use serde::Serialize;
+use zidren_actions::{Context, Data, Result, invalid, json};
+
+const UNIT: i64 = 12;
+
+#[derive(Serialize)]
+pub struct Quote {
+    seats: i64,
+    total: i64,
+}
+
+pub fn get(_: &Context) -> Result<Data> {
+    Ok(json!({ "unit": UNIT }))
+}
+
+pub fn call(_: &Context, seats: i64) -> Result<Quote> {
+    if !(1..=100).contains(&seats) {
+        return Err(invalid("Choose 1 to 100 seats."));
+    }
+    Ok(Quote { seats, total: seats * UNIT })
+}
+```
+
+Run `zidren check` and start or restart `zidren dev`. Open the printed URL. The page loads **12 USD per seat**. Enter **8** and click **Get quote** to see **96 USD for 8 seats**. Enter **0** and try again to see the validation message. In the browser's Network panel, the first call also fetches a CSRF token.
+
+## Read the response
+
+| Field | Meaning |
+| --- | --- |
+| `.loading` | True while waiting. A resource starts loading on mount. A server function waits for a call. |
+| `.status` | HTTP status, or zero before a response, after invalidation or on a network failure |
+| `.data` | Parsed JSON on success. A pending refresh can still have the previous value. |
+| `.error` | Empty on success. A failed request uses the JSON `error` string when available, otherwise `Request failed`. |
+
+Check loading and error before displaying a result. Editing the input leaves the last successful quote on screen until the next call. Display `quote.data.seats` alongside the total so it always describes the submitted value. In an interactive page, Zidren prepares reactive branches before the first response. Simple fields like `price.data.unit` work while pending. A loop over `users.data.items` expects an array immediately and can fail even in a hidden branch.
+
+## Render a list on first load
+
+For a list of records, use the page loader. In a separate route, put the first block in `app/routes/people/page.zidren` and the second in `app/routes/people/server.rs`. Restart the dev server and open `/people`. The loader returns an array even when no records match.
+
+**Client**
+
+```zidren
+<ul>
+  {#each data.items as user (user.id)}
+    <li>{user.name}</li>
+  {:else}
+    <li>No users yet.</li>
+  {/each}
+</ul>
+```
+
+**Server**
+
+```rust
+use zidren_actions::{Context, Data, Result, json};
+
+pub fn load(_: &Context) -> Result<Data> {
+    Ok(json!({ "items": [
+        { "id": 1, "name": "Ada" },
+        { "id": 2, "name": "Lin" }
+    ] }))
+}
+```
+
+## Cache and invalidation
+
+The optional second argument to `resource` is a nonnegative integer in seconds. Omit it for no caching. The cache belongs to the mounted page program and uses the path as its key. A page remount, including an enhanced form response, starts a new cache.
+
+| Operation | Behavior |
+| --- | --- |
+| `price.load()` | Reuse a fresh cached response or request the URL again |
+| `price.refresh()` | Evict the cached entry and start a fresh GET |
+| `price.invalidate()` | Cancel the binding's pending request, evict its cache entry and clear its result without fetching |
+
+A newer read on the same binding cancels the previous one. A successful server call clears the page cache. Displayed resources keep their current data until you reload or invalidate them. A second call on the same server binding is ignored while its POST is pending. Leaving the page cancels browser requests. A server operation that has already started can still finish.
+
+## Match Rust arguments
+
+`quote.call(seats)` sends `{"seats":8}` when the binding contains the integer 8. For `pub fn call(ctx: &Context, seats: i64, currency: String)`, use `quote.call(seats, currency)` with both bindings declared. Use local names once each. Assign expressions to a binding first. For a handler taking only the context, use `.call()`.
+
+Zidren builds the adapter from the Rust signature. The compiler checks the binding names in the component. The server checks the submitted keys and deserializes each value at request time. Extra, missing or mistyped arguments return 422. A successful call returns 201 and a serializable Rust value. Define either `call` or `post` in one `api.rs`. Both would handle the same POST.
+
+## Sessions and errors
+
+The browser sends the session cookie and automatically obtains the CSRF token for writes. Keep secrets in server code. The quote endpoint is public. For private data, check `ctx.require_user()?` and scope queries to that account. See [middleware](launch.md#intercept-requests) for route checks.
+
+A 403 can mean a missing permission or an expired session. A 422 means the handler rejected the input. A 429 means the request limit was reached. Display the error and let the user retry when appropriate. For a runnable project with caching, shared state and validation, see [Launch](../examples/launch).

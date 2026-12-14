@@ -9,7 +9,7 @@ One account can belong to several organizations. Each session has its own active
 3. In a private browser window, register with the invited address. Verify the address, then open **Invitation inbox** and choose **Accept invitation**. You can also use **Join with a code** under **Organizations**.
 4. Back in the first window, open **Teams** to see the new member on the roster.
 
-Development applies the tables automatically. In production, run the new binary's `migrate` command and configure [SMTP delivery](full-stack.md#email-and-recovery). Existing invitations remain organization-only after migration. The local mail preview is available only in development on loopback.
+Development creates local SQLite tables automatically. For [remote identities](orm.md#unified-storage), run `zidren db migrate` before starting the server. In production, run the new binary's `migrate` command and configure [SMTP delivery](full-stack.md#email-and-recovery). Existing invitations remain organization-only after migration. The local mail preview is available only in development on loopback.
 
 ## Create and switch
 

@@ -1,6 +1,6 @@
 # Authentication
 
-Use the built-in `auth` binding in a page, layout or component. Zidren includes the backend automatically. Development applies authentication migrations on startup. If you add the first backend feature to a running frontend-only project, restart `zidren dev`. In production, run the new binary's `migrate` command before serving requests.
+Use the built-in `auth` binding in a page, layout or component. Zidren includes the backend automatically. Development applies local SQLite migrations on startup. For [remote identities](orm.md#unified-storage), run `zidren db migrate` before starting the server. If you add the first backend feature to a running frontend-only project, restart `zidren dev`. In production, run the new binary's `migrate` command before serving requests.
 
 ## Built-in client
 

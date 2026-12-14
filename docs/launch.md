@@ -4,7 +4,7 @@ Run `zidren dev` in [examples/launch](../examples/launch) and open [the planner]
 
 ## Mutable lists
 
-Use a unique string or integer for each key. The [release checklist](../examples/playground/app/routes/list/page.zidren) uses unique task names. Reversing the list moves the existing rows, including their checkbox state.
+In a reactive loop, use the item itself as the key. It must be a unique string or integer. A loader list can also use a field such as `(member.id)`. The [release checklist](../examples/playground/app/routes/list/page.zidren) uses unique task names. Reversing the list moves the existing rows, including their checkbox state.
 
 ```svelte
 <script>
@@ -42,11 +42,37 @@ Omit the key for positional updates. The index is zero-based. Use a new array as
 <SeatPicker />
 ```
 
-In [SeatPicker.zidren](../examples/launch/app/components/SeatPicker.zidren), read the same values with `let mut count = store("seats")` and `let mut unit = context("currency")`. A context belongs to its subtree. A descendant can provide its own value. A store is shared across the page and survives ordinary client navigation. Initialize it on every independently accessible route for first loads and server rendering. Full reloads, session resets and organization switches discard client state. Keep private data on the server.
+In [SeatPicker.zidren](../examples/launch/app/components/SeatPicker.zidren), read the same values with `let mut count = store("seats")` and `let mut unit = context("currency")`. Use `let mut` and a literal identifier such as `"seatCount"` for both stores and context. Declare a default before reading a shared name without one. A context belongs to its subtree. A descendant can provide its own value. A store is shared across the page and survives ordinary client navigation. Initialize it on every independently accessible route for first loads and server rendering. Full reloads, session resets and organization switches discard client state. Keep private data on the server.
 
 Define a handler before passing it to `on_mount(handler)`, `effect(handler)` or `on_destroy(handler)`. Hooks run in the browser. Effects track the bindings they read. Avoid writing back into an effect's own dependencies. Hooks follow the mounted page program, so replacing that program during navigation, form updates or live editing runs cleanup and mounts again. Declare hooks and resources outside reactive lists.
 
+### Try the lifecycle hooks
+
+Put this example in `app/routes/counter/page.zidren`. In a hybrid or client page, the first mount changes the label to **Ready**. Click **Add** twice to change the label from **Small team** to **Large team**. Follow the link and return using client navigation. The store retains the number of seats and the cleanup handler records the last count.
+
+```zidren
+<script>
+  let mut seats = store("counterSeats", 4)
+  let mut previous = store("lastSeats", 0)
+  let mut ready = false
+  let mut large = false
+  fn start() { ready = true }
+  fn classify() { large = seats > 5 }
+  fn leave() { previous = seats }
+  on_mount(start)
+  effect(classify)
+  on_destroy(leave)
+</script>
+{#if ready}<p>Ready</p>{/if}
+<p>{seats} seats · {#if large}Large team{:else}Small team{/if}</p>
+<p>Last visit ended with {previous} seats.</p>
+<button onclick={() => seats += 1}>Add</button>
+<a href="/">Home</a>
+```
+
 ## Load data and call Rust
+
+See [Requests and server functions](requests.md) for a complete client and server example, response fields and cache behavior.
 
 Place a public `get` and a public `call` function in [app/routes/api/estimate/api.rs](../examples/launch/app/routes/api/estimate/api.rs).
 
@@ -97,6 +123,8 @@ The compiler generates the POST adapter from the Rust signature. Use distinct lo
 
 ## Validate forms
 
+For a working example with both files and the complete rule list, see [field validation](full-stack.md#field-validation).
+
 In a [server action](../examples/launch/app/routes/server.rs), apply rules in order. The first failing rule per field is available as `{form.errors.project}` or `{form.errors.channel}`.
 
 ```rust
@@ -134,6 +162,10 @@ pub fn handle(ctx: &Context, req: &Request<'_>) -> Result<()> {
 ```
 
 Middleware runs before matched application pages and APIs. It receives the route pattern, decoded path, method, headers and socket peer. Static assets and reserved framework endpoints bypass it. The fixed window above allows ten requests per peer per minute in this server process. A reverse proxy can make multiple visitors share one peer. Use [organization transactions](organizations.md) to recheck access when writing.
+
+Use `req.route` to match a pattern such as `/projects/[id]` and `req.path` for the decoded URL path such as `/projects/42`. Read the parameter through `ctx.params`. Returning `Ok(())` continues to the handler. `require_role` checks the minimum role in the active organization, so an owner also passes an admin check. A missing session or insufficient role produces HTTP 403.
+
+The limiter counts requests by bucket name and peer IP. Routes using the same bucket share the counter. Requests over the maximum return HTTP 429. Restarting a process clears its counters. Use a shared gateway for a limit across multiple processes.
 
 ## Verify the example
 

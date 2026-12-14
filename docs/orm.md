@@ -32,7 +32,7 @@ zidren db migrate
 zidren dev
 ```
 
-`zidren db check` runs a connection probe without applying migrations. Set the same variable for migration and serving. A bad URL or failed connection stops startup. Remove the variable to switch back to SQLite. Changing the URL does not copy existing records.
+`zidren db check` runs a connection probe without applying migrations. Set the same variable for migration and serving. A bad URL or failed connection stops startup. Unset both `ZIDREN_DATABASE_URL` and `ZIDREN_AUTH_STORAGE` to return to the SQLite defaults. Changing the URL does not copy existing records.
 
 The pool uses up to eight connections per server process and a ten-second acquisition timeout. Remote connections verify the certificate and hostname using [PostgreSQL VerifyFull](https://docs.rs/sqlx/0.9.1/sqlx/postgres/enum.PgSslMode.html#variant.VerifyFull) or [MySQL and MariaDB VerifyIdentity](https://docs.rs/sqlx/0.9.1/sqlx/mysql/enum.MySqlSslMode.html#variant.VerifyIdentity). For a private certificate authority, append `?ssl-ca=/path/to/ca.pem` with the server-local path URL-encoded. Plaintext requires explicit `?sslmode=disable` on loopback.
 
@@ -116,7 +116,7 @@ Try [the second page](http://127.0.0.1:3006/api/books?page=2&per_page=1&sort=-ti
 
 ## Relations, aggregates and transactions
 
-For models with integer IDs, load a collection with one additional query. Each parent receives a vector of matching children. Use unique parent IDs and scope the parent query to the authorized user.
+For models with integer IDs, load a collection with one additional query. `with_many` returns a vector of `(parent, children)` pairs. Each parent receives a vector of matching children, empty when none match. Use unique parent IDs and scope the parent query to the authorized user.
 
 ```rust
 let projects = ctx.orm.model::<Project>()
@@ -126,7 +126,7 @@ let projects = ctx.orm.model::<Project>()
 
 An inner join returns base model rows, one per match. For example, `ctx.orm.model::<Task>().join::<Project>("project_id", "id").all()?` selects tasks with an existing project. Filters and sorting apply to the base model. Use joins for reads only.
 
-`filter_in("id", [1, 2])` binds each value. An empty set matches no rows. Use `count()?` to count results and `sum("minutes")?`, `min("minutes")?` or `max("minutes")?` for integer aggregates. These return `Option<i64>` with `None` for an empty result.
+`filter_in("id", [1, 2])` binds each value. An empty set matches no rows. Use `count()?` to count results, including zero for an empty result. The integer aggregates `sum("minutes")?`, `min("minutes")?` and `max("minutes")?` return `Option<i64>` with `None` for an empty result.
 
 ```rust
 let user = ctx.require_user()?.id;

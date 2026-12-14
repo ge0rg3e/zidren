@@ -58,13 +58,75 @@ In the neighboring `page.zidren` file, display the loader output and submit the 
 <ul>{#each data.notes as note}<li>{note}</li>{/each}</ul>
 ```
 
-The compiler supplies POST, an action name and a session-bound CSRF token. URL-encoded POST bodies are limited to 64 KiB. Each field name can occur once. Return `Ok(())` to stay on the page, `invalid(...)` for a 422 validation response or `Error::Forbidden` for a 403. A read-only route can omit `action`.
+The compiler supplies POST, an action name and a session-bound CSRF token. URL-encoded POST bodies are limited to 64 KiB. For checkbox groups or multiple selects, read repeated values with `form.all`. Reserved fields and built-in auth actions still require single values. Return `Ok(())` to stay on the page, `invalid(...)` for a 422 validation response or `Error::Forbidden` for a 403. A read-only route can omit `action`.
 
 Action forms submit in place when JavaScript is available. The framework sends a single POST and patches the current page with the updated loader output, including validation errors. The compiled browser runtime preserves local state and resets it when the session rotates. The submitted form resets on success if its fields have not changed during the request. You can style the pending state with `form[aria-busy=true]`. Without JavaScript, the browser uses the normal redirect flow.
 
 Use `{#each data.tasks as task (task.id)}` to keep draft edits with their record when a server action reorders a list. A stable HTML `id` also helps the browser match existing elements. See [keyed lists](components.md#keyed-lists).
 
 The loader returns JSON. Template fields resolve at render time. Supported values include strings, booleans, signed integers, objects and lists. Null becomes empty text. Use `ctx.params` for route parameters and `ctx.db` for parameterized SQLite queries. The built-in form parser deserializes the body into a Rust struct.
+
+## Field validation
+
+Place these files in `app/routes/brief/`. Use the same name for all the channel checkboxes. An unchecked checkbox contributes no value. Server validation also runs for native form submissions.
+
+**Client**
+
+```zidren
+<form action={actions.review}>
+  <label>Project <input name="project" /></label>
+  <small role="alert">{form.errors.project}</small>
+  <fieldset>
+    <legend>Channels</legend>
+    <label><input type="checkbox" name="channel" value="Web" />Web</label>
+    <label><input type="checkbox" name="channel" value="Mobile" />Mobile</label>
+  </fieldset>
+  <small role="alert">{form.errors.channel}</small>
+  <button>Review</button>
+  <output>{form.success}</output>
+</form>
+```
+
+**Server**
+
+```rust
+use zidren_actions::{Context, Data, Error, Form, Result, Rule, json};
+
+pub fn load(_: &Context) -> Result<Data> {
+    Ok(json!({}))
+}
+
+pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
+    if name != "review" {
+        return Err(Error::Forbidden);
+    }
+    form.validate(&[
+        ("project", Rule::Required),
+        ("project", Rule::Count(1, 1)),
+        ("project", Rule::Max(40)),
+        ("channel", Rule::Count(1, 2)),
+        ("channel", Rule::OneOf(&["Web", "Mobile"])),
+    ])?;
+    let project = form.get("project")?.unwrap_or_default().trim();
+    ctx.success(format!("{project} · {}", form.all("channel").join(" + ")));
+    Ok(())
+}
+```
+
+Save the Client block as `page.zidren` and the Server block as `server.rs`. Restart development and open `/brief`. Submit the empty form to see both errors. Enter **Launch**, check both boxes and submit again to see **Launch · Web + Mobile**.
+
+| Rule | What it checks |
+| --- | --- |
+| `Required` | At least one submitted value and no blank values after trimming |
+| `Min(n)`, `Max(n)` | Character length of each submitted string, including whitespace |
+| `Integer(low, high)` | Each value parses as an integer in the inclusive range |
+| `OneOf(&["Web", "Mobile"])` | Every submitted value belongs to the allowed set |
+| `Matches("password")` | The ordered values equal those of the named field |
+| `Count(low, high)` | Number of submitted values, including duplicates, within the inclusive range |
+
+Rules run in declaration order. `validate` returns `Error::Fields` with the first error per failing field. The page receives HTTP 422, a general `form.error` and individual `form.errors.name` strings. A field without an error renders an empty string. Pair per-value checks with `Required` or `Count` when a field must be present. Validate uniqueness separately if duplicates matter.
+
+`form.all("channel")` returns a slice in submission order, empty when absent. `form.get("project")?` returns an optional string slice and rejects repeated values. `form.parse::<Input>()?` rejects repeated names anywhere in the form. Repeated `_csrf`, `_action` or built-in auth fields cause HTTP 400 before the handler runs.
 
 ## JSON API routes
 
@@ -99,11 +161,12 @@ pub fn post(ctx: &Context, input: Note) -> Result<Data> {
 }
 ```
 
-Define only the methods the route supports. Each function returns `Result<Data>`. Use `ctx.params` for path parameters and `ctx.query.get("status")` for query values. Share Rust helpers between handlers by defining them in `app/lib.rs` and importing them with `use crate::app;`.
+Define only the methods the route supports. Standard handlers return `Result<Data>`. A [server function](requests.md) can return any serializable success type. Use `ctx.params` for path parameters and `ctx.query.get("status")` for query values. Share Rust helpers between handlers by defining them in `app/lib.rs` and importing them with `use crate::app;`.
 
 | Rust function | HTTP method | Success |
 | --- | --- | --- |
 | `get(&Context)` | GET or HEAD | 200, no body for HEAD |
+| `call(&Context, ...)` | POST with named arguments, instead of `post` | 201 |
 | `post(&Context, T)` | POST | 201 |
 | `put(&Context, T)` | PUT | 200 |
 | `patch(&Context, T)` | PATCH | 200 |
@@ -111,7 +174,7 @@ Define only the methods the route supports. Each function returns `Result<Data>`
 
 For writes, send the session cookie and the `X-Zidren-CSRF` header from a successful API GET in the same session. Refresh both after sign-in or sign-out. For POST, PUT and PATCH, send `Content-Type: application/json` and a JSON body matching the public Rust type `T` derived with `Deserialize`. The request limit is 64 KiB.
 
-Handler errors use `{"error":"..."}`. Return `invalid(message)` for 422, `Error::Forbidden` for 403 or `Error::NotFound` for 404. The framework returns 400 for malformed JSON, 405 for unsupported methods, 413 for oversized requests and 415 for an unsupported content type. Internal errors return a generic 500 response.
+Most handler errors use `{"error":"..."}`. `Error::Fields` returns 422 with an `errors` object. `Error::RateLimited` returns 429. Return `invalid(message)` for 422, `Error::Forbidden` for 403 or `Error::NotFound` for 404. The framework returns 400 for malformed JSON, 405 for unsupported methods, 413 for oversized requests and 415 for an unsupported content type. Internal errors return a generic 500 response.
 
 ### Try the Studio API
 
@@ -167,5 +230,5 @@ Production builds disable delivery by default. Configure `ZIDREN_SMTP_HOST`, `ZI
 - Development applies local SQLite migrations at startup. Run `zidren db migrate` explicitly for remote ORM migrations. The default database lives at `.zidren/app.sqlite3`, outside the generated build and dev workspaces. Treat the database as persistent data.
 - Use numbered SQL files in `database/migrations`. Zidren applies them in filename order, records checksums and rejects changes to applied files. Add a new migration to change a deployed schema. Back up the database before applying changes.
 - The standalone server uses `HOST` and `PORT`. The default host is loopback. Keep development local. For a full-stack deployment behind a trusted HTTPS proxy, configure TLS termination and set `ZIDREN_HTTPS=1` for secure, host-only cookies. This environment setting does not configure TLS.
-- Run the production executable with `migrate` before starting it on a new database or deploying new migrations. Set the same absolute `ZIDREN_DB` path in both commands. The app needs write access to the database directory.
+- Run the production executable with `migrate` before starting it on a new database or deploying new migrations. Use the same storage settings in both commands. For local storage set an absolute `ZIDREN_DB` path in a writable directory. For unified storage set both `ZIDREN_AUTH_STORAGE=orm` and `ZIDREN_DATABASE_URL`.
 - Treat templates, Rust handlers and migration SQL as trusted application source. Never expose the development server or build untrusted projects.
