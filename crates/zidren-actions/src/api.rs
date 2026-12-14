@@ -3,6 +3,7 @@ use serde::de::DeserializeOwned;
 
 pub type ApiRoutes = BTreeMap<String, Api>;
 type Handler = Box<dyn Fn(&Context, &[u8]) -> Result<String> + Send + Sync>;
+#[cfg(feature = "database")]
 type StripeWebhook = fn(&Context, StripeEvent) -> Result<Data>;
 
 fn encode(value: impl serde::Serialize) -> Result<String> {
@@ -13,14 +14,17 @@ fn encode(value: impl serde::Serialize) -> Result<String> {
 #[derive(Default)]
 pub struct Api {
     methods: BTreeMap<&'static str, Handler>,
+    #[cfg(feature = "database")]
     webhook: Option<StripeWebhook>,
 }
 impl Api {
+    #[cfg(feature = "database")]
     pub fn stripe_webhook(mut self, handler: StripeWebhook) -> Self {
         self.webhook = Some(handler);
         self
     }
 
+    #[cfg(feature = "database")]
     pub(super) fn is_webhook(&self, method: &Method) -> bool {
         method == Method::POST && self.webhook.is_some()
     }
@@ -102,6 +106,7 @@ impl Api {
         } else {
             method.as_str()
         };
+        #[cfg(feature = "database")]
         if verb == "POST"
             && let Some(handler) = self.webhook
         {
@@ -110,6 +115,7 @@ impl Api {
         let Some(handler) = self.methods.get(verb) else {
             let mut response = error(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed.");
             let mut allowed: Vec<_> = self.methods.keys().copied().collect();
+            #[cfg(feature = "database")]
             if self.webhook.is_some() {
                 allowed.push("POST");
             }
@@ -180,6 +186,7 @@ impl Api {
         }
     }
 
+    #[cfg(feature = "database")]
     fn respond_webhook(
         handler: StripeWebhook,
         headers: &HeaderMap,

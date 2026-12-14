@@ -1,38 +1,72 @@
 //! Native Rust loaders, form actions, SQLite and session authentication.
 mod api;
+mod cache;
 pub use api::{Api, ApiRoutes};
+pub use cache::Cache;
+#[cfg(feature = "database")]
 mod audit;
+#[cfg(feature = "database")]
 mod auth;
+#[cfg(feature = "database")]
 mod auth_api;
+#[cfg(feature = "database")]
 pub use audit::Event as AuditEvent;
+#[cfg(feature = "database")]
 pub use auth_api::{Auth, AuthMut, Session};
+#[cfg(feature = "database")]
 mod db;
 mod form;
+#[cfg(feature = "database")]
 mod storage;
 pub use form::{Form, Rule, Upload};
+#[cfg(feature = "database")]
 pub use storage::{ImageFormat, Storage, StoredFile};
+#[cfg(feature = "database")]
 pub mod identity;
 pub mod jobs;
 pub use jobs::{Job, JobStatus, Jobs, Schedule, ScheduleStatus};
+#[cfg(feature = "database")]
 mod mail;
 mod middleware;
 pub use middleware::{Middleware, Request};
+#[cfg(feature = "database")]
 mod oauth;
+#[cfg(feature = "database")]
 pub use oauth::AuthProvider;
+#[cfg(feature = "database")]
 pub mod organizations;
+#[cfg(feature = "database")]
 mod ownership;
+#[cfg(feature = "database")]
 pub use ownership::OwnershipTransfer;
+#[cfg(feature = "database")]
 pub mod orm;
+#[cfg(feature = "database")]
 mod passkeys;
+#[cfg(feature = "database")]
 pub use passkeys::PasskeyInfo;
+#[cfg(feature = "database")]
 mod recovery;
+#[cfg(feature = "database")]
 mod sessions;
+#[cfg(feature = "database")]
 mod stripe;
+#[cfg(feature = "database")]
 pub use stripe::invoices::{Invoice, InvoicePage};
+#[cfg(feature = "database")]
 pub use stripe::merchant::{Dispute, DisputeEvidence, Merchant, Refund};
+#[cfg(feature = "database")]
 pub use stripe::payments::Payments;
+#[cfg(feature = "database")]
 mod two_factor;
+#[cfg(feature = "database")]
 pub use auth::{Context, User};
+#[cfg(not(feature = "database"))]
+mod transient;
+#[cfg(not(feature = "database"))]
+pub use transient::{Context, State, serve_http};
+/// HTTP-only handlers can use this type in either build.
+pub type HttpContext = Context;
 use axum::{
     Router,
     body::{Body, Bytes, to_bytes},
@@ -40,22 +74,27 @@ use axum::{
     response::{IntoResponse, Response},
     routing::any,
 };
+#[cfg(feature = "database")]
 pub use db::migrate;
+#[cfg(feature = "database")]
 pub use orm::{Model, Orm, Page};
+#[cfg(feature = "database")]
 pub use rusqlite;
+#[cfg(feature = "database")]
 use rusqlite::OptionalExtension;
 pub use serde_json::{Value as Data, json};
+#[cfg(feature = "database")]
 pub use sessions::ActiveSession;
 use sha2::{Digest, Sha256};
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+#[cfg(feature = "database")]
+use std::path::{Path, PathBuf};
+use std::{collections::BTreeMap, sync::Arc};
+#[cfg(feature = "database")]
 pub use stripe::{
     CheckoutSession, PortalSession, Stripe, StripeEvent, StripeEventData, StripeMode, StripePrice,
     Subscription, SubscriptionItem, SubscriptionItems,
 };
+#[cfg(feature = "database")]
 pub use two_factor::TwoFactorSetup;
 use zidren_router::{Params, decode, resolve};
 pub use zidren_runtime::Query;
@@ -81,6 +120,21 @@ pub fn invalid(msg: impl Into<String>) -> Error {
     Error::Invalid(msg.into())
 }
 
+#[cfg(feature = "database")]
+impl Context {
+    fn can_upload(&self) -> Result<bool> {
+        Ok(self.user.is_some() && !self.is_guest()?)
+    }
+    fn can_redirect(&self) -> bool {
+        self.recovery_codes.is_empty()
+    }
+    fn reset_page(&self) -> bool {
+        self.changed || self.organization_changed
+    }
+}
+#[cfg(not(feature = "database"))]
+use transient::finish;
+
 impl Context {
     /// Choose a root-relative destination for a successful form action.
     pub fn redirect(&mut self, path: &str) -> Result<()> {
@@ -105,6 +159,7 @@ impl std::fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
+#[cfg(feature = "database")]
 impl From<rusqlite::Error> for Error {
     fn from(e: rusqlite::Error) -> Self {
         Self::Internal(e.to_string())
@@ -113,6 +168,22 @@ impl From<rusqlite::Error> for Error {
 
 fn digest(s: &str) -> String {
     format!("{:x}", Sha256::digest(s.as_bytes()))
+}
+
+fn same_origin(headers: &HeaderMap, secure: bool) -> bool {
+    if headers
+        .get("sec-fetch-site")
+        .is_some_and(|v| v != "same-origin" && v != "none")
+    {
+        return false;
+    }
+    headers.get(header::ORIGIN).is_none_or(|origin| {
+        let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
+            return false;
+        };
+        let scheme = if secure { "https" } else { "http" };
+        origin == format!("{scheme}://{host}").as_str()
+    })
 }
 
 enum Payload {
@@ -131,14 +202,23 @@ impl Payload {
 struct App {
     middleware: Option<Middleware>,
     limits: middleware::Limits,
+    #[cfg(not(feature = "database"))]
+    state: State,
+    #[cfg(feature = "database")]
     db: PathBuf,
+    #[cfg(feature = "database")]
     orm: Orm,
     routes: Routes,
     apis: ApiRoutes,
+    #[cfg(feature = "database")]
     mailer: mail::Mailer,
+    #[cfg(feature = "database")]
     oauth: oauth::Providers,
+    #[cfg(feature = "database")]
     auth_api: auth_api::Endpoints,
+    #[cfg(feature = "database")]
     passkeys: Option<Arc<passkeys::Provider>>,
+    #[cfg(feature = "database")]
     factor_key: Option<Arc<two_factor::Key>>,
     secure: bool,
     site: LiveSite,
@@ -170,6 +250,7 @@ impl App {
                 self.secure,
             ));
         }
+        #[cfg(feature = "database")]
         if let Some(route) = path.strip_prefix("/_zidren/auth/") {
             if let Some(endpoint) = self.auth_api.endpoint(route) {
                 return Ok(
@@ -182,8 +263,13 @@ impl App {
                 self.context(Params::new(), uri, headers, false)
             });
         }
+        #[cfg(not(feature = "database"))]
+        if path.starts_with("/_zidren/auth/") || path.starts_with("/_zidren/files/") {
+            return Err(Error::NotFound);
+        }
         let matched = resolve(&site.routes, &path).filter(|_| !site.assets.contains_key(&path));
         let start = |route: &str, params, write| {
+            #[cfg(feature = "database")]
             let ctx = if self
                 .apis
                 .get(route)
@@ -200,6 +286,8 @@ impl App {
             } else {
                 self.context(params, uri, headers, write)?
             };
+            #[cfg(not(feature = "database"))]
+            let ctx = self.context(params, uri, headers, write)?;
             if let Some(guard) = self.middleware {
                 guard(
                     &ctx,
@@ -215,6 +303,7 @@ impl App {
             }
             Ok(ctx)
         };
+        #[cfg(feature = "database")]
         if let Some(id) = path.strip_prefix("/_zidren/files/") {
             if method != Method::GET && method != Method::HEAD {
                 return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
@@ -276,8 +365,7 @@ impl App {
                         .upload_routes
                         .get(route)
                         .is_some_and(|allowed| allowed.contains(&name))
-                        || ctx.user.is_none()
-                        || ctx.is_guest()?
+                        || !ctx.can_upload()?
                     {
                         return Err(Error::Forbidden);
                     }
@@ -309,9 +397,10 @@ impl App {
             if csrf != ctx.csrf() {
                 return Err(Error::Forbidden);
             }
+            #[cfg(feature = "database")]
             let result = if action_name.starts_with("stripe.") {
                 if !auth.is_some_and(|allowed| allowed.contains(&action_name))
-                    || !auth_api::same_origin(headers, self.secure)
+                    || !same_origin(headers, self.secure)
                 {
                     return Err(Error::Forbidden);
                 }
@@ -329,7 +418,7 @@ impl App {
                 }
             } else if action_name.starts_with("auth.") {
                 if !auth.is_some_and(|allowed| allowed.contains(&action_name))
-                    || !auth_api::same_origin(headers, self.secure)
+                    || !same_origin(headers, self.secure)
                 {
                     return Err(Error::Forbidden);
                 }
@@ -360,6 +449,12 @@ impl App {
             } else {
                 action.ok_or(Error::Forbidden)?(&mut ctx, &action_name, &form)
             };
+            #[cfg(not(feature = "database"))]
+            let result = if action_name.starts_with("auth.") || action_name.starts_with("stripe.") {
+                return Err(Error::Forbidden);
+            } else {
+                action.ok_or(Error::Forbidden)?(&mut ctx, &action_name, &form)
+            };
             match result {
                 Ok(()) => (),
                 Err(Error::Invalid(s)) => validation_error = Some(s),
@@ -373,12 +468,15 @@ impl App {
         let enhanced = post && headers.get("x-zidren-action").is_some_and(|v| v == "1");
         let response = if post
             && validation_error.is_none()
-            && ctx.recovery_codes.is_empty()
+            && ctx.can_redirect()
             && (!enhanced || ctx.redirect.is_some())
         {
             let destination = ctx.redirect.as_ref().unwrap_or(uri);
             if !ctx.notice.is_empty() {
                 let target = decode(destination.path()).ok_or(Error::Forbidden)?;
+                #[cfg(not(feature = "database"))]
+                ctx.save_notice(&target)?;
+                #[cfg(feature = "database")]
                 ctx.identity().execute(
                     "INSERT OR REPLACE INTO zidren_notices VALUES(?1,?2,?3)",
                     rusqlite::params![digest(&ctx.token), target, ctx.notice],
@@ -400,7 +498,13 @@ impl App {
             }
         } else {
             if !post {
-                ctx.notice = ctx
+                #[cfg(not(feature = "database"))]
+                {
+                    ctx.notice = ctx.take_notice(&path)?;
+                }
+                #[cfg(feature = "database")]
+                {
+                    ctx.notice = ctx
                     .identity()
                     .query_row(
                         "DELETE FROM zidren_notices WHERE session=?1 AND path=?2 RETURNING message",
@@ -409,6 +513,7 @@ impl App {
                     )
                     .optional()?
                     .unwrap_or_default();
+                }
             }
             let mut data = ParamsData::new();
             if let Some((load, _)) = handlers {
@@ -417,6 +522,7 @@ impl App {
                     Value::try_from(load(&ctx)?).map_err(Error::Internal)?,
                 );
             }
+            #[cfg(feature = "database")]
             if auth.is_some() {
                 let session = ctx.auth().get_session()?;
                 let mut public = json!({
@@ -485,7 +591,9 @@ impl App {
                 );
             }
             let message = validation_error.as_deref().unwrap_or_default();
+            #[allow(unused_mut)]
             let mut form = json!({"error":message,"errors":field_errors,"csrf":ctx.csrf(),"success":ctx.notice});
+            #[cfg(feature = "database")]
             if auth.is_some_and(|actions| actions.iter().any(|name| name.starts_with("stripe."))) {
                 form["payment_attempt"] = json!(auth::random_token());
             }
@@ -499,7 +607,7 @@ impl App {
                     .map_err(Error::Internal)?;
                 let mut payload = fragment.payload(&site.title);
                 // Drafts and client state must not carry over to another organization.
-                payload["reset"] = (ctx.changed || ctx.organization_changed).into();
+                payload["reset"] = ctx.reset_page().into();
                 (
                     [(header::CONTENT_TYPE, "application/json")],
                     payload.to_string(),
@@ -518,6 +626,7 @@ impl App {
         Ok(finish(response, &ctx, self.secure))
     }
 
+    #[cfg(feature = "database")]
     fn connection(&self) -> Result<rusqlite::Connection> {
         if self.orm.unified()? {
             Ok(rusqlite::Connection::open_in_memory()?)
@@ -526,6 +635,7 @@ impl App {
         }
     }
 
+    #[cfg(feature = "database")]
     fn context(
         &self,
         params: Params,
@@ -572,6 +682,7 @@ impl App {
     }
 }
 
+#[cfg(feature = "database")]
 fn cookie_name(secure: bool) -> &'static str {
     if secure {
         "__Host-zidren"
@@ -580,6 +691,7 @@ fn cookie_name(secure: bool) -> &'static str {
     }
 }
 
+#[cfg(feature = "database")]
 fn finish(mut response: Response, ctx: &Context, secure: bool) -> Response {
     let name = cookie_name(secure);
     response
@@ -606,6 +718,7 @@ fn finish(mut response: Response, ctx: &Context, secure: bool) -> Response {
     response
 }
 
+#[cfg(feature = "database")]
 pub async fn serve(
     site: LiveSite,
     addr: &str,
@@ -616,6 +729,7 @@ pub async fn serve(
     serve_with_api(site, addr, dev, db, routes, ApiRoutes::new()).await
 }
 
+#[cfg(feature = "database")]
 pub async fn serve_with_api(
     site: LiveSite,
     addr: &str,
@@ -628,6 +742,7 @@ pub async fn serve_with_api(
     serve_with_orm(site, addr, dev, db, routes, apis, orm).await
 }
 
+#[cfg(feature = "database")]
 pub async fn serve_with_orm(
     site: LiveSite,
     addr: &str,
@@ -640,6 +755,7 @@ pub async fn serve_with_orm(
     serve_app(site, addr, dev, db, routes, apis, orm, None).await
 }
 
+#[cfg(feature = "database")]
 #[allow(clippy::too_many_arguments)]
 pub async fn serve_app(
     site: LiveSite,
@@ -693,6 +809,14 @@ pub async fn serve_app(
         secure,
         site,
     });
+    listen(app, listener, dev).await
+}
+
+async fn listen(
+    app: Arc<App>,
+    listener: tokio::net::TcpListener,
+    dev: bool,
+) -> std::io::Result<()> {
     let limit = Arc::new(tokio::sync::Semaphore::new(8));
     let uploads = Arc::new(tokio::sync::Semaphore::new(4));
     let handle = move |axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<
@@ -713,6 +837,13 @@ pub async fn serve_app(
                 Ok(s) => s,
                 Err(e) => return zidren_server::compile_failure(&e, dev),
             };
+            #[cfg(not(feature = "database"))]
+            if !site.auth_routes.is_empty() || !site.upload_routes.is_empty() {
+                return zidren_server::compile_failure(
+                    "Authentication, payments and uploads need database state. Restart zidren dev.",
+                    dev,
+                );
+            }
             let route =
                 decode(uri.path()).and_then(|path| resolve(&site.routes, &path).map(|(r, _)| r));
             let content = headers
@@ -731,9 +862,7 @@ pub async fn serve_app(
                 });
             let _slot;
             let body = if multipart {
-                if !auth_api::same_origin(&headers, app.secure)
-                    || !headers.contains_key(header::COOKIE)
-                {
+                if !same_origin(&headers, app.secure) || !headers.contains_key(header::COOKIE) {
                     return StatusCode::FORBIDDEN.into_response();
                 }
                 let Ok(boundary) = multer::parse_boundary(content) else {

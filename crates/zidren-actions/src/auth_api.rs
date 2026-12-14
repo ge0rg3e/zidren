@@ -352,22 +352,6 @@ pub(super) fn submit(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
     }
 }
 
-pub(super) fn same_origin(headers: &HeaderMap, secure: bool) -> bool {
-    if headers
-        .get("sec-fetch-site")
-        .is_some_and(|v| v != "same-origin" && v != "none")
-    {
-        return false;
-    }
-    headers.get(header::ORIGIN).is_none_or(|origin| {
-        let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
-            return false;
-        };
-        let scheme = if secure { "https" } else { "http" };
-        origin == format!("{scheme}://{host}").as_str()
-    })
-}
-
 impl Endpoint {
     pub fn respond(
         &self,

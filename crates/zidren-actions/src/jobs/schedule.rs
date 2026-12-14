@@ -1,6 +1,10 @@
 //! Recurring, server-owned jobs. Only compiled schedules can create new runs.
-use super::{Context, Data, Error, Jobs, Orm, Result, context, enqueue, invalid, validate};
+#[cfg(feature = "database")]
+use super::{Context, Error, Jobs, Orm, context, enqueue};
+use super::{Data, Result, invalid, validate};
+#[cfg(feature = "database")]
 use rusqlite::{OptionalExtension, params};
+#[cfg(feature = "database")]
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -10,17 +14,17 @@ const DAY: i64 = 86400;
 
 #[derive(Clone, Default)]
 pub struct Schedule {
-    entries: Vec<Entry>,
+    pub(super) entries: Vec<Entry>,
 }
 
 #[derive(Clone)]
-struct Entry {
-    key: String,
-    name: String,
-    input: String,
-    attempts: i64,
-    period: i64,
-    phase: i64,
+pub(super) struct Entry {
+    pub(super) key: String,
+    pub(super) name: String,
+    pub(super) input: String,
+    pub(super) attempts: i64,
+    pub(super) period: i64,
+    pub(super) phase: i64,
     description: String,
 }
 
@@ -105,7 +109,7 @@ impl Recurring<'_> {
 }
 
 impl Entry {
-    fn first_after(&self, now: i64) -> i64 {
+    pub(super) fn first_after(&self, now: i64) -> i64 {
         if self.phase < 0 {
             now + self.period
         } else {
@@ -142,6 +146,7 @@ impl Schedule {
             .collect()
     }
 
+    #[cfg(feature = "database")]
     pub async fn run(self, path: PathBuf, orm: Orm) -> Result<usize> {
         tokio::task::spawn_blocking(move || {
             let ctx = context(&path, orm)?;
@@ -151,6 +156,7 @@ impl Schedule {
         .map_err(|_| Error::Internal("Scheduler stopped.".into()))?
     }
 
+    #[cfg(feature = "database")]
     // Acquire the identity write lock before reading any cursor. The insert and
     // cursor update commit together, including on remote identity databases.
     pub(crate) fn tick(&self, ctx: &Context) -> Result<(Instant, usize)> {
@@ -231,6 +237,7 @@ pub struct ScheduleStatus {
     pub now: i64,
 }
 
+#[cfg(feature = "database")]
 impl Jobs<'_> {
     /// Read a server-selected schedule. Authorize the caller before exposing metadata.
     pub fn schedule_status(&self, key: &str) -> Result<Option<ScheduleStatus>> {
@@ -256,6 +263,7 @@ impl Jobs<'_> {
     }
 }
 
+#[cfg(feature = "database")]
 #[cfg(test)]
 mod tests {
     use super::*;

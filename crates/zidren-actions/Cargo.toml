@@ -3,33 +3,40 @@ name = "zidren-actions"
 version.workspace = true
 edition.workspace = true
 
+[features]
+default = ["database"]
+database = ["dep:image", "dep:rusty-s3", "dep:rusqlite", "dep:sqlx", "dep:url", "dep:argon2", "dep:data-encoding", "dep:ring", "dep:subtle", "dep:qrcode", "dep:webauthn-rs", "dep:base64", "dep:reqwest", "dep:lettre"]
+redis = ["dep:redis", "dep:rustls"]
+
 [dependencies]
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
+redis = { version = "1.8.5", optional = true, default-features = false, features = ["tls-rustls-webpki-roots"] }
 zidren-runtime.workspace = true
 zidren-router.workspace = true
 zidren-server = {path="../zidren-server"}
-tokio.workspace = true
+tokio = { workspace = true, features = ["time"] }
 axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_urlencoded = "0.7"
 multer = "3.1"
 futures-util = {version = "0.3", default-features = false}
-image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "avif"] }
-rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto"] }
-rusqlite = {version = "0.37", features = ["bundled"]}
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "mysql", "sqlite-bundled", "derive", "migrate"] }
-url = "2"
+image = { optional = true, version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "avif"] }
+rusty-s3 = { optional = true, version = "0.12", default-features = false, features = ["rustcrypto"] }
+rusqlite = { optional = true, version = "0.37", features = ["bundled"]}
+sqlx = { optional = true, version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "mysql", "sqlite-bundled", "derive", "migrate"] }
+url = { optional = true, version = "2" }
 sha2 = "0.10"
-argon2 = "0.5"
+argon2 = { optional = true, version = "0.5" }
 rand_core = {version = "0.6", features = ["getrandom"]}
-data-encoding = "2"
-ring = "0.17"
-subtle = "2"
-qrcode = {version = "0.14", default-features = false}
-webauthn-rs = { version = "0.6.3", default-features = false, features = ["conditional-ui", "danger-allow-state-serialisation"] }
-base64 = "0.22"
-reqwest = {version = "0.12.28", default-features = false, features = ["blocking", "rustls-tls"]}
-lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
+data-encoding = { optional = true, version = "2" }
+ring = { optional = true, version = "0.17" }
+subtle = { optional = true, version = "2" }
+qrcode = { optional = true, version = "0.14", default-features = false}
+webauthn-rs = { optional = true, version = "0.6.3", default-features = false, features = ["conditional-ui", "danger-allow-state-serialisation"] }
+base64 = { optional = true, version = "0.22" }
+reqwest = { optional = true, version = "0.12.28", default-features = false, features = ["blocking", "rustls-tls"]}
+lettre = { optional = true, version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
 
 [dev-dependencies]
 tempfile = "3"

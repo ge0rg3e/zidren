@@ -1,4 +1,6 @@
-use super::{Context, Error, HeaderMap, Method, Result, organizations::Role};
+#[cfg(feature = "database")]
+use super::organizations::Role;
+use super::{Context, Error, HeaderMap, Method, Result};
 use std::{
     collections::HashMap,
     net::IpAddr,
@@ -51,6 +53,7 @@ impl Request<'_> {
     }
 }
 
+#[cfg(feature = "database")]
 impl Context {
     pub fn require_role(&self, minimum: Role) -> Result<()> {
         self.auth()

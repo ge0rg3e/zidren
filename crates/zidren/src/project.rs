@@ -11,8 +11,17 @@ use zidren_compiler::{
 };
 use zidren_server::{LiveSite, Site};
 
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum StateDriver {
+    Memory,
+    Database,
+    Redis,
+}
+
 #[derive(Deserialize)]
 pub struct Config {
+    pub state: Option<StateDriver>,
     pub name: String,
     #[serde(default = "default_port")]
     pub port: u16,

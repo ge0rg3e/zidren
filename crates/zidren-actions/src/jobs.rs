@@ -1,20 +1,26 @@
-//! Persistent, at-least-once background jobs in the identity database.
-use crate::{
-    Context, Data, Error, Orm, Params, Query, Result, auth::random_token, db, digest, invalid,
-    mail::Mailer,
-};
+//! Background jobs, scheduled tasks and retry limits.
+use crate::{Context, Data, Error, Result, invalid};
+#[cfg(feature = "database")]
+use crate::{Orm, Params, Query, auth::random_token, db, digest, mail::Mailer};
+#[cfg(feature = "database")]
 use rusqlite::{OptionalExtension, Row, params};
+#[cfg(feature = "database")]
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 
+#[cfg(not(feature = "database"))]
+pub(crate) mod queue;
+#[cfg(not(feature = "database"))]
+pub use queue::run_worker;
 pub mod schedule;
 pub use schedule::{Schedule, ScheduleStatus};
 
 const MAX_JSON: usize = 16 * 1024;
 const LEASE_SECONDS: i64 = 300;
+#[cfg(feature = "database")]
 const DUE: &str = "SELECT job_id FROM zidren_jobs
     WHERE status IN ('queued','running') AND run_at<=unixepoch()
     ORDER BY run_at,created,job_id LIMIT 1";
@@ -29,7 +35,7 @@ pub struct Job {
     pub max_attempts: i64,
 }
 
-#[derive(serde::Serialize, Debug)]
+#[derive(Clone, serde::Serialize, serde::Deserialize, Debug)]
 pub struct JobStatus {
     pub id: String,
     pub name: String,
@@ -40,6 +46,7 @@ pub struct JobStatus {
     pub output: Data,
 }
 
+#[cfg(feature = "database")]
 fn status(row: &Row<'_>) -> rusqlite::Result<JobStatus> {
     let output: Option<String> = row.get(6)?;
     Ok(JobStatus {
@@ -81,6 +88,7 @@ impl Jobs<'_> {
         self
     }
 
+    #[cfg(feature = "database")]
     fn owner(&self) -> Result<i64> {
         let user = self.ctx.require_user()?.id;
         let active = self.ctx.identity().query_row(
@@ -93,6 +101,7 @@ impl Jobs<'_> {
         Ok(user)
     }
 
+    #[cfg(feature = "database")]
     /// Enqueue a server-selected job. Unauthenticated server calls create unowned jobs.
     pub fn dispatch(&self, name: &str, payload: Data) -> Result<String> {
         let input = validate(name, &payload, self.attempts, self.delay)?;
@@ -107,6 +116,7 @@ impl Jobs<'_> {
         )
     }
 
+    #[cfg(feature = "database")]
     pub fn get(&self, id: &str) -> Result<JobStatus> {
         self.ctx
             .identity()
@@ -120,6 +130,7 @@ impl Jobs<'_> {
             .ok_or(Error::NotFound)
     }
 
+    #[cfg(feature = "database")]
     pub fn recent(&self) -> Result<Vec<JobStatus>> {
         let user = self.owner()?;
         let mut stmt = self.ctx.identity().prepare(
@@ -131,6 +142,7 @@ impl Jobs<'_> {
             .collect::<rusqlite::Result<_>>()?)
     }
 
+    #[cfg(feature = "database")]
     pub fn cancel(&self, id: &str) -> Result<()> {
         self.change(
             id,
@@ -139,6 +151,7 @@ impl Jobs<'_> {
         )
     }
 
+    #[cfg(feature = "database")]
     pub fn retry(&self, id: &str) -> Result<()> {
         self.change(
             id,
@@ -147,6 +160,7 @@ impl Jobs<'_> {
         )
     }
 
+    #[cfg(feature = "database")]
     fn change(&self, id: &str, sql: &'static str) -> Result<()> {
         if self.ctx.identity().execute(sql, (id, self.owner()?))? != 1 {
             return Err(Error::NotFound);
@@ -178,6 +192,7 @@ fn validate(name: &str, payload: &Data, attempts: i64, delay: i64) -> Result<Str
     Ok(input)
 }
 
+#[cfg(feature = "database")]
 fn enqueue(
     db: crate::identity::Identity<'_>,
     user: Option<i64>,
@@ -195,11 +210,13 @@ fn enqueue(
     Ok(id)
 }
 
+#[cfg(feature = "database")]
 struct Claim {
     job: Job,
     token: String,
 }
 
+#[cfg(feature = "database")]
 fn claim(ctx: &Context) -> Result<Option<Claim>> {
     let identity = ctx.identity();
     // Avoid acquiring the shared write lock when the queue is idle.
@@ -248,6 +265,7 @@ fn claim(ctx: &Context) -> Result<Option<Claim>> {
     Ok(Some(Claim { job, token }))
 }
 
+#[cfg(feature = "database")]
 fn finish(ctx: &Context, claim: &Claim, result: Result<Data>) -> Result<()> {
     let job = &claim.job;
     let db = ctx.identity();
@@ -279,6 +297,7 @@ fn finish(ctx: &Context, claim: &Claim, result: Result<Data>) -> Result<()> {
 
 pub type Handler = fn(&Context, &Job) -> Result<Data>;
 
+#[cfg(feature = "database")]
 pub(crate) fn process(ctx: &Context, handler: Handler) -> Result<bool> {
     let Some(claim) = claim(ctx)? else {
         return Ok(false);
@@ -293,6 +312,7 @@ pub(crate) fn process(ctx: &Context, handler: Handler) -> Result<bool> {
     Ok(true)
 }
 
+#[cfg(feature = "database")]
 fn context(path: &Path, orm: Orm) -> Result<Context> {
     let db = if orm.unified()? {
         rusqlite::Connection::open_in_memory()?
@@ -309,11 +329,13 @@ fn context(path: &Path, orm: Orm) -> Result<Context> {
     )
 }
 
+#[cfg(feature = "database")]
 /// Run the application's handler outside the request and without a signed-in session.
 pub async fn worker(path: PathBuf, orm: Orm, handler: Handler, once: bool) -> Result<()> {
     scheduled_worker(path, orm, handler, once, Schedule::default()).await
 }
 
+#[cfg(feature = "database")]
 /// Check recurring jobs before claiming work. Handlers never run inside the schedule transaction.
 pub async fn scheduled_worker(
     path: PathBuf,
@@ -359,12 +381,13 @@ pub async fn scheduled_worker(
     }
 }
 
+#[cfg(feature = "database")]
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::json;
 
-    pub(super) fn setup() -> (tempfile::NamedTempFile, Context) {
+    pub(crate) fn setup() -> (tempfile::NamedTempFile, Context) {
         let file = tempfile::NamedTempFile::new().unwrap();
         db::migrate(file.path(), &[]).unwrap();
         let ctx = context(file.path(), Orm::test_pool()).unwrap();

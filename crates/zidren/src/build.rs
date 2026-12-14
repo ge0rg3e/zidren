@@ -1,4 +1,4 @@
-use super::{Site, project::files};
+use super::{Site, StateDriver, project::files};
 use anyhow::{Context, Result, ensure};
 use std::fmt::Write;
 use std::process::Command;
@@ -70,6 +70,75 @@ pub fn has_backend(root: &Path) -> Result<bool> {
         || super::load(root).is_ok_and(|s| !s.auth_routes.is_empty()))
 }
 
+/// Existing handlers keep their database contract. HTTP-only projects opt into
+/// memory by using HttpContext on every public entry point.
+pub fn state_driver(root: &Path, site: &Site) -> Result<StateDriver> {
+    let explicit = super::config(root)?.state;
+    if explicit == Some(StateDriver::Database) {
+        return Ok(StateDriver::Database);
+    }
+    let needs_db = !site.auth_routes.is_empty()
+        || !site.upload_routes.is_empty()
+        || files(&root.join("database"))?
+            .iter()
+            .any(|p| p.extension().is_some_and(|s| s == "sql"));
+    if needs_db {
+        ensure!(
+            explicit.is_none(),
+            "Authentication, payments, uploads and SQL migrations require state = \"database\" in zidren.toml"
+        );
+        return Ok(StateDriver::Database);
+    }
+    let mut files = handlers(root)?;
+    files.extend(
+        ["app/jobs.rs", "app/middleware.rs"]
+            .iter()
+            .map(|p| root.join(p))
+            .filter(|p| p.is_file()),
+    );
+    for path in files {
+        let module = syn::parse_file(&fs::read_to_string(&path)?)
+            .with_context(|| path.display().to_string())?;
+        for item in &module.items {
+            let syn::Item::Fn(f) = item else { continue };
+            if matches!(f.vis, syn::Visibility::Inherited) {
+                continue;
+            }
+            let name = f.sig.ident.to_string();
+            if name == "webhook" && path.ends_with("api.rs") {
+                ensure!(
+                    explicit.is_none(),
+                    "Stripe webhooks require state = \"database\" in zidren.toml"
+                );
+                return Ok(StateDriver::Database);
+            }
+            if explicit.is_some()
+                || !matches!(
+                    name.as_str(),
+                    "get"
+                        | "post"
+                        | "put"
+                        | "patch"
+                        | "delete"
+                        | "call"
+                        | "action"
+                        | "load"
+                        | "handle"
+                )
+            {
+                continue;
+            }
+            let http = matches!(f.sig.inputs.first(),Some(syn::FnArg::Typed(arg)) if
+                matches!(arg.ty.as_ref(),syn::Type::Reference(r) if
+                    matches!(r.elem.as_ref(),syn::Type::Path(p) if p.path.segments.last().is_some_and(|s|s.ident=="HttpContext"))));
+            if !http {
+                return Ok(StateDriver::Database);
+            }
+        }
+    }
+    Ok(explicit.unwrap_or(StateDriver::Memory))
+}
+
 pub fn backend(root: &Path, mode: Mode) -> Result<PathBuf> {
     let site = super::load(root)?;
     generate(root, &site, super::config(root)?.port, mode)
@@ -92,6 +161,8 @@ fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> 
         || middleware.is_file()
         || !servers.is_empty()
         || !site.auth_routes.is_empty();
+    let driver = state_driver(&root, site)?;
+    let database = driver == StateDriver::Database;
     let dev = mode != Mode::Release;
     let dir = root.join(if dev { ".zidren/dev" } else { ".zidren/build" });
     let mut manifest = MANIFEST.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
@@ -103,10 +174,23 @@ version="1"
 features=["derive"]
 [dependencies.zidren-actions]
 path="zidren-actions"
+default-features=false
+"#,
+        );
+        manifest.push_str(match driver {
+            StateDriver::Database => {
+                r#"features=["database"]
 [dependencies.sqlx]
 version="0.9.1"
 default-features=false
 features=["derive"]
+"#
+            }
+            StateDriver::Redis => "features=[\"redis\"]\n",
+            StateDriver::Memory => "",
+        });
+        manifest.push_str(
+            r#"
 [dependencies.serde]
 workspace=true
 [dependencies.serde_json]
@@ -191,6 +275,22 @@ version="2"
     let mut src = String::new();
     if native {
         bundle!("zidren-actions");
+        write(
+            &dir.join("zidren-actions/src/cache.rs"),
+            include_str!("../../zidren-actions/src/cache.rs"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/transient.rs"),
+            include_str!("../../zidren-actions/src/transient.rs"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/transient/remote.rs"),
+            include_str!("../../zidren-actions/src/transient/remote.rs"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/jobs/queue.rs"),
+            include_str!("../../zidren-actions/src/jobs/queue.rs"),
+        )?;
         write(
             &dir.join("zidren-actions/src/identity/mod.rs"),
             include_str!("../../zidren-actions/src/identity/mod.rs"),
@@ -409,7 +509,7 @@ if std::env::args().nth(1).as_deref()==Some("schedule") {
             src.push_str("let plan = zidren_actions::Schedule::default();\n");
         }
     }
-    if native {
+    if native && database {
         src.push_str(r#"
 let db=std::env::var_os("ZIDREN_DB").map(std::path::PathBuf::from).unwrap_or_else(||std::path::PathBuf::from(".zidren/app.sqlite3"));
 let migrations:&[(&str,&str)]=&[
@@ -506,6 +606,65 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
             src.push_str(r#"if command.as_deref()==Some("worker"){return Err("Create app/jobs.rs first.".into())}
 "#);
         }
+    } else if native {
+        writeln!(src, "let dev={dev};")?;
+        src.push_str(r#"
+let command=std::env::args().nth(1);
+if matches!(command.as_deref(),Some("db-check" | "migrate")){return Err("Database state is disabled for this app.".into())}
+#[allow(unused_mut)] let mut routes=zidren_actions::Routes::new();
+#[allow(unused_mut)] let mut apis=zidren_actions::ApiRoutes::new();
+"#);
+        if driver == StateDriver::Redis {
+            src.push_str("let store=zidren_actions::State::redis()?;\n");
+        } else {
+            src.push_str(
+                r#"
+if matches!(command.as_deref(),Some("worker" | "schedule")) {
+    return Err("Memory state is process-local. Start the server to run scheduled jobs.".into())
+}
+let store=zidren_actions::State::memory();
+"#,
+            );
+        }
+        if jobs.is_file() {
+            if driver == StateDriver::Redis {
+                src.push_str(
+                    r#"
+if command.as_deref()==Some("schedule") {
+    println!("Queued {} scheduled jobs.",plan.enqueue_due(&store)?);
+    return Ok(());
+}
+if command.as_deref()==Some("worker") {
+    let once=match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
+        []=>false, [flag] if flag=="--once"=>true, _=>return Err("Use worker [--once]".into())
+    };
+    zidren_actions::jobs::run_worker(store,jobs::handle,plan,once).await?;
+    return Ok(())
+}
+if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
+"#,
+                );
+            } else {
+                src.push_str("{\n");
+            }
+            src.push_str(r#"
+    let queue=store.clone();
+    tokio::spawn(async move {
+        loop {
+            if zidren_actions::jobs::run_worker(queue.clone(),jobs::handle,plan.clone(),false).await.is_err() {
+                eprintln!("Job worker unavailable. Retrying in 5 seconds.");
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            }
+        }
+    });
+}
+"#);
+        } else {
+            src.push_str(r#"if command.as_deref()==Some("worker"){return Err("Create app/jobs.rs first.".into())}
+"#);
+        }
+    }
+    if native {
         for (i, path) in servers.iter().enumerate() {
             let relative = path
                 .parent()
@@ -706,10 +865,17 @@ let addr=format!("{host}:{port}");
         } else {
             "None"
         };
-        writeln!(
-            src,
-            "zidren_actions::serve_app(state,&addr,dev,db,routes,apis,orm,{guard}).await?;"
-        )?;
+        if database {
+            writeln!(
+                src,
+                "zidren_actions::serve_app(state,&addr,dev,db,routes,apis,orm,{guard}).await?;"
+            )?;
+        } else {
+            writeln!(
+                src,
+                "zidren_actions::serve_http(state,&addr,dev,store,routes,apis,{guard}).await?;"
+            )?;
+        }
     } else {
         src.push_str(r#"if std::env::args().nth(1).as_deref()==Some("worker"){return Err("Create app/jobs.rs first.".into())}
 "#);

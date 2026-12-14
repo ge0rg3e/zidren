@@ -172,6 +172,10 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
             session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
             path TEXT NOT NULL, message TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS zidren_cache(
+            cache_key VARCHAR(64) PRIMARY KEY NOT NULL, content TEXT NOT NULL, expires BIGINT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS zidren_cache_expiry ON zidren_cache(expires);
         CREATE TABLE IF NOT EXISTS zidren_schedules(
             schedule_key VARCHAR(80) PRIMARY KEY NOT NULL, period_secs BIGINT NOT NULL,
             phase_secs BIGINT NOT NULL, next_at BIGINT NOT NULL,

@@ -49,6 +49,13 @@ async fn remote_identity() {
             a.storage().delete(&saved.id).unwrap();
             assert!(a.storage().list("tests").unwrap().is_empty());
         }
+        let cache = a.cache();
+        cache.put("test", crate::json!([1, 2]), 60).unwrap();
+        assert_eq!(b.cache().get("test").unwrap(), Some(crate::json!([1, 2])));
+        cache.put("test", crate::json!(true), 30).unwrap();
+        assert_eq!(cache.get("test").unwrap(), Some(crate::json!(true)));
+        cache.forget("test").unwrap();
+        assert!(cache.get("test").unwrap().is_none());
         let job = a.jobs().dispatch("count", crate::json!({"n": 42})).unwrap();
         assert!(b.jobs().get(&job).is_err());
         assert!(b.jobs().cancel(&job).is_err());
