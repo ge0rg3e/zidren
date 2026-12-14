@@ -396,6 +396,16 @@ impl App {
                         json!([])
                     };
                 }
+                if site.invoice_routes.contains(route) {
+                    public["invoices"] = if ctx.user.is_some()
+                        && !ctx.is_guest()?
+                        && std::env::var_os("STRIPE_SECRET_KEY").is_some()
+                    {
+                        json!(ctx.stripe().invoices(10, None)?.data)
+                    } else {
+                        json!([])
+                    };
+                }
                 if site.plan_routes.contains(route) {
                     public["plans"] = json!(ctx.payments().plans()?);
                 }

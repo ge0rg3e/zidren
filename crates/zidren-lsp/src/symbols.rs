@@ -311,6 +311,11 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         }
     } else if prefix.ends_with("stripe.") {
         add(
+            "invoices",
+            10,
+            "Recent finalized invoices for the current account",
+        );
+        add(
             "subscriptions",
             10,
             "Current account's Stripe subscriptions",

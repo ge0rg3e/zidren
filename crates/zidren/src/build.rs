@@ -525,6 +525,9 @@ if dev || migrate{
             if site.plan_routes.contains(route) {
                 writeln!(src, "site.plan_routes.insert({route:?}.into());")?;
             }
+            if site.invoice_routes.contains(route) {
+                writeln!(src, "site.invoice_routes.insert({route:?}.into());")?;
+            }
             if let Some(actions) = site.auth_routes.get(route) {
                 let names = actions
                     .iter()

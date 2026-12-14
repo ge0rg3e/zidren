@@ -23,6 +23,7 @@ pub struct Site {
     pub session_routes: std::collections::BTreeSet<String>,
     pub subscription_routes: std::collections::BTreeSet<String>,
     pub plan_routes: std::collections::BTreeSet<String>,
+    pub invoice_routes: std::collections::BTreeSet<String>,
     pub dev_revision: Option<u128>,
     pub templates: Templates,
     pub routes: Vec<String>,

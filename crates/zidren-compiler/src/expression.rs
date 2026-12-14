@@ -119,16 +119,17 @@ pub(super) fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> 
             if matches!(&*f.base, E::Path(base) if base.path.is_ident("stripe"))
                 && !known.contains("stripe")
             {
-                if key != "subscriptions" {
-                    bail!(
-                        "Expected stripe.subscriptions. Use Stripe actions on <form action={{...}}>"
-                    )
+                match key.to_string().as_str() {
+                    "subscriptions" => auth.subscriptions.set(true),
+                    "invoices" => auth.invoices.set(true),
+                    _ => bail!(
+                        "Expected stripe.subscriptions or stripe.invoices. Use Stripe actions on <form action={{...}}>"
+                    ),
                 }
                 auth.any.set(true);
-                auth.subscriptions.set(true);
                 return Ok(Expr::Field(
                     Box::new(Expr::Var("$auth".into())),
-                    "subscriptions".into(),
+                    key.to_string(),
                 ));
             }
             if matches!(&*f.base, E::Path(base) if base.path.is_ident("auth"))

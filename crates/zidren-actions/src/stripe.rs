@@ -535,6 +535,7 @@ pub(super) fn submit(ctx: &Context, action: &str, form: &super::Form) -> Result<
     let target = match action {
         "stripe.checkout" | "stripe.change_plan" => field("plan")?,
         "stripe.portal" => "",
+        "stripe.invoice" | "stripe.invoice_pdf" => field("invoice")?,
         "stripe.cancel" | "stripe.restore" => field("subscription")?,
         _ => return Err(Error::Forbidden),
     };
@@ -551,6 +552,8 @@ pub(super) fn submit(ctx: &Context, action: &str, form: &super::Form) -> Result<
             stripe.change_plan(field("subscription")?, target)?.url,
             "billing.stripe.com",
         ),
+        "stripe.invoice" => return stripe.invoice_url(target).map(Some),
+        "stripe.invoice_pdf" => return stripe.invoice_pdf(target).map(Some),
         "stripe.portal" => (stripe.billing_portal()?.url, "billing.stripe.com"),
         "stripe.cancel" => {
             stripe.cancel_subscription(target, true)?;

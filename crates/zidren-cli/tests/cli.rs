@@ -104,7 +104,18 @@ fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
         r#"{#if payments.has_plan("pro")}Access{/if}"#,
     );
     write(root, "app/routes/plans/page.zidren", "<Upgrade />");
+    write(
+        root,
+        "app/components/Invoices.zidren",
+        "{#each stripe.invoices as bill (bill.id)}{bill.status}<form action={stripe.invoice_pdf}></form>{/each}",
+    );
+    write(root, "app/routes/history/page.zidren", "<Invoices />");
     let updated = zidren::load(root).unwrap();
+    assert_eq!(updated.invoice_routes, ["/history".into()].into());
+    assert_eq!(
+        updated.auth_routes["/history"],
+        ["stripe.invoice_pdf".into()].into()
+    );
     assert_eq!(updated.plan_routes, ["/plans".into()].into());
     assert!(updated.auth_routes["/plans"].is_empty());
     assert_eq!(updated.subscription_routes, ["/billing".into()].into());

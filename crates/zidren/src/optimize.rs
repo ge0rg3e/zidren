@@ -181,6 +181,8 @@ pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Resu
         names.contains("stripe.checkout")
             || names.contains("stripe.portal")
             || names.contains("stripe.change_plan")
+            || names.contains("stripe.invoice")
+            || names.contains("stripe.invoice_pdf")
     }) {
         actions
     } else {

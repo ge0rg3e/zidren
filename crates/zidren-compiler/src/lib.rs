@@ -52,7 +52,15 @@ pub const TEXT_METHODS: &[(&str, usize, &str)] = &[
     ("ends_with", 1, "ends_with(text) → bool"),
 ];
 
-pub const STRIPE_ACTIONS: &[&str] = &["checkout", "portal", "cancel", "restore", "change_plan"];
+pub const STRIPE_ACTIONS: &[&str] = &[
+    "checkout",
+    "portal",
+    "cancel",
+    "restore",
+    "change_plan",
+    "invoice",
+    "invoice_pdf",
+];
 
 pub const AUTH_ACTIONS: &[&str] = &[
     "create_organization",
@@ -176,6 +184,7 @@ pub struct Unit {
     pub reads_sessions: bool,
     pub reads_subscriptions: bool,
     pub reads_plans: bool,
+    pub reads_invoices: bool,
     pub reads_passkeys: bool,
     pub render: Option<zidren_runtime::RenderMode>,
     pub ops: Vec<Op>,
@@ -262,6 +271,7 @@ pub fn compile_with_contracts(
         reads_sessions: p.reads_auth.sessions.get(),
         reads_subscriptions: p.reads_auth.subscriptions.get(),
         reads_plans: p.reads_auth.plans.get(),
+        reads_invoices: p.reads_auth.invoices.get(),
         reads_passkeys: p.reads_auth.passkeys.get(),
         render: p.render,
         ops,
@@ -281,6 +291,7 @@ struct AuthReads {
     sessions: Cell<bool>,
     subscriptions: Cell<bool>,
     plans: Cell<bool>,
+    invoices: Cell<bool>,
     passkeys: Cell<bool>,
 }
 

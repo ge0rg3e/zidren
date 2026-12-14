@@ -100,7 +100,7 @@ document.addEventListener("submit", event => {
     const { program, reset, redirect } = page;
     if (enableStripe && response.ok && page.stripe_url) {
       const url = new URL(page.stripe_url);
-      if (!["https://checkout.stripe.com", "https://billing.stripe.com"].includes(url.origin)) throw 0;
+      if (!["https://checkout.stripe.com", "https://billing.stripe.com", "https://invoice.stripe.com"].includes(url.origin)) throw 0;
       return location.assign(url.href);
     }
     if (response.ok && redirect) {

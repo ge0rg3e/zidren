@@ -62,6 +62,7 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
     source += '\r\n{#await people}{:then rows}{rows.len()}{:catch issue}{issue.message}{/await}'
     source += '\r\n{people.loading}\r\n<form action={stripe.checkout}></form>'
     source += '\r\n{payments.has_plan("pro")}'
+    source += '\r\n{stripe.invoices.len()}'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -115,6 +116,7 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
         request(43, "completion", line=28, char=len("{people.")),
         request(53, "completion", line=29, char=len("<form action={stripe.")),
         request(54, "completion", line=30, char=len("{payments.")),
+        request(55, "completion", line=31, char=len("{stripe.")),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source.replace('slot="actions"', 'slot="typo"')), change(5, source),
@@ -177,7 +179,8 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
     assert replies[41]["result"]["range"]["start"] == {"line": 27, "character": len("{#await people}{:then ")}
     assert {item["label"] for item in replies[42]["result"]} == {"message", "status"}
     assert {item["label"] for item in replies[54]["result"]} == {"has_plan", "plans"}
-    assert {item["label"] for item in replies[53]["result"]} == {"checkout", "portal", "cancel", "restore", "change_plan"}
+    assert {item["label"] for item in replies[53]["result"]} == {"checkout", "portal", "cancel", "restore", "change_plan", "invoice", "invoice_pdf"}
+    assert {item["label"] for item in replies[55]["result"]} == {"subscriptions", "invoices"}
     assert {item["label"] for item in replies[43]["result"]} == {
         "loading", "status", "data", "error", "load", "refresh", "invalidate"}
     assert {item["label"] for item in replies[26]["result"]} == {"label", "checked", "bind:checked"}
