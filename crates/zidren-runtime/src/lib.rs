@@ -103,7 +103,8 @@ pub enum Op {
     State(String, Expr),
     Event(String, Bindings),
     Bind(String, String),
-    Slot,
+    /// An empty name selects the default slot.
+    Slot(String, Vec<Op>),
     If(Expr, Vec<Op>, Vec<Op>),
     Each {
         list: Expr,
@@ -114,7 +115,7 @@ pub enum Op {
         empty: Vec<Op>,
     },
     RowKey,
-    Component(String, Vec<(String, Prop)>, Vec<Op>),
+    Component(String, Vec<(String, Prop)>, Vec<(String, Vec<Op>)>),
 }
 
 pub fn local_path(raw: &str) -> bool {
@@ -426,15 +427,21 @@ impl Renderer<'_> {
                 values: data,
                 ..Default::default()
             },
-            &Markup {
+            &Slots::with_default(Markup {
                 html: slot.to_owned(),
                 ..Markup::default()
-            },
+            }),
             0,
             &mut client,
         )?;
         for layout in layouts {
-            html = session.template(layout, Scope::default(), &html, 0, &mut client)?;
+            html = session.template(
+                layout,
+                Scope::default(),
+                &Slots::with_default(html),
+                0,
+                &mut client,
+            )?;
         }
         if mode == RenderMode::Client {
             html.flush();
@@ -460,7 +467,7 @@ impl Session<'_> {
         &self,
         name: &str,
         mut scope: Scope,
-        slot: &Markup,
+        slots: &Slots,
         depth: usize,
         client: &mut Client,
     ) -> Result<Markup> {
@@ -489,7 +496,7 @@ impl Session<'_> {
             renderer: self,
             inherited_form,
             name,
-            slot,
+            slots,
             depth,
             client,
         };
@@ -523,11 +530,35 @@ impl Markup {
     }
 }
 
+#[derive(Default)]
+struct Slots {
+    default: Option<Markup>,
+    named: BTreeMap<String, Markup>,
+}
+
+impl Slots {
+    fn with_default(content: Markup) -> Self {
+        let present = !content.parts.is_empty() || !content.html.trim().is_empty();
+        Self {
+            default: present.then_some(content),
+            ..Self::default()
+        }
+    }
+
+    fn get(&self, name: &str) -> Option<&Markup> {
+        if name.is_empty() {
+            self.default.as_ref()
+        } else {
+            self.named.get(name)
+        }
+    }
+}
+
 struct Frame<'a, 'b> {
     renderer: &'a Session<'b>,
     inherited_form: bool,
     name: &'a str,
-    slot: &'a Markup,
+    slots: &'a Slots,
     depth: usize,
     client: &'a mut Client,
 }
@@ -565,7 +596,13 @@ impl Frame<'_, '_> {
                 Op::Html(s) if s == ">" => self.client.close_tag(out),
                 Op::Html(s) => out.push_str(s),
                 Op::RowKey => self.client.row_attribute(out),
-                Op::Slot => markup.append(self.slot),
+                Op::Slot(name, fallback) => {
+                    if let Some(content) = self.slots.get(name) {
+                        markup.append(content);
+                    } else if !fallback.is_empty() {
+                        self.run(fallback, scope, markup)?;
+                    }
+                }
                 Op::Print(e) => {
                     if e.reactive(scope) {
                         out.push_str("<z-text");
@@ -718,9 +755,17 @@ impl Frame<'_, '_> {
                     }
                 }
                 Op::Component(name, props, children) => {
-                    let mut inner = Markup::default();
-                    if !children.is_empty() {
-                        self.run(children, &mut scope.clone(), &mut inner)?;
+                    let mut inner = Slots::default();
+                    // The script is the only place that declares template bindings.
+                    // Children read the caller's scope and loops create their own.
+                    for (slot, body) in children {
+                        let mut content = Markup::default();
+                        self.run(body, scope, &mut content)?;
+                        if slot.is_empty() {
+                            inner.default = Some(content);
+                        } else {
+                            inner.named.insert(slot.clone(), content);
+                        }
                     }
                     let mut props_scope = Scope::default();
                     for (key, prop) in props {

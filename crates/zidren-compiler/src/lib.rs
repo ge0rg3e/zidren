@@ -102,6 +102,43 @@ impl std::fmt::Display for Diagnostic {
 }
 
 impl std::error::Error for Diagnostic {}
+
+pub type SlotIndex = BTreeMap<String, BTreeSet<String>>;
+
+pub struct SlotUse {
+    component: String,
+    name: String,
+    offset: usize,
+}
+
+/// Check after all components have been compiled, regardless of file order.
+pub fn validate_slots(file: &str, source: &str, uses: &[SlotUse], index: &SlotIndex) -> Result<()> {
+    for usage in uses {
+        if let Some(names) = index.get(&usage.component)
+            && !names.contains(&usage.name)
+        {
+            return Err(diagnostic(
+                file,
+                source,
+                usage.offset,
+                format!("Unknown slot '{}' on <{}>", usage.name, usage.component),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn diagnostic(file: &str, source: &str, offset: usize, message: String) -> anyhow::Error {
+    let prefix = &source[..offset];
+    let row = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
+    let col = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
+    anyhow!(Diagnostic {
+        offset,
+        message,
+        location: format!("{file}:{row}:{col}"),
+    })
+}
+
 pub struct Unit {
     /// None for static templates, an empty set for read-only authentication.
     pub auth: Option<BTreeSet<String>>,
@@ -115,6 +152,8 @@ pub struct Unit {
     pub ops: Vec<Op>,
     pub css: String,
     pub refs: BTreeSet<String>,
+    pub slots: BTreeSet<String>,
+    pub slot_uses: Vec<SlotUse>,
 }
 pub fn scope(name: &str) -> String {
     let hash = name.bytes().fold(0x811c9dc5u32, |h, c| {
@@ -180,6 +219,8 @@ pub fn compile(file: &str, source: &str, signatures: &Signatures) -> Result<Unit
         ops,
         css,
         refs: p.refs,
+        slots: p.slots,
+        slot_uses: p.slot_uses,
     })
 }
 
@@ -191,6 +232,11 @@ struct AuthReads {
     pending_invitations: Cell<bool>,
     sessions: Cell<bool>,
     passkeys: Cell<bool>,
+}
+
+struct Children<'a> {
+    component: &'a str,
+    slots: Vec<(String, Vec<Op>)>,
 }
 
 struct Parser<'s> {
@@ -209,6 +255,8 @@ struct Parser<'s> {
     handlers: BTreeMap<String, Bindings>,
     props: Signature,
     refs: BTreeSet<String>,
+    slots: BTreeSet<String>,
+    slot_uses: Vec<SlotUse>,
 }
 impl<'s> Parser<'s> {
     fn new(file: &'s str, src: &'s str, sig: &'s Signatures, scope: String) -> Self {
@@ -228,6 +276,8 @@ impl<'s> Parser<'s> {
             handlers: BTreeMap::new(),
             props: Signature::new(),
             refs: BTreeSet::new(),
+            slots: BTreeSet::new(),
+            slot_uses: Vec::new(),
         }
     }
     fn rest(&self) -> &'s str {
@@ -245,14 +295,7 @@ impl<'s> Parser<'s> {
         self.pos = self.src.len() - self.rest().trim_start().len()
     }
     fn error(&self, e: impl std::fmt::Display) -> anyhow::Error {
-        let prefix = &self.src[..self.pos];
-        let row = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
-        let col = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
-        anyhow!(Diagnostic {
-            offset: self.pos,
-            message: e.to_string(),
-            location: format!("{}:{row}:{col}", self.file),
-        })
+        diagnostic(self.file, self.src, self.pos, e.to_string())
     }
     fn until(&mut self, stop: &str) -> Result<&'s str> {
         let Some((before, _)) = self.rest().split_once(stop) else {
@@ -423,6 +466,14 @@ impl<'s> Parser<'s> {
     // A row can start with a component, a conditional or several sibling tags.
     // Mark only elements at the root of a template or keyed loop.
     fn nodes(&mut self, depth: usize, root: bool) -> Result<Vec<Op>> {
+        self.children(depth, root, None)
+    }
+    fn children(
+        &mut self,
+        depth: usize,
+        root: bool,
+        mut parent: Option<&mut Children<'_>>,
+    ) -> Result<Vec<Op>> {
         if depth > 96 {
             return Err(self.error("Template too deeply nested"));
         }
@@ -437,7 +488,7 @@ impl<'s> Parser<'s> {
             if self.take("<!--") {
                 self.until("-->")?;
             } else if self.take("<") {
-                self.element(&mut out, depth, root)?;
+                self.element(&mut out, depth, root, parent.as_deref_mut())?;
             } else if self.take("{") {
                 let start = self.pos;
                 let raw = self.braced()?;
@@ -666,8 +717,63 @@ impl<'s> Parser<'s> {
         }
         Ok(Op::Script(src, kind, defer))
     }
-    fn element(&mut self, out: &mut Vec<Op>, depth: usize, root: bool) -> Result<()> {
+    fn slot_name(&mut self) -> Result<(String, usize)> {
+        self.skip();
+        if !self.take("=") {
+            return Err(self.error("Expected a quoted slot name"));
+        }
+        self.skip();
+        let quote = if self.take("\"") {
+            "\""
+        } else if self.take("'") {
+            "'"
+        } else {
+            return Err(self.error("Use a static quoted slot name"));
+        };
+        let offset = self.pos;
+        let name = self.until(quote)?;
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic())
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            || name == "default"
+        {
+            return Err(
+                self.error("Use a name like 'actions' or omit the name for the default slot")
+            );
+        }
+        Ok((name.into(), offset))
+    }
+    fn element(
+        &mut self,
+        out: &mut Vec<Op>,
+        depth: usize,
+        root: bool,
+        parent: Option<&mut Children<'_>>,
+    ) -> Result<()> {
         let tag = self.name()?;
+        if tag == "slot" {
+            self.skip();
+            let mut name = String::new();
+            if self.take("name") {
+                (name, _) = self.slot_name()?;
+                self.slots.insert(name.clone());
+                self.skip();
+            }
+            let fallback = if self.take("/>") {
+                vec![]
+            } else if self.take(">") {
+                let body = self.nodes(depth + 1, root)?;
+                if !self.take("</slot>") {
+                    return Err(self.error("Expected </slot>"));
+                }
+                body
+            } else {
+                return Err(self.error("Use <slot /> or <slot name=\"actions\" />"));
+            };
+            out.push(Op::Slot(name, fallback));
+            return Ok(());
+        }
         if tag == "zidren:options" {
             if depth != 0
                 || !std::path::Path::new(self.file).ends_with("page.zidren")
@@ -738,6 +844,13 @@ impl<'s> Parser<'s> {
             return Ok(());
         }
         let component = tag.as_bytes()[0].is_ascii_uppercase();
+        let fragment = tag == "zidren:fragment";
+        if fragment && parent.is_none() {
+            return Err(
+                self.error("Place <zidren:fragment slot=\"...\"> directly inside a component")
+            );
+        }
+        let mut destination = None;
         if tag.eq_ignore_ascii_case("style") {
             return Err(self.error("Place <script> first and <style> last"));
         }
@@ -762,6 +875,20 @@ impl<'s> Parser<'s> {
                 self.skip();
             }
             let key = self.name()?;
+            if key == "slot"
+                && !shorthand
+                && parent.is_some()
+                && !(component && self.sig[tag].contains_key("slot"))
+            {
+                if destination.is_some() {
+                    return Err(self.error("Duplicate slot attribute"));
+                }
+                destination = Some(self.slot_name()?);
+                continue;
+            }
+            if fragment {
+                return Err(self.error("A <zidren:fragment> accepts only a slot attribute"));
+            }
             if shorthand {
                 self.skip();
                 if !self.take("}") || !expression::ident(key) {
@@ -826,7 +953,7 @@ impl<'s> Parser<'s> {
             }
             self.skip();
             if let Some(name) = key.strip_prefix("class:") {
-                if component || tag == "slot" {
+                if component {
                     return Err(self.error("Use class directives on HTML elements"));
                 }
                 if name.is_empty() || name.contains(':') {
@@ -919,12 +1046,8 @@ impl<'s> Parser<'s> {
             };
             attrs.push(("class".into(), Expr::Classes(Box::new(base), classes)));
         }
-        if tag == "slot" {
-            if !closed || !attrs.is_empty() {
-                return Err(self.error("Use <slot />"));
-            }
-            out.push(Op::Slot);
-            return Ok(());
+        if fragment && destination.is_none() {
+            return Err(self.error("Expected a slot attribute on <zidren:fragment>"));
         }
         if component {
             let signature = &self.sig[tag];
@@ -955,15 +1078,24 @@ impl<'s> Parser<'s> {
                 | "track"
                 | "wbr"
         );
+        let mut children = Children {
+            component: tag,
+            slots: Vec::new(),
+        };
         let body = if closed || void {
             vec![]
         } else {
-            let body = self.nodes(depth + 1, component && root)?;
+            let body = self.children(
+                depth + 1,
+                (component || fragment) && root,
+                component.then_some(&mut children),
+            )?;
             if !self.take(&format!("</{tag}>")) {
                 return Err(self.error(format!("Expected </{tag}>")));
             }
             body
         };
+        let start = out.len();
         let mut action_name = None;
         let is_action = |(key, value): &(String, Expr)| {
             key == "action"
@@ -997,7 +1129,16 @@ impl<'s> Parser<'s> {
                 };
                 (key, prop)
             }));
-            out.push(Op::Component(tag.into(), props, body));
+            // Indentation between named children does not replace default content.
+            if body
+                .iter()
+                .any(|op| !matches!(op, Op::Html(s) if s.trim().is_empty()))
+            {
+                children.slots.push((String::new(), body));
+            }
+            out.push(Op::Component(tag.into(), props, children.slots));
+        } else if fragment {
+            out.extend(body);
         } else {
             out.push(Op::Html(format!("<{tag} {}", self.scope)));
             if root {
@@ -1031,6 +1172,19 @@ impl<'s> Parser<'s> {
             if !void {
                 out.push(Op::Html(format!("</{tag}>")))
             }
+        }
+        if let (Some(parent), Some((name, offset))) = (parent, destination) {
+            if parent.slots.iter().any(|(key, _)| *key == name) {
+                return Err(
+                    self.error(format!("Duplicate slot '{name}' on <{}>", parent.component))
+                );
+            }
+            self.slot_uses.push(SlotUse {
+                component: parent.component.into(),
+                name: name.clone(),
+                offset,
+            });
+            parent.slots.push((name, out.split_off(start)));
         }
         Ok(())
     }

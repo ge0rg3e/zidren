@@ -63,16 +63,31 @@ def fixture(root):
     save("app/components/Wrapper.zidren", """
         <script>prop mut title</script>
         <Editor label="Nested" bind:value={title} />""")
+    save("app/components/Panel.zidren", """
+        <script>prop title</script>
+        <section>
+          <header><slot name="heading">{title}</slot></header>
+          <div><slot>Nothing here</slot></div>
+          <footer><slot name="actions">Read only</slot></footer>
+        </section>""")
     for mode in ("client", "hybrid", "server"):
         save(f"app/routes/bind-{mode}/page.zidren", """
             <script>let mut title = "Start"</script>
             <zidren:options render="MODE" />
-            <Wrapper bind:title />
-            <Editor label="Sibling" bind:value={title} />
-            <Editor label="Independent" value={title} />
-            <Editor label="Default" />
-            <strong>{title}</strong>
-            <button onclick={() => title = "Start"}>Reset title</button>""".replace("MODE", mode))
+            <Panel title="Unused">
+              <zidren:fragment slot="actions">
+                <Editor label="Sibling" bind:value={title} />
+                <button onclick={() => title = "Start"}>Reset title</button>
+              </zidren:fragment>
+              <Wrapper bind:title />
+              <strong slot="heading">{title}</strong>
+              <Editor label="Independent" value={title} />
+              <Editor label="Default" />
+            </Panel>
+            <Panel title={title} />
+            <Panel title="Only a heading">
+              <Editor slot="actions" label="Isolated" />
+            </Panel>""".replace("MODE", mode))
         save(f"app/routes/search-{mode}/page.zidren", """
             <script>
               let mut term = query.q
@@ -112,12 +127,18 @@ def check_bindings(page, url, mode):
     for field in (nested, sibling, independent):
         expect(field).to_have_value("Start")
     expect(local).to_have_value("Local")
-    expect(page.locator("strong")).to_have_text("Start")
+    expect(page.locator("section header")).to_have_text(["Start", "Start", "Only a heading"])
+    expect(page.locator("section header > strong")).to_have_text("Start")
+    expect(page.locator("section footer > input")).to_have_count(2)
+    expect(page.locator("section footer").nth(1)).to_have_text("Read only")
+    expect(page.locator("section > div").nth(2)).to_have_text("Nothing here")
+    expect(page.locator("section [slot], section slot")).to_have_count(0)
     if mode == "server":
         return
     page.evaluate("window.originalInput = document.querySelector('[aria-label=Nested]')")
     nested.fill("<test>")
     expect(sibling).to_have_value("<test>")
+    expect(page.locator("section header").nth(1)).to_have_text("<test>")
     expect(page.locator("strong")).to_have_text("<test>")
     expect(page.locator("strong test")).to_have_count(0)
     page.get_by_role("button", name="Capitalize Sibling").click()

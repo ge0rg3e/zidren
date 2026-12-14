@@ -6,7 +6,9 @@ use std::{
     path::{Path, PathBuf},
 };
 use walkdir::WalkDir;
-use zidren_compiler::{Signatures, compile as compile_template, signature};
+use zidren_compiler::{
+    Signatures, SlotIndex, compile as compile_template, signature, validate_slots,
+};
 use zidren_server::{LiveSite, Site};
 
 #[derive(Deserialize)]
@@ -170,8 +172,16 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut invitation_lists = BTreeSet::new();
     let mut passkey_lists = BTreeSet::new();
     let mut session_lists = BTreeSet::new();
+    let mut slots = SlotIndex::new();
+    let mut slot_calls = Vec::new();
     for (name, (file, source)) in sources {
         let unit = compile_template(&file, &source, &signatures)?;
+        if signatures.contains_key(&name) {
+            slots.insert(name.clone(), unit.slots);
+        }
+        if !unit.slot_uses.is_empty() {
+            slot_calls.push((file, source, unit.slot_uses));
+        }
         if let Some(details) = unit.reads_organizations {
             organizations.insert(name.clone(), details);
         }
@@ -197,6 +207,9 @@ pub fn load(root: &Path) -> Result<Site> {
         graph.insert(name.clone(), unit.refs);
         css.insert(name.clone(), unit.css);
         site.templates.insert(name, unit.ops);
+    }
+    for (file, source, uses) in slot_calls {
+        validate_slots(&file, &source, &uses, &slots)?;
     }
     let mut done = BTreeSet::new();
     for name in graph.keys() {

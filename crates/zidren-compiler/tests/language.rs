@@ -237,6 +237,37 @@ fn component_bindings_require_a_mutable_prop_and_a_writable_target() {
 }
 
 #[test]
+fn named_slots_require_static_names_and_direct_children() {
+    let sig = Signatures::from([("Card".into(), Default::default())]);
+    for (source, message) in [
+        ("<slot name={query.q}/>", "static quoted"),
+        ("<slot name='bad name'/>", "Use a name"),
+        ("<slot name='default'/>", "omit the name"),
+        ("<slot onclick={noop}/>", "Use <slot"),
+        ("<slot>Oops", "Expected </slot>"),
+        ("<zidren:fragment slot='title'/>", "directly inside"),
+        (
+            "<Card><div><zidren:fragment slot='title'/></div></Card>",
+            "directly inside",
+        ),
+        ("<Card><zidren:fragment/></Card>", "Expected a slot"),
+        (
+            "<Card><zidren:fragment slot='a' id='x'/></Card>",
+            "only a slot",
+        ),
+        ("<Card><p slot={query.q}/></Card>", "static quoted"),
+        ("<Card><p slot='a' slot='b'/></Card>", "Duplicate slot"),
+        (
+            "<Card><p slot='a'/><zidren:fragment slot='a'/></Card>",
+            "Duplicate slot",
+        ),
+    ] {
+        let err = compile("page", source, &sig).err().unwrap().to_string();
+        assert!(err.contains(message), "{source}: {err}");
+    }
+}
+
+#[test]
 fn layout_scripts_are_explicit_static_and_case_insensitive() {
     let sig = Signatures::new();
     for tag in ["script", "sCript", "SCRIPT", "Script"] {

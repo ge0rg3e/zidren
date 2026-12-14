@@ -223,6 +223,41 @@ fn nested_bindings_share_one_state_and_unbound_instances_own_their_values() {
 }
 
 #[test]
+fn named_slots_keep_caller_scope_and_only_evaluate_missing_fallbacks() {
+    let card = r#"<script>prop title</script>[<slot name="head">{title}</slot>|<slot>Empty</slot>|<slot name="tail">{title}</slot>]"#;
+    let frame = r#"<Card title="Frame"><zidren:fragment slot="head"><slot name="heading">{1 / 0}</slot></zidren:fragment><slot /></Card>"#;
+    let sig = Signatures::from([
+        (
+            "Card".into(),
+            zidren_compiler::signature("Card", card).unwrap(),
+        ),
+        ("Frame".into(), Default::default()),
+    ]);
+    let page = r#"<script>let title = "Caller & Co"</script><Frame><zidren:fragment slot="heading">{title}</zidren:fragment>Body</Frame><Card title="Fallback">
+        <zidren:fragment slot="tail"/>
+    </Card><Card title="Last"/>"#;
+    let templates = Templates::from([
+        ("page".into(), compile("page", page, &sig).unwrap().ops),
+        ("Card".into(), compile("Card", card, &sig).unwrap().ops),
+        ("Frame".into(), compile("Frame", frame, &sig).unwrap().ops),
+    ]);
+    let renderer = Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    };
+    for mode in [RenderMode::Server, RenderMode::Hybrid] {
+        let fragment = renderer
+            .fragment_in("page", "", &[], ParamsData::new(), mode)
+            .unwrap();
+        assert_eq!(
+            fragment.html,
+            "[Caller &amp; Co|Body|Frame][Fallback|Empty|][Last|Empty|Last]"
+        );
+        assert!(fragment.program.is_empty());
+    }
+}
+
+#[test]
 fn nested_keyed_lists_keep_component_state_scoped_to_the_row() {
     let signatures = Signatures::from([("Editor".into(), Default::default())]);
     let page = compile(

@@ -66,7 +66,9 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
     );
     for op in ops {
         let code = match op {
-            Op::Slot => "Op::Slot".into(),
+            Op::Slot(name, fallback) => {
+                format!("Op::Slot({},{})", string(name), block(fallback, preserve))
+            }
             Op::RowKey => "Op::RowKey".into(),
             Op::Head(fields) => format!("Op::Head(vec![{}])", bindings(fields)),
             Op::Script(src, kind, defer) => {
@@ -149,11 +151,12 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
                     })
                     .collect::<Vec<_>>()
                     .join(",");
-                format!(
-                    "Op::Component({},vec![{args}],{})",
-                    string(k),
-                    block(children, preserve)
-                )
+                let slots = children
+                    .iter()
+                    .map(|(name, body)| format!("({},{})", string(name), block(body, preserve)))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                format!("Op::Component({},vec![{args}],vec![{slots}])", string(k))
             }
         };
         result.push_str("ops.push(");

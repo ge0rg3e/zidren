@@ -171,6 +171,33 @@ fn layouts_components_and_dynamic_data() {
     assert_eq!(page, "AC(ID &lt;&amp;&gt;:234)DB");
 }
 #[test]
+fn check_validates_slot_names_across_component_files() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "zidren.toml", "name='Test'");
+    write(root, "app/routes/page.zidren", "<Card/>");
+    write(
+        root,
+        "app/components/Card.zidren",
+        "<Panel>\n<button slot='action'>Save</button></Panel>",
+    );
+    write(
+        root,
+        "app/components/Panel.zidren",
+        "<slot name='actions'/>",
+    );
+    let check = run(root, &["check"]);
+    assert!(!check.status.success());
+    let message = String::from_utf8_lossy(&check.stderr);
+    assert!(
+        message.contains("Card.zidren:2:15: Unknown slot 'action' on <Panel>"),
+        "{message}"
+    );
+    write(root, "app/components/Panel.zidren", "<slot name='action'/>");
+    assert!(run(root, &["check"]).status.success());
+}
+
+#[test]
 fn cycles_and_ambiguous_routes_are_rejected() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
