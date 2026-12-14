@@ -84,10 +84,10 @@ impl Stripe<'_> {
 
 impl StripeEvent {
     pub fn organization_id(&self, ctx: &Context) -> Result<Option<String>> {
-        let Some(customer) = self.data.object["customer"].as_str() else {
+        let Some(customer) = self.billing_customer(ctx)? else {
             return Ok(None);
         };
-        valid_id(customer, "cus")?;
+        valid_id(&customer, "cus")?;
         Ok(ctx.identity().query_row(
             "SELECT organization_id FROM zidren_stripe_organizations WHERE customer_id=?1 AND live=?2",
             (customer,i64::from(self.livemode)),|row| row.get(0)).optional()?)

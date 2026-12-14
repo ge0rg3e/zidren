@@ -35,6 +35,7 @@ async fn remote_identity() {
         assert_eq!(a.require_user().unwrap().email, user);
         let customer = format!("cus_{id}");
         let account = a.require_user().unwrap().id;
+        crate::stripe::merchant::check_operation_storage(&a, &id);
         a.identity()
             .execute(
                 "INSERT INTO zidren_stripe_customers(user_id,live,request_key,customer_id)

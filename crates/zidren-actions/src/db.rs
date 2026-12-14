@@ -175,6 +175,11 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
         CREATE TABLE IF NOT EXISTS zidren_stripe_events(
             event_id TEXT PRIMARY KEY, claim TEXT NOT NULL, started INTEGER NOT NULL, completed INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS zidren_stripe_operations(
+            operation_id TEXT NOT NULL, live INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+            operator_id INTEGER NOT NULL, created INTEGER NOT NULL, result_id TEXT,
+            PRIMARY KEY(operation_id,live)
+        );
         CREATE TABLE IF NOT EXISTS zidren_stripe_customers(
             user_id INTEGER NOT NULL, live INTEGER NOT NULL,
             request_key TEXT NOT NULL UNIQUE, customer_id TEXT UNIQUE,

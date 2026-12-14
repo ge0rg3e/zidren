@@ -11,6 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 mod credits;
 pub mod invoices;
+pub mod merchant;
 pub mod payments;
 
 const API: &str = "https://api.stripe.com";
@@ -192,6 +193,29 @@ impl<'a> Stripe<'a> {
         fields: &[(&str, &str)],
         attempt: Option<&str>,
     ) -> Result<T> {
+        let scope = if method == reqwest::Method::POST {
+            let attempt = attempt
+                .or(self.attempt.as_deref())
+                .map(str::to_owned)
+                .unwrap_or_else(super::auth::random_token);
+            let id = self.ctx.require_user()?.id;
+            Some(match &self.organization {
+                Some(org) => super::digest(&format!("org:{org}:{path}:{attempt}")),
+                None => super::digest(&format!("{id}:{path}:{attempt}")),
+            })
+        } else {
+            None
+        };
+        self.request(method, path, fields, scope.as_deref())
+    }
+
+    fn request<T: for<'de> Deserialize<'de>>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        fields: &[(&str, &str)],
+        scope: Option<&str>,
+    ) -> Result<T> {
         let key = key()?;
         // The local protocol fixture can never receive a real credential.
         let base = if cfg!(debug_assertions) && key == "sk_test_zidren_local" {
@@ -207,15 +231,7 @@ impl<'a> Stripe<'a> {
             .request(method.clone(), format!("{base}{path}"))
             .bearer_auth(key);
         if method == reqwest::Method::POST {
-            let attempt = attempt
-                .or(self.attempt.as_deref())
-                .map(str::to_owned)
-                .unwrap_or_else(super::auth::random_token);
-            let id = self.ctx.require_user()?.id;
-            let scope = match &self.organization {
-                Some(org) => super::digest(&format!("org:{org}:{path}:{attempt}")),
-                None => super::digest(&format!("{id}:{path}:{attempt}")),
-            };
+            let scope = scope.ok_or(Error::Forbidden)?;
             request = request
                 .header("Idempotency-Key", format!("zidren-{scope}"))
                 .form(fields);
@@ -745,10 +761,10 @@ impl Stripe<'_> {
 impl StripeEvent {
     /// Resolve a signed customer reference through Zidren's own identity mapping.
     pub fn user_id(&self, ctx: &Context) -> Result<Option<i64>> {
-        let Some(id) = self.data.object["customer"].as_str() else {
+        let Some(id) = self.billing_customer(ctx)? else {
             return Ok(None);
         };
-        valid_id(id, "cus")?;
+        valid_id(&id, "cus")?;
         Ok(ctx
             .identity()
             .query_row(

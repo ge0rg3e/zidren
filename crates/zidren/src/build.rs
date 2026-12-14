@@ -260,6 +260,10 @@ version="2"
             include_str!("../../zidren-actions/src/stripe/credits.rs"),
         )?;
         write(
+            &dir.join("zidren-actions/src/stripe/merchant.rs"),
+            include_str!("../../zidren-actions/src/stripe/merchant.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/stripe/invoices.rs"),
             include_str!("../../zidren-actions/src/stripe/invoices.rs"),
         )?;

@@ -5,6 +5,11 @@ CREATE TABLE IF NOT EXISTS zidren_users(
 CREATE TABLE IF NOT EXISTS zidren_stripe_events(
     event_id TEXT PRIMARY KEY, claim TEXT NOT NULL, started BIGINT NOT NULL, completed BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS zidren_stripe_operations(
+    operation_id TEXT NOT NULL, live BIGINT NOT NULL, fingerprint TEXT NOT NULL,
+    operator_id BIGINT NOT NULL, created BIGINT NOT NULL, result_id TEXT,
+    PRIMARY KEY(operation_id,live)
+);
 CREATE TABLE IF NOT EXISTS zidren_stripe_customers(
     user_id BIGINT NOT NULL, live BIGINT NOT NULL,
     request_key TEXT NOT NULL UNIQUE, customer_id TEXT UNIQUE,

@@ -25,6 +25,7 @@ mod recovery;
 mod sessions;
 mod stripe;
 pub use stripe::invoices::{Invoice, InvoicePage};
+pub use stripe::merchant::{Dispute, DisputeEvidence, Merchant, Refund};
 pub use stripe::payments::Payments;
 mod two_factor;
 pub use auth::{Context, User};

@@ -5,6 +5,11 @@ CREATE TABLE IF NOT EXISTS zidren_users(
 CREATE TABLE IF NOT EXISTS zidren_stripe_events(
     event_id VARCHAR(255) PRIMARY KEY, claim VARCHAR(255) NOT NULL, started BIGINT NOT NULL, completed BIGINT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS zidren_stripe_operations(
+    operation_id VARCHAR(255) NOT NULL, live BIGINT NOT NULL, fingerprint VARCHAR(255) NOT NULL,
+    operator_id BIGINT NOT NULL, created BIGINT NOT NULL, result_id VARCHAR(255),
+    PRIMARY KEY(operation_id,live)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS zidren_stripe_customers(
     user_id BIGINT NOT NULL, live BIGINT NOT NULL,
     request_key VARCHAR(255) NOT NULL UNIQUE, customer_id VARCHAR(255) UNIQUE,
