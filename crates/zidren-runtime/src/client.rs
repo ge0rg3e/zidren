@@ -4,6 +4,7 @@ use std::fmt::Write;
 
 #[derive(Default, Clone)]
 pub(super) struct Scope {
+    pub context: BTreeMap<String, (Value, Option<usize>)>,
     pub values: Env,
     pub refs: BTreeMap<String, usize>,
 }
@@ -154,6 +155,7 @@ impl Fragment {
 
 #[derive(Default)]
 pub(super) struct Client {
+    pub stores: BTreeMap<String, (Value, Option<usize>)>,
     pub prototype: bool,
     pub fragment: Fragment,
     pub selection: Option<BTreeSet<String>>,
@@ -180,7 +182,7 @@ impl Expr {
         match self {
             Self::Var(k) => scope.refs.contains_key(k),
             Self::Bin(_, a, b) => a.reactive(scope) || b.reactive(scope),
-            Self::Not(a) => a.reactive(scope),
+            Self::Not(a) | Self::Field(a, _) => a.reactive(scope),
             Self::Classes(base, flags) => {
                 base.reactive(scope) || flags.iter().any(|(_, test)| test.reactive(scope))
             }
@@ -196,6 +198,14 @@ impl Expr {
         let lower = |e: &Expr| e.instruction(scope, request);
         Ok(match self {
             Self::Var(k) if scope.refs.contains_key(k) => json!(["ref", scope.refs[k]]),
+            Self::Field(base, key) if base.reactive(scope) => json!(["field", lower(base)?, key]),
+            Self::Invoke(op, args) => {
+                let mut fields = Vec::new();
+                for (key, value) in args {
+                    fields.push(json!([key, lower(value)?]));
+                }
+                json!(["invoke", op, fields])
+            }
             Self::Bin(op, a, b) => json!([op, lower(a)?, lower(b)?]),
             Self::Not(a) => json!(["!", lower(a)?]),
             Self::Classes(base, flags) => {
@@ -227,7 +237,7 @@ impl Expr {
 }
 
 impl Client {
-    fn push(&mut self, op: Json) -> usize {
+    pub fn push(&mut self, op: Json) -> usize {
         let id = self.fragment.program.len();
         self.fragment.program.push(op);
         id
@@ -297,7 +307,14 @@ impl Client {
         for (k, v) in body {
             assignments.push(json!([scope.refs[k], v.instruction(scope, request)?]));
         }
-        self.target(json!(["event", event, assignments]));
+        if matches!(event, "effect" | "on_mount" | "on_destroy") {
+            if self.prototype {
+                return Err("Declare lifecycle hooks outside a reactive list".into());
+            }
+            self.push(json!(["hook", event, assignments]));
+        } else {
+            self.target(json!(["event", event, assignments]));
+        }
         Ok(())
     }
     pub fn group(

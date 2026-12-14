@@ -70,6 +70,7 @@ pub enum Value {
 
 #[derive(Debug, Clone)]
 pub enum Expr {
+    Invoke(String, Bindings),
     Lit(Value),
     Var(String),
     Param(String),
@@ -92,6 +93,9 @@ pub enum Prop {
 
 #[derive(Debug)]
 pub enum Op {
+    Shared(String, String, bool, Option<Expr>),
+    Resource(String, String, bool, u32),
+    Hook(String, Bindings),
     Head(Bindings),
     Script(String, Option<String>, bool),
     Html(String),
@@ -292,6 +296,7 @@ impl Expr {
     fn evaluate(&self, env: &Env, request: Request<'_>) -> Result<Value> {
         Ok(match self {
             Self::Lit(v) => v.clone(),
+            Self::Invoke(..) => return Err("Requests require an event".into()),
             Self::Var(k) => env
                 .get(k)
                 .ok_or_else(|| format!("Unknown binding '{k}'"))?
@@ -300,6 +305,9 @@ impl Expr {
                 let Value::Object(mut object) = base.evaluate(env, request)? else {
                     return Err(format!("Expected object before .{k}"));
                 };
+                if object.contains_key("$pending") {
+                    return Ok(Value::Text(String::new()));
+                }
                 if matches!(base.as_ref(),Self::Field(form,field) if matches!(form.as_ref(),Self::Var(name) if name=="form") && field=="errors")
                 {
                     return Ok(object.remove(k).unwrap_or(Value::Text(String::new())));
@@ -702,6 +710,64 @@ impl Frame<'_, '_> {
                         self.client.watch(name, e, scope, request)?
                     }
                 }
+                Op::Resource(k, path, write, ttl) => {
+                    if self.client.prototype {
+                        return Err("Declare resources outside a reactive list".into());
+                    }
+                    let initial = serde_json::json!({"loading": !write, "error":"", "status":0, "data":{"$pending":true}});
+                    scope
+                        .values
+                        .insert(k.clone(), Value::try_from(initial.clone())?);
+                    if mode != RenderMode::Server {
+                        let id = self
+                            .client
+                            .push(serde_json::json!(["resource", path, initial, write, ttl]));
+                        scope.refs.insert(k.clone(), id);
+                    }
+                }
+                Op::Shared(k, name, context, initial) => {
+                    if self.client.prototype && initial.is_some() {
+                        return Err("Initialize shared state outside a reactive list".into());
+                    }
+                    let existing = if *context {
+                        scope.context.get(name)
+                    } else {
+                        self.client.stores.get(name)
+                    }
+                    .cloned();
+                    let (value, id) = if let Some((value, id)) = existing
+                        && (!context || initial.is_none())
+                    {
+                        (value, id)
+                    } else {
+                        let value = initial
+                            .as_ref()
+                            .ok_or_else(|| format!("Missing shared value '{name}'"))?
+                            .evaluate(&scope.values, request)?;
+                        let id = if mode == RenderMode::Server {
+                            None
+                        } else {
+                            Some(self.client.state(
+                                if *context { self.name } else { "$store" },
+                                name,
+                                &value,
+                            )?)
+                        };
+                        let entry = (value.clone(), id);
+                        if *context {
+                            scope.context.insert(name.clone(), entry);
+                        } else {
+                            self.client.stores.insert(name.clone(), entry);
+                        }
+                        (value, id)
+                    };
+                    if let Some(id) = id {
+                        scope.refs.insert(k.clone(), id);
+                    }
+                    scope.values.insert(k.clone(), value);
+                }
+                Op::Hook(..) if mode == RenderMode::Server => {}
+                Op::Hook(name, body) => self.client.event(name, body, scope, request)?,
                 Op::MutableProp(k, default) => {
                     if !self.supplied(scope, k) {
                         let initial = default
@@ -986,7 +1052,10 @@ impl Frame<'_, '_> {
                             inner.named.insert(slot.clone(), content);
                         }
                     }
-                    let mut props_scope = Scope::default();
+                    let mut props_scope = Scope {
+                        context: scope.context.clone(),
+                        ..Scope::default()
+                    };
                     for (key, prop) in props {
                         let value = match prop {
                             Prop::Bind(source) => {

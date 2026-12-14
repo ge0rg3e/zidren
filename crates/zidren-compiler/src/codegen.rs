@@ -7,6 +7,9 @@ fn string(s: &str) -> String {
 }
 fn expr(e: &Expr) -> String {
     match e {
+        Expr::Invoke(name, args) => {
+            format!("Expr::Invoke({},vec![{}])", string(name), bindings(args))
+        }
         Expr::Lit(Value::Text(t)) => format!("Expr::Lit(Value::Text({}))", string(t)),
         Expr::Lit(Value::Bool(b)) => format!("Expr::Lit(Value::Bool({b}))"),
         Expr::Lit(Value::Num(n)) => format!("Expr::Lit(Value::Num({n}))"),
@@ -97,6 +100,18 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
             Op::Print(e) => format!("Op::Print({})", expr(e)),
             Op::Attr(k, e) => format!("Op::Attr({},{})", string(k), expr(e)),
             Op::State(k, e) => format!("Op::State({},{})", string(k), expr(e)),
+            Op::Resource(k, path, write, ttl) => {
+                format!("Op::Resource({},{},{write},{ttl})", string(k), string(path))
+            }
+            Op::Shared(k, name, context, initial) => format!(
+                "Op::Shared({},{},{context},{})",
+                string(k),
+                string(name),
+                initial
+                    .as_ref()
+                    .map_or_else(|| "None".into(), |e| format!("Some({})", expr(e)))
+            ),
+            Op::Hook(name, body) => format!("Op::Hook({},vec![{}])", string(name), bindings(body)),
             Op::Event(k, handler) => {
                 format!("Op::Event({},vec![{}])", string(k), bindings(handler))
             }

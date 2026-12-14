@@ -273,6 +273,7 @@ struct Parser<'s> {
     scope: String,
     known: BTreeSet<String>,
     mutable: BTreeSet<String>,
+    requests: BTreeMap<String, bool>,
     handlers: BTreeMap<String, Bindings>,
     props: Signature,
     refs: BTreeSet<String>,
@@ -294,6 +295,7 @@ impl<'s> Parser<'s> {
             scope,
             known: BTreeSet::new(),
             mutable: BTreeSet::new(),
+            requests: BTreeMap::new(),
             handlers: BTreeMap::new(),
             props: Signature::new(),
             refs: BTreeSet::new(),
@@ -394,6 +396,18 @@ impl<'s> Parser<'s> {
                         default: default.map(str::to_owned),
                     },
                 );
+            } else if let Some((hook, end)) = stmt.split_once('(')
+                && matches!(hook, "on_mount" | "on_destroy" | "effect")
+            {
+                let name = end
+                    .strip_suffix(')')
+                    .ok_or_else(|| self.error("Expected hook(handler)"))?
+                    .trim();
+                let body = self
+                    .handlers
+                    .get(name)
+                    .ok_or_else(|| self.error(format!("Unknown hook function '{name}'")))?;
+                ops.push(Op::Hook(hook.into(), body.clone()));
             } else if let Some((key, val)) =
                 stmt.strip_prefix("let ").and_then(|v| v.split_once('='))
             {
@@ -401,6 +415,49 @@ impl<'s> Parser<'s> {
                 let mutable = key.starts_with("mut ");
                 let key = key.strip_prefix("mut ").unwrap_or(key).trim();
                 let value = val.trim();
+                if let Some((kind, args)) = value.split_once('(')
+                    && matches!(kind, "store" | "context" | "resource" | "server")
+                {
+                    let args = args
+                        .strip_suffix(')')
+                        .ok_or_else(|| self.error("Missing closing parenthesis"))?;
+                    let (first, rest) = args
+                        .split_once(',')
+                        .map_or((args, None), |(a, b)| (a, Some(b.trim())));
+                    let Expr::Lit(Value::Text(path)) = self.expr(first.trim())? else {
+                        return Err(self.error("Expected a literal name or local API path"));
+                    };
+                    if kind == "store" || kind == "context" {
+                        if !mutable || !expression::ident(&path) {
+                            return Err(
+                                self.error("Use let mut and an identifier as the shared name")
+                            );
+                        }
+                        let initial = rest.map(|s| self.expr(s)).transpose()?;
+                        self.bind(key)?;
+                        self.mutable.insert(key.into());
+                        ops.push(Op::Shared(key.into(), path, kind == "context", initial));
+                    } else {
+                        if mutable
+                            || !zidren_runtime::local_path(&path)
+                            || path.starts_with("/_zidren/")
+                        {
+                            return Err(self.error("Use let with a local application API path"));
+                        }
+                        if kind == "server" && rest.is_some() {
+                            return Err(self.error("Use server(path) without a cache duration"));
+                        }
+                        let ttl = rest
+                            .unwrap_or("0")
+                            .parse::<u32>()
+                            .map_err(|_| self.error("Expected cache seconds"))?;
+                        self.bind(key)?;
+                        self.requests.insert(key.into(), kind == "server");
+                        ops.push(Op::Resource(key.into(), path, kind == "server", ttl));
+                    }
+                    self.pos += line.len();
+                    continue;
+                }
                 let value = value
                     .strip_prefix("derived(")
                     .and_then(|v| v.strip_suffix(')'))
@@ -427,6 +484,43 @@ impl<'s> Parser<'s> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
+            if let Some((target, method)) = line.split_once('.')
+                && let Some(server) = self.requests.get(target)
+            {
+                let mut args = vec![];
+                let operation = if *server {
+                    let fields = method
+                        .strip_prefix("call(")
+                        .and_then(|s| s.strip_suffix(')'))
+                        .ok_or_else(|| self.error("Expected .call(field, ...)"))?;
+                    if !fields.trim().is_empty() {
+                        let mut seen = BTreeSet::new();
+                        for key in fields.split(',').map(str::trim) {
+                            if !expression::ident(key)
+                                || !self.known.contains(key)
+                                || !seen.insert(key)
+                            {
+                                return Err(
+                                    self.error("Pass distinct local binding names to .call()")
+                                );
+                            }
+                            args.push((key.into(), Expr::Var(key.into())));
+                        }
+                    }
+                    "call"
+                } else {
+                    match method {
+                        "refresh()" => "refresh",
+                        "invalidate()" => "invalidate",
+                        "load()" => "load",
+                        _ => {
+                            return Err(self.error("Expected .load(), .refresh() or .invalidate()"));
+                        }
+                    }
+                };
+                body.push((target.into(), Expr::Invoke(operation.into(), args)));
+                continue;
+            }
             if let Some((target, method)) = line.split_once('.')
                 && self.mutable.contains(target)
                 && ["push(", "remove(", "reverse(", "clear("]

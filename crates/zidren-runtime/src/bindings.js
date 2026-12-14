@@ -1,6 +1,7 @@
 let queue, navigateAfterAction, listeners, state = new Map();
 const enableGroups = true;
 const enableLists = true;
+const enableResources = true;
 const enableEventFilters = true;
 
 function listen(node, spec, run, signal) {
@@ -114,10 +115,14 @@ function evaluator(program, get) {
   function read([op, a, b]) {
     switch (op) {
       case "lit": return a;
+      case "field": {
+        const obj = read(a);
+        return obj && Object.hasOwn(obj,b) ? obj[b] : "";
+      }
       case "list": return a.map(read);
       case "ref": {
         const [kind, value] = program[a];
-        return kind === "state" || kind === "local" ? get(a) : read(value);
+        return kind === "derive" ? read(value) : get(a);
       }
       case "!": return !read(a);
       case "classes": {
@@ -261,16 +266,22 @@ function mount(program, reset = false) {
       if (!group.has(active)) active.groups.push(group);
       group.add(active);
     }
-    return state.get(program[id][1]);
+    return state.get(program[id][0] === "resource" ? id : program[id][1]);
   }
   function set(id, next) {
-    if (get(id) === next) return;
-    state.set(program[id][1], next);
+    const key = program[id][0] === "resource" ? id : program[id][1];
+    if (state.get(key) === next) return;
+    state.set(key, next);
     subscribers[id]?.forEach(effect => dirty.add(effect));
   }
   function flush() {
-    dirty.forEach(effect => effect());
-    dirty.clear();
+    for (let pass = 0; dirty.size; pass++) {
+      if (pass >= 100) {
+        dirty.clear();
+        throw Error("Reactive effect cycle");
+      }
+      for (const effect of [...dirty]) if (dirty.delete(effect)) effect();
+    }
   }
   for (const [kind, key, value] of program) {
     if (kind !== "state") continue;
@@ -278,6 +289,75 @@ function mount(program, reset = false) {
     state.set(key, !reset && typeof old === typeof value ? old : value);
   }
   const forms = new WeakMap();
+  const cache = new Map(), pendingRequests = new Map();
+  let token;
+  async function request(id, operation, input) {
+    const [, path, initial, write, ttl] = program[id];
+    if (write && pendingRequests.has(id)) return;
+    const current = pendingRequests.get(id);
+    current?.abort();
+    pendingRequests.delete(id);
+    if (operation === "invalidate") {
+      cache.delete(path);
+      set(id, { ...initial, loading:false });
+      flush();
+      return;
+    }
+    const hit = cache.get(path);
+    if (!write && operation === "load" && hit && hit.until > Date.now()) {
+      set(id, hit.value);
+      flush();
+      return;
+    }
+    const controller = new AbortController();
+    pendingRequests.set(id, controller);
+    const options = { signal:controller.signal, mode:"same-origin", redirect:"error", cache:"no-store" };
+    const prior = get(id);
+    set(id, { ...prior, loading:true, error:"" });
+    flush();
+    try {
+      if (write) {
+        token ??= fetch("/_zidren/csrf", { ...options, signal, headers:{"X-Zidren-Request":"1"} })
+          .then(async response => {
+            if (!response.ok) throw Error();
+            return (await response.json()).csrf;
+          });
+        const csrf = await token;
+        if (typeof csrf !== "string" || !csrf) throw Error();
+        options.method = "POST";
+        options.headers = { "Content-Type":"application/json", "X-Zidren-CSRF":csrf };
+        options.body = JSON.stringify(input);
+      }
+      const response = await fetch(path, options);
+      const json = await response.json().catch(() => undefined);
+      if (controller.signal.aborted || signal.aborted) return;
+      if (response.status === 403) token = undefined;
+      if (!response.ok || json === undefined) {
+        set(id, { ...initial, loading:false, status:response.status,
+          error:typeof json?.error === "string" ? json.error : "Request failed" });
+      } else {
+        const value = { data:json, status:response.status, loading:false, error:"" };
+        if (write) cache.clear();
+        else if (ttl) cache.set(path, {value,until:Date.now()+1000*ttl});
+        set(id, value);
+      }
+    } catch {
+      if (controller.signal.aborted || signal.aborted) return;
+      if (write) token = undefined;
+      set(id, { ...initial, loading:false, error:"Request failed" });
+    } finally {
+      if (pendingRequests.get(id) === controller) pendingRequests.delete(id);
+    }
+    flush();
+  }
+  function run(body, assign, read) {
+    for (const [id, expr] of body) {
+      if (enableResources && expr[0] === "invoke") {
+        const input = Object.fromEntries(expr[2].map(([key,value]) => [key,read(value)]));
+        request(id, expr[1], input);
+      } else assign(id, read(expr));
+    }
+  }
   const mountSignal = signal;
   function track(local) {
     if (active && !local.effects.has(active)) {
@@ -408,7 +488,7 @@ function mount(program, reset = false) {
           }, { signal, capture: true });
         }
         if (kind === "event") listen(node, key, () => {
-          for (const [index, expr] of value) assign(index, read(expr));
+          run(value, assign, read);
           flush();
         }, signal);
         if (kind === "bind") {
@@ -423,5 +503,21 @@ function mount(program, reset = false) {
       }
     }
   }
+  if (enableResources) {
+    signal.addEventListener("abort", () => pendingRequests.forEach(c => c.abort()), {once:true});
+    program.forEach(([kind,,initial], id) => {
+      if (kind === "resource") state.set(id,initial);
+    });
+  }
   attach(document.querySelectorAll("[data-zidren-b]"));
+  const read = evaluator(program,get);
+  program.forEach(([kind, key, body, write], id) => {
+    if (enableResources && kind === "resource" && !write) request(id, "load");
+    if (kind !== "hook") return;
+    const call = () => run(body,set,read);
+    if (key === "effect") observe(call);
+    if (key === "on_mount") call();
+    if (key === "on_destroy") signal.addEventListener("abort",call,{once:true});
+  });
+  flush();
 }
