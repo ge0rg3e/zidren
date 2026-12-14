@@ -16,6 +16,8 @@ from smoke import serve
 PAGE = """<script>
   let api = http("ORIGIN/v1/")
   let local = http()
+  let first = http("api").get()
+  let current = http("api/item")
   let mut id = 42
   let mut title = "Draft"
   let term = "a & b=#?/"
@@ -36,6 +38,11 @@ PAGE = """<script>
 <button onclick={() => api.get("/missing")}>Missing</button>
 <button onclick={() => api.get("/redirect")}>Redirect</button>
 <button onclick={() => local.patch("/api/item", { title })}>Local</button>
+<button onclick={() => current.patch({ title })}>Bound</button>
+<button onclick={() => http("api/item").post({ title })}>Direct</button>
+<button onclick={() => http("ORIGIN/v1/direct/{id}").get({ params: { title } })}>External</button>
+<b>{first.data.name}</b>
+<em>{current.status}</em>
 <button onclick={() => local.get("ORIGIN/v1/items", { params: { q: term, tag: [1,2] } })}>Absolute</button>
 <output>{local.status}</output>
 {#await api}
@@ -93,9 +100,11 @@ def check(browser, base, remote):
         route.fulfill(status=202, json={"ok": True})
 
     page.route(base + "/_zidren/csrf", csrf)
+    page.route(base + "/api", lambda route: route.fulfill(json={"name": "Loaded on mount"}))
     page.route(base + "/api/item", patch)
     page.goto(base)
     page.evaluate("window.original = document")
+    expect(page.locator("b")).to_have_text("Loaded on mount")
     assert not remote.calls
     page.get_by_label("Title").fill(" Changed ")
 
@@ -125,6 +134,15 @@ def check(browser, base, remote):
     assert len(tokens) == len(local) == 1
     assert local[0].method == "PATCH" and local[0].headers["x-zidren-csrf"] == "test-token"
     assert local[0].post_data_json == {"title": " Changed "}
+    click("Bound")
+    expect(page.locator("em")).to_have_text("202")
+    with page.expect_response(base + "/api/item"):
+        click("Direct")
+    assert [r.method for r in local] == ["PATCH", "PATCH", "POST"]
+    assert all(r.headers["x-zidren-csrf"] == "test-token" for r in local)
+    with page.expect_response("**/v1/direct/42?*"):
+        click("External")
+    assert remote.calls[-1][1] == "/v1/direct/42?title=+Changed+"
     for _, path, headers, _ in remote.calls:
         assert path != "/unexpected" and "Cookie" not in headers and "Referer" not in headers
         assert "X-Zidren-CSRF" not in headers

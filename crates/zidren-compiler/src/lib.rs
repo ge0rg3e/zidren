@@ -235,6 +235,12 @@ pub fn compile_with_contracts(
     p.types.contracts = Some(contracts);
     let mut ops = p.script()?;
     ops.extend(p.nodes(0, true)?);
+    // Unbound calls in handlers still need independent cancellation and
+    // pending-write state. Their internal names cannot collide with bindings.
+    ops.splice(
+        0..0,
+        (0..p.http_calls).map(|id| Op::Http(format!("$http{id}"))),
+    );
     let mut css = String::new();
     if p.take("<style>") {
         let raw = p.until("</style>")?;
@@ -295,6 +301,7 @@ struct Parser<'s> {
     known: BTreeSet<String>,
     mutable: BTreeSet<String>,
     requests: BTreeMap<String, RequestKind>,
+    http_calls: usize,
     types: contracts::Types<'s>,
     handlers: BTreeMap<String, Bindings>,
     props: Signature,
@@ -318,6 +325,7 @@ impl<'s> Parser<'s> {
             known: BTreeSet::new(),
             mutable: BTreeSet::new(),
             requests: BTreeMap::new(),
+            http_calls: 0,
             types: contracts::Types::default(),
             handlers: BTreeMap::new(),
             props: Signature::new(),
@@ -434,20 +442,28 @@ impl<'s> Parser<'s> {
                 if let Some((kind, args)) = value.split_once('(')
                     && matches!(kind, "store" | "context" | "resource" | "server" | "http")
                 {
-                    let args = args
-                        .strip_suffix(')')
-                        .ok_or_else(|| self.error("Missing closing parenthesis"))?;
                     if kind == "http" {
                         if mutable {
                             return Err(self.error("Declare an HTTP client with let"));
                         }
-                        let base = http::base(args).map_err(|e| self.error(e))?;
+                        let (base, method) = http::client(value).map_err(|e| self.error(e))?;
+                        ops.push(Op::Http(key.into()));
+                        if let Some(method) = method {
+                            if !method.starts_with("get(") {
+                                return Err(self
+                                    .error("Only GET can run on mount. Put writes in a handler"));
+                            }
+                            let call = self.http_call(&base, method).map_err(|e| self.error(e))?;
+                            ops.push(Op::Hook("on_mount".into(), vec![(key.into(), call)]));
+                        }
                         self.bind(key)?;
                         self.requests.insert(key.into(), RequestKind::Http(base));
-                        ops.push(Op::Http(key.into()));
                         self.pos += line.len();
                         continue;
                     }
+                    let args = args
+                        .strip_suffix(')')
+                        .ok_or_else(|| self.error("Missing closing parenthesis"))?;
                     if kind == "resource" {
                         if mutable {
                             return Err(self.error("Declare a resource with let"));
@@ -518,13 +534,24 @@ impl<'s> Parser<'s> {
         }
         Ok(ops)
     }
-    fn assignments(&self, source: &str) -> Result<Bindings> {
+    fn assignments(&mut self, source: &str) -> Result<Bindings> {
         let mut body = vec![];
         for line in source
             .split(http::statements())
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
+            if line.starts_with("http(") {
+                let (base, method) =
+                    http::client(line).map_err(|e| self.at_source(line, e.to_string()))?;
+                let method = method.ok_or_else(|| self.error("Expected an HTTP method"))?;
+                let call = self
+                    .http_call(&base, method)
+                    .map_err(|e| self.at_source(line, e.to_string()))?;
+                body.push((format!("$http{}", self.http_calls), call));
+                self.http_calls += 1;
+                continue;
+            }
             if let Some((target, method)) = line.split_once('.')
                 && let Some(kind) = self.requests.get(target)
             {

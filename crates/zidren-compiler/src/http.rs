@@ -54,17 +54,47 @@ fn validate(path: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn base(args: &str) -> Result<String> {
-    if args.trim().is_empty() {
-        return Ok(String::new());
+/// Split the optional method after the literal without treating a ')' in
+/// the URL as the end of the client declaration.
+pub(super) fn client(source: &str) -> Result<(String, Option<&str>)> {
+    let args = source.strip_prefix("http(").unwrap();
+    let (mut quote, mut escape) = (false, false);
+    let end = args
+        .find(|ch| {
+            match ch {
+                _ if escape => escape = false,
+                '\\' if quote => escape = true,
+                '"' => quote = !quote,
+                ')' if !quote => return true,
+                _ => {}
+            }
+            false
+        })
+        .ok_or_else(|| anyhow::anyhow!("Expected ')' after the HTTP URL"))?;
+    let tail = args[end + 1..].trim_start();
+    let method = if tail.is_empty() {
+        None
+    } else {
+        Some(
+            tail.strip_prefix('.')
+                .ok_or_else(|| anyhow::anyhow!("Expected an HTTP method"))?,
+        )
+    };
+    let literal = args[..end].trim();
+    if literal.is_empty() {
+        return Ok((String::new(), method));
     }
-    let path = syn::parse_str::<LitStr>(args)?.value();
+    let mut path = syn::parse_str::<LitStr>(literal)?.value();
+    ensure!(!path.is_empty(), "Expected an HTTP URL");
+    if !path.starts_with('/') && !path.contains("://") {
+        ensure!(
+            !path.split(['/', '?']).next().unwrap().contains(':'),
+            "Invalid HTTP scheme"
+        );
+        path.insert(0, '/');
+    }
     validate(&path)?;
-    ensure!(
-        !path.contains(['{', '}', '?']),
-        "Use a fixed base URL without a query"
-    );
-    Ok(path.trim_end_matches('/').into())
+    Ok((path, method))
 }
 
 fn object(input: ParseStream<'_>, headers: bool) -> syn::Result<Vec<(String, syn::Expr)>> {
@@ -111,21 +141,29 @@ fn object(input: ParseStream<'_>, headers: bool) -> syn::Result<Vec<(String, syn
 }
 
 struct Call {
-    path: String,
+    path: Option<String>,
     fields: Vec<(String, syn::Expr)>,
     timeout: Option<i64>,
 }
 
 fn arguments(input: ParseStream<'_>, body: bool) -> syn::Result<Call> {
-    let path = input.parse::<LitStr>()?.value();
+    let path = if input.peek(LitStr) {
+        Some(input.parse::<LitStr>()?.value())
+    } else {
+        None
+    };
     let mut fields = Vec::new();
     if body && !input.is_empty() {
-        input.parse::<Token![,]>()?;
+        if path.is_some() {
+            input.parse::<Token![,]>()?;
+        }
         fields = object(input, false)?;
     }
     let mut timeout = None;
     if !input.is_empty() {
-        input.parse::<Token![,]>()?;
+        if path.is_some() || body {
+            input.parse::<Token![,]>()?;
+        }
         let options;
         syn::braced!(options in input);
         let mut seen = BTreeSet::new();
@@ -171,11 +209,23 @@ impl Parser<'_> {
             "Expected get, post, put, patch or delete"
         );
         let call = (|input: ParseStream<'_>| arguments(input, body)).parse_str(args)?;
-        ensure!(
-            base.is_empty() || zidren_runtime::local_path(&call.path),
-            "Use a path starting with / on this HTTP client"
-        );
-        let path = format!("{base}{}", call.path);
+        let path = match call.path {
+            Some(path) if base.is_empty() => path,
+            Some(path) => {
+                ensure!(
+                    !base.contains('?') && zidren_runtime::local_path(&path),
+                    "Use a base URL without a query and a path starting with /"
+                );
+                format!("{}{path}", base.trim_end_matches('/'))
+            }
+            None => {
+                ensure!(
+                    !base.is_empty(),
+                    "Supply a URL to http() or the HTTP method"
+                );
+                base.to_owned()
+            }
+        };
         validate(&path)?;
         let mut params = Vec::new();
         let mut rest = path.as_str();

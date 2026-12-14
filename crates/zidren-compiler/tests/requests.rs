@@ -2,6 +2,45 @@ use zidren_compiler::{Signatures, compile};
 use zidren_runtime::{Op, Params, ParamsData, RenderMode, Renderer, Templates};
 
 #[test]
+fn endpoint_calls_run_get_on_mount_and_writes_only_in_handlers() {
+    let page = r#"<script>
+        let id = 42
+        let title = "Draft"
+        let users = http("api").get()
+        let post = http("/posts/{id}")
+        fn save() { http("https://example.org/items/{id}").patch({ title }) }
+    </script>
+    <button onclick={() => post.put({ title }, { timeout: 500 })}>Save</button>
+    <button onclick={() => http("api").get()}>Reload</button>
+    <button onclick={save}>Patch</button>
+    {#await users}{:then rows}{rows.len()}{/await}"#;
+    let ops = compile("page", page, &Signatures::new()).unwrap().ops;
+    let code = zidren_compiler::codegen::emit(&ops);
+    assert!(code.contains("\"/api\"") && code.contains("on_mount"));
+    let templates = Templates::from([("page".into(), ops)]);
+    Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    }
+    .fragment_in("page", "", &[], ParamsData::new(), RenderMode::Client)
+    .unwrap();
+    for expr in [
+        r#"http("api").post({})"#,
+        r#"http("api").delete()"#,
+        r#"http().get()"#,
+        r#"http("javascript:alert(1)").get()"#,
+        r#"http("api/{missing}").get()"#,
+        r#"http("//example.org").get()"#,
+    ] {
+        let source = format!("<script>let api = {expr}</script>");
+        assert!(
+            compile("page", &source, &Signatures::new()).is_err(),
+            "{expr}"
+        );
+    }
+}
+
+#[test]
 fn http_methods_accept_multiline_objects_and_local_or_external_paths() {
     let source = r#"<script>
         let api = http("https://example.org/v1/")
