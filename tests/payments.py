@@ -28,6 +28,19 @@ CHECKOUT = "https://checkout.stripe.com/c/pay/cs_demo"
 PORTAL = "https://billing.stripe.com/p/session/demo"
 
 
+INVOICE = "https://invoice.stripe.com/i/secret"
+PDF = "https://invoice.stripe.com/i/secret/pdf"
+
+
+def invoice(identifier):
+    return {"id": identifier, "number": "INV-2026-01", "created": 1750000000,
+            "customer": "cus_other" if identifier == "in_other" else "cus_demo",
+            "customer_email": "private@example.org", "livemode": identifier == "in_live",
+            "currency": "ron", "total": 12900, "amount_paid": 12900, "amount_remaining": 0,
+            "status": "draft" if identifier == "in_draft" else "paid",
+            "hosted_invoice_url": INVOICE, "invoice_pdf": PDF if identifier != "in_bad" else "https://other.invalid"}
+
+
 class Provider(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -66,6 +79,17 @@ class Provider(BaseHTTPRequestHandler):
                 })
             assert fields == expected
             data = {"id": "bps_demo", "url": PORTAL}
+        elif path.path == "/v1/invoices":
+            assert self.command == "GET" and fields["customer"] == ["cus_demo"] and fields["limit"] == ["10"]
+            cursor = fields.get("starting_after")
+            if cursor:
+                assert cursor == ["in_demo"]
+                data = {"data": [invoice("in_older")], "has_more": False}
+            else:
+                data = {"data": [invoice("in_draft"), invoice(self.server.invoice_id)], "has_more": True}
+        elif path.path.startswith("/v1/invoices/"):
+            assert self.command == "GET"
+            data = invoice(path.path.split("/")[-1])
         elif path.path == "/v1/subscriptions":
             if self.server.slow:
                 time.sleep(0.35)
@@ -92,9 +116,52 @@ class Provider(BaseHTTPRequestHandler):
     do_POST = do_GET
 
 
+def check_invoices(page, base, remote):
+    history, api = base + "/invoices", base + "/api/invoices"
+    request = page.request
+    assert not any(path.startswith("/v1/invoices") for _, path, _, _ in remote.calls)
+    page.goto(base)
+    page.evaluate("window.original = document")
+    page.get_by_role("link", name="Invoice history").click()
+    expect(page.get_by_text("129.00 RON")).to_be_visible()
+    assert page.evaluate("window.original === document")
+    assert page.locator("article").count() == 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    result = request.get(api)
+    assert result.status == 200 and result.json()["next"] == "in_demo"
+    assert result.json()["data"][0]["can_download"]
+    for secret in ["in_draft", "cus_demo", "secret", "private@example.org", KEY, SECRET]:
+        assert secret not in page.content() and secret not in result.text()
+    older = request.get(api + "?after=in_demo").json()
+    assert older["next"] is None and older["data"][0]["id"] == "in_older"
+    assert request.get(api + "?after=in_other").status == 403
+    assert request.get(api + "?after=bad").status == 422
+    form = {"_action": "stripe.invoice_pdf", "invoice": "in_demo"}
+    for key in ["_csrf", "_attempt"]:
+        form[key] = page.locator(f'[name="{key}"]').first.input_value()
+    assert request.post(base, form=form, max_redirects=0).status == 403
+    assert request.post(history, form={**form, "_csrf": "bad"}).status == 403
+    for identifier, status in [("in_other",403), ("in_live",403), ("in_draft",403),
+                               ("in_bad",422), ("in_../demo",422)]:
+        result = request.post(history, form={**form, "invoice": identifier}, max_redirects=0)
+        assert result.status == status and "location" not in result.headers, (identifier, result.status)
+    result = request.post(history, form=form, max_redirects=0)
+    assert result.status == 303 and result.headers["location"] == PDF
+    assert "no-store" in result.headers["cache-control"]
+    page.get_by_role("button", name="View invoice").click()
+    page.wait_for_url(INVOICE)
+    page.goto(history)
+    page.get_by_role("button", name="Download PDF").click()
+    page.wait_for_url(PDF)
+    remote.invoice_id = "in_other"
+    assert request.get(api).status == 403
+    remote.invoice_id = "in_demo"
+
+
 def check(page, base, remote, db):
     page.set_default_timeout(12000)
     page.route("https://*.stripe.com/**", lambda route: route.fulfill(body="Hosted page"))
+    assert page.request.get(base + "/api/invoices").status == 403
     page.goto(base)
     page.get_by_label("Email", exact=True).first.fill("buyer@example.org")
     page.get_by_label("Password", exact=True).first.fill("a long test password")
@@ -104,6 +171,7 @@ def check(page, base, remote, db):
     request = page.request
     pro = base + "/api/pro"
     assert request.get(pro).status == 403
+    assert request.get(base + "/api/invoices").json() == {"data": [], "next": None}
     csrf = page.locator('[name="_csrf"]').first.input_value()
     attempt = page.locator('[name="_attempt"]').first.input_value()
     form = {"_action": "stripe.checkout", "_csrf": csrf, "_attempt": attempt, "plan": "pack"}
@@ -131,6 +199,7 @@ def check(page, base, remote, db):
     assert request.post(base, form=retry, max_redirects=0).status == 303
     assert remote.calls[-1] == trial
     assert request.post(base, form={**retry, "plan": "basic"}, max_redirects=0).status == 422
+    check_invoices(page, base, remote)
     remote.active = True
     page.goto(base)
     page.evaluate("window.original = document")
@@ -269,6 +338,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Provider) as remote:
         remote.calls, remote.active, remote.pending = [], False, False
         remote.status, remote.price, remote.unavailable = "active", "price_pro", False
+        remote.invoice_id = "in_demo"
         remote.slow = False
         remote.trial_end = int(time.time()) + 3600
         threading.Thread(target=remote.serve_forever, daemon=True).start()
