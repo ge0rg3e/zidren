@@ -41,9 +41,15 @@
         {/each}
       </fieldset>
       <label class="note">Opening note
-        <textarea name="intro" rows="2" maxlength="140" bind:value={intro}></textarea>
+        <textarea name="intro" rows="2" maxlength="140" bind:value={intro} aria-describedby="shortcuts"
+          onkeydown:Enter|ctrl|exact|preventDefault={() => open = true}
+          onkeydown:Enter|meta|exact|preventDefault={() => open = true}
+          onkeydown:Escape|exact={() => open = false}></textarea>
       </label>
-      <small>{intro.len()} / 140</small>
+      <div class="hint">
+        <span id="shortcuts">Ctrl or ⌘ + Enter opens settings. Esc closes them.</span>
+        <small>{intro.len()} / 140</small>
+      </div>
       <details bind:open>
         <summary>Delivery settings</summary>
         <div class="settings">
@@ -113,7 +119,8 @@
   .topics input { width:18px; height:18px; accent-color:#1b1b19; margin:0 }
   .link { position:absolute; right:0; top:-36px }
   textarea,select { width:100%; font:400 15px/1.5 "Segoe UI",sans-serif; border:1px solid #cecec7; color:#232320; background:white; border-radius:10px; padding:10px; display:block; margin-top:8px; resize:vertical }
-  small { display:block; text-align:right; color:#6b6b65 }
+  .hint { margin-top:6px; display:flex; gap:12px; justify-content:space-between; color:#62625c; font-size:12px }
+  small { white-space:nowrap; font:inherit }
   details { margin:16px 0; padding:16px 0; border-block:1px solid #e8e8e4 }
   .settings { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:14px 0 }
   .settings label,details p,.reset { font-size:14px }

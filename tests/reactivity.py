@@ -89,6 +89,12 @@ def check_preferences(page, port):
     expect(preview.locator(".intro")).to_have_text(draft)
     expect(preview.locator(".intro b")).to_have_count(0)
     expect(page.locator("form small")).to_have_text(f"{len(draft)} / 140")
+    for modifier in ["Control", "Meta"]:
+        note.press(f"{modifier}+Enter")
+        expect(details).to_have_js_property("open", True)
+        expect(note).to_have_value(draft)
+        note.press("Escape")
+        expect(details).to_have_js_property("open", False)
     page.locator("summary").click()
     preview.get_by_role("button", name="Close settings").click()
     expect(details).to_have_js_property("open", False)
