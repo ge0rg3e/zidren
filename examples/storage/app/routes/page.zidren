@@ -1,0 +1,86 @@
+<link rel="stylesheet" href="/storage.css" />
+<main>
+  <header>
+    <div><b class="brand">Z</b> Zidren <span>/</span> Storage</div>
+    {#if auth.signed_in}
+      <form action={auth.sign_out}><button class="link">Sign out</button></form>
+    {/if}
+  </header>
+  {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+  {#if auth.signed_in}
+    <h1>My files</h1>
+    <p>{auth.session.user.email} · {data.used} of 100 MiB used</p>
+    <form class="uploader" action={actions.upload} multipart>
+      <label data-dropzone>
+        <input type="file" name="file" required />
+        <img data-preview hidden alt="Selected image preview" />
+        <strong>Drop a file or browse</strong>
+        <small>Up to 8 MiB · Private by default</small>
+        <span data-filename></span>
+      </label>
+      <div class="controls">
+        <select name="format" aria-label="Save as">
+          <option value="original">Keep original</option>
+          <option value="webp">Image · WebP, up to 1200 px</option>
+          <option value="avif">Image · AVIF, up to 1200 px</option>
+        </select>
+        <button>Upload</button>
+      </div>
+      <progress data-progress hidden aria-label="Upload progress"></progress>
+    </form>
+    {#if form.success != ""}
+      <aside role="status">Anyone with this link can access the file for 15 minutes.
+        <a href={form.success} data-reload target="_blank" rel="noreferrer">Copy link address or open file</a>
+      </aside>
+    {/if}
+    <h2>Library · {data.count}</h2>
+    {#each data.files as file (file.id)}
+      <article>
+        {#if file.mime == "application/octet-stream"}
+          <b class="icon">FILE</b>
+        {:else}
+          <img src={file.url} alt={file.name} loading="lazy" />
+        {/if}
+        <div class="meta">
+          <a href={file.url} download>{file.name}</a>
+          <small>{file.size} bytes · {#if file.shared}Link active{:else}Private{/if}</small>
+        </div>
+        <div class="tools">
+          <form action={actions.share}>
+            <input type="hidden" name="id" value={file.id} />
+            <button class="link">{#if file.shared}New link{:else}Share 15 min{/if}</button>
+          </form>
+          {#if file.shared}
+            <form action={actions.revoke}>
+              <input type="hidden" name="id" value={file.id} />
+              <button class="link">Revoke</button>
+            </form>
+          {/if}
+          <form action={actions.delete}>
+            <input type="hidden" name="id" value={file.id} />
+            <button class="danger">Delete</button>
+          </form>
+        </div>
+      </article>
+    {/each}
+    {#if data.count == 0}<p>Your library is empty. Upload a file to get started.</p>{/if}
+  {:else}
+    <section>
+      <h1>Private files</h1>
+      <p>Store originals, resize images and share temporary links.</p>
+      <form action={auth.sign_up_email}>
+        <label>Email<input type="email" name="email" autocomplete="username" required /></label>
+        <label>Password<input type="password" minlength="12" name="password" placeholder="12 characters or more" autocomplete="new-password" required /></label>
+        <button>Create account</button>
+      </form>
+      <details>
+        <summary>Already registered?</summary>
+        <form action={auth.sign_in_email}>
+          <label>Email<input type="email" name="email" autocomplete="username" required /></label>
+          <label>Password<input type="password" name="password" autocomplete="current-password" required /></label>
+          <button>Sign in</button>
+        </form>
+      </details>
+    </section>
+  {/if}
+</main>
