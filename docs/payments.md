@@ -80,6 +80,46 @@ Use the list in `app/routes/billing/page.zidren`. Both actions verify subscripti
 {/each}
 ```
 
+## Invoice history
+
+Open `/invoices` in the billing demo after Stripe finalizes an invoice. List recent invoices with `stripe.invoices`. Zidren fetches up to ten entries on routes using this field. Signed-out users, guests, unconfigured apps and accounts without a Stripe customer see an empty list.
+
+```zidren
+{#each stripe.invoices as invoice (invoice.id)}
+  <p>{invoice.number} / {invoice.formatted_total} / {invoice.status}</p>
+  {#if invoice.can_open}
+    <form action={stripe.invoice}>
+      <input type="hidden" name="invoice" value={invoice.id} />
+      <button>View invoice</button>
+    </form>
+  {/if}
+  {#if invoice.can_download}
+    <form action={stripe.invoice_pdf}>
+      <input type="hidden" name="invoice" value={invoice.id} />
+      <button>Download PDF</button>
+    </form>
+  {/if}
+{:else}
+  <p>No finalized invoices yet.</p>
+{/each}
+```
+
+The summary includes `id`, nullable `number`, `status`, `created` in Unix seconds, `currency`, `total`, `amount_paid` and `amount_remaining`. Amounts use Stripe's integer units. Use `formatted_total` for display. Drafts and private links stay out of the list. An invoice can be open, paid, void or uncollectible.
+
+For pagination, use this handler in `app/routes/api/invoices/api.rs`. Read `data` from the response and pass `next` as `?after=in_...` for the next page. Stop when `next` is null.
+
+```rust
+use zidren_actions::{Context, InvoicePage, Result};
+
+pub fn get(ctx: &Context) -> Result<InvoicePage> {
+    ctx.stripe().invoices(10, ctx.query.get("after"))
+}
+```
+
+Choose a [page size](https://docs.stripe.com/api/invoices/list) from 1 to 100. Filtering drafts can shorten a page. Zidren checks the cursor against the current customer and scans up to five consecutive pages of drafts before returning an error. For organization invoices, call `ctx.stripe().organization(id)?.invoices(10, None)?` as the active owner.
+
+Each form requests a fresh link by ID. The server verifies the customer, mode, invoice ID and status again. Only HTTPS links on `invoice.stripe.com` are supported. In Rust, `invoice_url(id)?` and `invoice_pdf(id)?` return private [Stripe invoice links](https://docs.stripe.com/invoicing/hosted-invoice-page). Resolve these only on demand and keep them out of logs and shared caches.
+
 ## Plan access and limits
 
 Use `payments.has_plan("pro")` for the current personal account. `payments.plans` is a list of active aliases. Both work inside components. Signed-out users and guests see an empty list. A route that only checks plans can read the local snapshot without loading the complete subscription history into the page.
@@ -172,6 +212,8 @@ pub fn call(ctx: &Context, attempt: String) -> Result<CheckoutSession> {
 | `subscriptions()` | Fetch all pages of subscriptions from Stripe |
 | `cancel_subscription(id, true)` | Schedule cancellation at period end |
 | `cancel_subscription(id, false)` | Cancel immediately. Require explicit confirmation in your app |
+| `invoices(10, None)` | Read a page of finalized invoice summaries |
+| `invoice_url(id)` or `invoice_pdf(id)` | Retrieve a private link for an owned invoice |
 | `change_plan(id, "basic")` | Review a change to another configured recurring price |
 | `organization(id)?` | Manage billing for the active organization as its owner |
 | `restore_subscription(id)` | Clear a scheduled cancellation |
