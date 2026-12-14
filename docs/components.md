@@ -90,15 +90,47 @@ Save this component as `app/components/Notice.zidren`.
 </style>
 ```
 
-Use it from any page or component. Component names come from PascalCase filenames and must be unique. Pass every declared prop exactly once. A slot receives the rendered child content in the caller's scope.
+Use it from any page or component. Component names come from PascalCase filenames and must be unique. Pass each required prop exactly once. A slot receives the rendered child content in the caller's scope.
 
 ```svelte
 <Notice title="Project created">Open your first page.</Notice>
 ```
 
+### Prop defaults and shorthand
+
+Give a prop a default expression to make it optional. Save this example as `app/components/Field.zidren`, or run `zidren ui add Field` to get a styled version.
+
+```zidren
+<script>
+  prop name
+  prop label
+  prop placeholder = label
+</script>
+
+<label>{label}<input {name} {placeholder} /></label>
+```
+
+In the calling page, `{label}` is shorthand for `label={label}`. The same syntax works for ordinary HTML attributes. Use the full form when the names differ or the value is an expression.
+
+```zidren
+<script>
+  let mut label = "Workspace"
+</script>
+
+<label>Field label <input bind:value={label} /></label>
+<Field name="team" {label} />
+<Field name="project" label="Project" placeholder="Launch site" />
+```
+
+Changing the label updates the first placeholder in hybrid and client modes. The second keeps its explicit value. In server mode both fields render with their initial values.
+
+Zidren evaluates a default only when the caller omits that prop. A default can read earlier props and bindings in the component. Explicit values such as `false`, `0` and `""` override the default. A bare boolean prop like `<Switch name="weekly" label="Weekly summary" checked />` passes `true`. Props are read-only.
+
+Try the [Playground demo](../examples/playground/app/routes/ui/page.zidren) at `/ui`. In VS Code, type `zprop` to insert a prop with a default.
+
 ## Template language
 
-- An optional leading `<script>` accepts one `let name = expression` or `prop name` per line. A trailing semicolon is optional. Line comments start with `//`.
+- An optional leading `<script>` accepts one `let name = expression`, `prop name` or `prop name = expression` per line. A trailing semicolon is optional. Line comments start with `//`.
 - Expressions support double-quoted strings, signed integers, booleans, arrays, local names, `params.name`, parentheses, arithmetic, comparisons, boolean operators and string concatenation. A condition requires a boolean. Iterate arrays with `{#each items as item}`.
 - Interpolation escapes text and attributes. Use `href="/people/{name}"` for interpolation and `hidden={false}` for boolean attributes. Encode URL components separately when composing links. Use trusted templates and styles.
 - Close tags explicitly except HTML void elements. Use `&lt;` to show a literal opening angle bracket in text.
