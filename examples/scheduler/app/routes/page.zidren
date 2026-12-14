@@ -1,0 +1,37 @@
+<script>
+  let schedules = resource("/api/schedule", { poll: 1000 })
+</script>
+
+<link rel="stylesheet" href="/scheduler.css" />
+<main>
+  <header>
+    <div><b>Z</b> Zidren <span>/</span> Jobs</div>
+    <code>app/schedule.rs</code>
+  </header>
+  <h1>Recurring jobs</h1>
+  <p>Watch the worker run a heartbeat every 10 seconds. Reports follow the UTC clock.</p>
+  {#await schedules}
+    <p>Reading schedules...</p>
+  {:then rows}
+    {#each rows as row (row.key)}
+      <article data-key={row.key}>
+        <div class="top">
+          <h2>{row.name}</h2>
+          <span class="badge" data-state={row.status}>{row.status}</span>
+        </div>
+        <p>{row.interval}</p>
+        {#if row.key == "heartbeat"}
+          <progress aria-label="Time until the next heartbeat" max="10" value={row.progress}></progress>
+        {/if}
+        <dl>
+          <div><dt>Next run</dt><dd class="next">{row.next}</dd></div>
+          <div><dt>Last queued</dt><dd>{row.last}</dd></div>
+          <div><dt>Jobs queued</dt><dd class="count">{row.count}</dd></div>
+        </dl>
+      </article>
+    {/each}
+  {:catch problem}
+    <p role="alert">{problem.message}</p>
+  {/await}
+  <footer>Checks every second while this tab is visible. The worker keeps running when you leave.</footer>
+</main>
