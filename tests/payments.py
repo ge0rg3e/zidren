@@ -41,6 +41,93 @@ def invoice(identifier):
             "hosted_invoice_url": INVOICE, "invoice_pdf": PDF if identifier != "in_bad" else "https://other.invalid"}
 
 
+def refund_record(identifier):
+    return {"id": identifier, "amount": 200 if identifier == "re_partial" else 1000, "currency": "ron",
+            "charge": "ch_other" if identifier == "re_other" else "ch_demo", "payment_intent": "pi_demo",
+            "status": "succeeded", "metadata": {"secret": "merchant-only"}}
+
+
+def dispute_record(identifier):
+    return {"id": identifier, "charge": "ch_other" if identifier == "du_other" else "ch_demo",
+            "payment_intent": "pi_demo", "livemode": identifier == "du_live", "amount": 1200, "currency": "ron",
+            "evidence_details": {"due_by": 4102444800, "has_evidence": False,
+                                 "past_due": identifier == "du_late", "submission_count": 0},
+            "status": "needs_response", "reason": "general", "evidence": {"customer_name": "merchant-only"}}
+
+
+def check_merchant(page, base, remote, db, csrf, send):
+    def call(action, identifier, op="", status=201, token=csrf, **extra):
+        result = page.request.post(base + "/api/merchant", headers={"X-Zidren-CSRF": token},
+                                   data={"action": action, "id": identifier, "op": op, **extra})
+        assert result.status == status, (action, identifier, result.status, result.text())
+        assert not any(secret in result.text() for secret in ("ch_demo", "cus_demo", "merchant-only", KEY))
+        return result.json()
+
+    start = len(remote.calls)
+    call("refund", "pi_demo", "first", 403)
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("INSERT INTO zidren_verified SELECT id,email,unixepoch() FROM zidren_users WHERE id=1")
+        conn.execute("INSERT INTO zidren_organizations VALUES('example','Example')")
+        conn.execute("INSERT INTO zidren_stripe_organizations VALUES('example',0,'org','cus_org')")
+        conn.commit()
+        call("refund", "pi_demo", "first", 403, token="wrong")
+        call("refund", "pi_demo", "", 422)
+        call("refund", "pi_demo", "zero", 422, amount=0)
+        call("refund", "pi_../other", "path", 422)
+        assert len(remote.calls) == start
+        call("refund", "pi_demo", "org", 403, org="example")
+        call("refund", "pi_live", "mode", 403)
+        call("refund", "pi_other", "other", 403)
+        call("refund", "pi_wrong", "wrong", 403)
+        call("refund", "pi_disputed", "disputed", 422)
+        call("refund", "pi_demo", "too-much", 422, amount=1201)
+        call("read", "re_other", status=403)
+        call("dispute", "du_live", status=403)
+        call("stage", "du_other", "no", 403)
+        call("stage", "du_late", "late", 422)
+        call("send", "du_demo", "no-evidence", 422)
+        assert not [c for c in remote.calls[start:] if c[0] == "POST"]
+        conn.execute("UPDATE zidren_stripe_operations SET created=0")
+        conn.commit()
+        before = len(remote.calls)
+        call("refund", "pi_demo", "too-much", 422, amount=1201)
+        assert len(remote.calls) == before
+        remote.fail_refund = True
+        call("refund", "pi_demo", "partial", 500, amount=200)
+        key = remote.calls[-1][3]
+        partial = call("refund", "pi_demo", "partial", amount=200)
+        assert partial["amount"] == 200 and partial["id"] == "re_partial"
+        assert remote.calls[-1][3] == key
+        conn.execute("UPDATE zidren_stripe_operations SET created=0")
+        conn.commit()
+        assert call("refund", "pi_demo", "partial", amount=200) == partial
+        call("refund", "pi_demo", "partial", 422, amount=300)
+        call("refund", "pi_demo", "over", 422, amount=1001)
+        assert call("refund", "pi_demo", "rest")["amount"] == 1000
+        assert len([c for c in remote.calls if c[1] == "/v1/refunds"]) == 3
+        assert call("dispute", "du_org", org="example")["status"] == "needs_response"
+        assert call("stage", "du_demo", "draft")["evidence_details"]["has_evidence"]
+        assert call("send", "du_demo", "submit")["status"] == "under_review"
+        assert call("send", "du_demo", "submit")["status"] == "under_review"
+        call("accept", "du_demo", "closed", 422)
+        assert call("accept", "du_accept", "accept")["status"] == "lost"
+        assert len([c for c in remote.calls if c[0] == "POST" and "/disputes/" in c[1]]) == 3
+        assert send("evt_ref", kind="refund.updated", customer=None, **refund_record("re_partial")).ok
+        dispute = dispute_record("du_demo")
+        assert send("evt_du", kind="charge.dispute.created", customer="cus_wrong", **dispute).status == 500
+        assert send("evt_du", kind="charge.dispute.created", customer=None, **dispute).ok
+        assert send("evt_du", kind="charge.dispute.created", customer=None, **dispute).json()["duplicate"]
+        assert conn.execute("SELECT COUNT(*) FROM billing_events").fetchone() == (2,)
+        conn.execute("UPDATE zidren_users SET email='other@example.org' WHERE id=1")
+        conn.execute("UPDATE zidren_verified SET email='other@example.org' WHERE user_id=1")
+        conn.commit()
+        call("dispute", "du_demo", status=403)
+    page.goto(base)
+    expect(page.get_by_text("Recent payment events")).to_be_visible()
+    expect(page.get_by_text("needs response", exact=True)).to_be_visible()
+    assert "merchant-only" not in page.content()
+
+
 class Provider(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -91,6 +178,46 @@ class Provider(BaseHTTPRequestHandler):
                 })
             assert fields == expected
             data = {"id": "bps_demo", "url": PORTAL}
+        elif path.path.startswith("/v1/payment_intents/"):
+            assert fields == {"expand[]": ["latest_charge"]}
+            intent = path.path.split("/")[-1]
+            data = {"id": intent, "status": "succeeded", "customer": "cus_other" if intent == "pi_other" else "cus_demo",
+                    "livemode": intent == "pi_live", "currency": "ron",
+                    "latest_charge": {"id": "ch_demo", "payment_intent": intent, "paid": True, "livemode": False,
+                                      "customer": "cus_other" if intent == "pi_wrong" else "cus_demo", "currency": "ron",
+                                      "amount_captured": 1200, "amount_refunded": self.server.refunded,
+                                      "disputed": intent == "pi_disputed"}}
+        elif path.path == "/v1/refunds":
+            assert self.command == "POST" and fields["payment_intent"] == ["pi_demo"]
+            if self.server.fail_refund:
+                self.server.fail_refund = False
+                self.send_error(503)
+                return
+            if "amount" in fields:
+                assert fields["amount"] == ["200"]
+            data = refund_record("re_partial" if "amount" in fields else "re_rest")
+            self.server.refunded += data["amount"]
+        elif path.path.startswith("/v1/refunds/"):
+            data = refund_record(path.path.split("/")[-1])
+        elif path.path.startswith("/v1/charges/"):
+            charge = path.path.split("/")[-1]
+            data = {"id": charge, "payment_intent": "pi_demo", "livemode": False,
+                    "customer": charge.replace("ch_", "cus_")}
+        elif path.path.startswith("/v1/disputes/"):
+            did = path.path.split("/")[3]
+            data = self.server.disputes.setdefault(did, dispute_record(did))
+            if did == "du_org":
+                data["charge"] = "ch_org"
+            if self.command == "POST":
+                if path.path.endswith("/close"):
+                    assert not fields and did == "du_accept"
+                    data["status"] = "lost"
+                elif fields["submit"] == ["false"]:
+                    assert fields["evidence[uncategorized_text]"] == ["Proof of delivery"]
+                    data["evidence_details"]["has_evidence"] = True
+                else:
+                    assert fields == {"submit": ["true"]} and data["evidence_details"]["has_evidence"]
+                    data["status"] = "under_review"
         elif path.path == "/v1/invoices":
             assert self.command == "GET" and fields["customer"] == ["cus_demo"] and fields["limit"] == ["10"]
             cursor = fields.get("starting_after")
@@ -353,6 +480,7 @@ def check(page, base, remote, db):
         assert send("evt_early", kind="charge.refunded", refunded=True, **other).status == 200
         assert send("evt_later", kind="checkout.session.async_payment_succeeded", **other).status == 200
         assert balance() == (-2,)
+    check_merchant(page, base, remote, db, csrf, send)
     kind = "customer.subscription.updated"
     remote.price = "price_basic"
     assert send("evt_plan", kind=kind).status == 200
@@ -417,17 +545,22 @@ if __name__ == "__main__":
         remote.pack_price = "price_pack"
         remote.invoice_id = "in_demo"
         remote.slow = False
+        remote.refunded, remote.fail_refund, remote.disputes = 0, False, {}
         remote.trial_end = int(time.time()) + 3600
         threading.Thread(target=remote.serve_forever, daemon=True).start()
         root = Path(tmp)
         db = root / "test.sqlite3"
         shutil.copytree(Path(__file__).resolve().parents[1] / "examples/billing", root,
                         ignore=shutil.ignore_patterns(".zidren", "dist", ".env*"), dirs_exist_ok=True)
+        merchant = root / "app/routes/api/merchant"
+        merchant.mkdir(exist_ok=True)
+        shutil.copyfile(Path(__file__).with_name("merchant.rs"), merchant / "api.rs")
         for setting in ["ZIDREN_DATABASE_URL", "ZIDREN_AUTH_STORAGE", "ZIDREN_STRIPE_SUCCESS_URL"]:
             os.environ.pop(setting, None)
         os.environ.update(STRIPE_SECRET_KEY=KEY, STRIPE_WEBHOOK_SECRET=SECRET, ZIDREN_DB=str(db),
                           ZIDREN_STRIPE_TEST_PORT=str(remote.server_port), ZIDREN_STRIPE_RETURN_URL=RETURN,
                           ZIDREN_STRIPE_CREDITS="pack=2", ZIDREN_STRIPE_TRIALS="pro=14,basic=7", ZIDREN_PLAN_LIMITS="pro.projects=1",
+                          ZIDREN_STRIPE_OPERATORS="1:buyer@example.org",
                           ZIDREN_STRIPE_DISCOUNTS="pro=coupon:launch-25,pack=codes,offer=promotion:promo_welcome",
                           ZIDREN_STRIPE_PLANS="pro:subscription:price_pro,pack:payment:price_pack,basic:subscription:price_basic,offer:payment:price_sale")
         subprocess.run(["zidren", "db", "migrate"], cwd=root, check=True)
@@ -437,4 +570,4 @@ if __name__ == "__main__":
             check(browser.new_page(), f"http://127.0.0.1:{port}", remote, db)
             browser.close()
         remote.shutdown()
-    print("Billing forms, ownership, idempotency, webhook verification and retry passed.")
+    print("Billing, discounts, credits, refunds, disputes, ownership and webhook retries passed.")
