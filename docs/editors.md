@@ -11,6 +11,8 @@ The editor starts the server automatically. You can edit a component without run
 
 Inside `{#each items as item, i}`, completion suggests both `item` and `i`. Hover over either name or use **Go to Definition** to find its declaration. These names leave scope at `{:else}` or `{/each}`.
 
+Type `people.` after declaring a resource named `people` to see its fields and methods. Inside `{#await}`, use **Go to Definition** on a result or error to locate its branch. The VS Code snippets `zresource` and `zawait` insert a reactive GET and a response block.
+
 Type `class:` inside an HTML tag to see local bindings. Choose a boolean binding for a shorthand directive such as `class:active`. In VS Code, `zclass` inserts an explicit class condition.
 
 ## Zed

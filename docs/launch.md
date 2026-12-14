@@ -4,7 +4,7 @@ Run `zidren dev` in [examples/launch](../examples/launch) and open [the planner]
 
 ## Mutable lists
 
-In a reactive loop, use the item itself as the key. It must be a unique string or integer. A loader list can also use a field such as `(member.id)`. The [release checklist](../examples/playground/app/routes/list/page.zidren) uses unique task names. Reversing the list moves the existing rows, including their checkbox state.
+In a reactive loop, use the item itself or a direct field such as `(member.id)` as the key. Each key must be a unique string or safe integer. The [release checklist](../examples/playground/app/routes/list/page.zidren) uses unique task names. Reversing the list moves the existing rows, including their checkbox state.
 
 ```svelte
 <script>

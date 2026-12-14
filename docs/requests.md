@@ -10,7 +10,7 @@ Use `resource()` to fetch JSON when a page opens. Use `server()` to send named a
 | Submit form fields, show errors or redirect | A [form action](full-stack.md#field-validation) |
 | Define PUT, PATCH or DELETE endpoints | [JSON API routes](full-stack.md#json-api-routes) |
 
-Declare both request bindings with `let`. Use a literal application path starting with a single slash. A fixed query such as `resource("/api/books?available=true")` works. External URLs, fragments, paths under `/_zidren/` and computed URLs are rejected. For changing input, pass named values to a server function or submit a GET form.
+Declare both request bindings with `let`. Use a local application path starting with a single slash. Keep the path fixed for `server()`. A `resource()` URL can include declared bindings in braces. External URLs, fragments and paths under `/_zidren/` are rejected.
 
 ## Request a quote
 
@@ -82,7 +82,86 @@ Run `zidren check` and start or restart `zidren dev`. Open the printed URL. The 
 | `.data` | Parsed JSON on success. A pending refresh can still have the previous value. |
 | `.error` | Empty on success. A failed request uses the JSON `error` string when available, otherwise `Request failed`. |
 
-Check loading and error before displaying a result. Editing the input leaves the last successful quote on screen until the next call. Display `quote.data.seats` alongside the total so it always describes the submitted value. In an interactive page, Zidren prepares reactive branches before the first response. Simple fields like `price.data.unit` work while pending. A loop over `users.data.items` expects an array immediately and can fail even in a hidden branch.
+Check loading and error before displaying a result. Editing the input leaves the last successful quote on screen until the next call. Display `quote.data.seats` alongside the total so it always describes the submitted value. When the response contains an array or nested fields, use `{#await}`. An ordinary reactive `{#if}` prepares both branches up front, before an array is available.
+
+## Live search
+
+Run `zidren dev` in `examples/launch` and open [the team directory](http://127.0.0.1:3015/people). Search for **Engineering** to see two people. Clear the search to reuse the original result. To add the same feature to your own project, save the client as `app/routes/people/page.zidren` and the server as `app/routes/api/people/api.rs`.
+
+**Client**
+
+```zidren
+<script>
+  let mut search = ""
+  let people = resource("/api/people?q={search}", {
+    debounce: 250,
+    cache: 60
+  })
+</script>
+
+<main>
+  <h1>Launch team</h1>
+  <label>Search by name or team
+    <input type="search" bind:value={search} placeholder="Try Engineering" />
+  </label>
+  <div aria-live="polite">
+    {#await people}
+      <p role="status">Searching...</p>
+    {:then data}
+      {#each data as person (person.id)}
+        <article><strong>{person.name}</strong><span>{person.team}</span></article>
+      {:else}
+        <p>No matching people.</p>
+      {/each}
+    {:catch error}
+      <p role="alert">{error.message}</p>
+      <button onclick={() => people.refresh()}>Retry</button>
+    {/await}
+  </div>
+</main>
+```
+
+**Server**
+
+```rust
+use zidren_actions::{Context, Data, Result, invalid, json};
+
+pub fn get(ctx: &Context) -> Result<Data> {
+    let query = ctx.query.get("q").unwrap_or_default().trim().to_lowercase();
+    if query.chars().count() > 40 {
+        return Err(invalid("Use up to 40 characters."));
+    }
+    let people = [
+        (1, "Ada Kim", "Design"),
+        (2, "Leon Rossi", "Engineering"),
+        (3, "Mira Chen", "Marketing"),
+        (4, "Noah Silva", "Engineering"),
+    ];
+    let matches: Vec<_> = people
+        .into_iter()
+        .filter(|(_, name, team)| {
+            name.to_lowercase().contains(&query) || team.to_lowercase().contains(&query)
+        })
+        .map(|(id, name, team)| json!({ "id": id, "name": name, "team": team }))
+        .collect();
+    Ok(json!(matches))
+}
+```
+
+The first GET starts on mount. Changing `search` cancels any older request immediately. For an uncached URL, the new GET starts after 250 milliseconds without further edits. A failed request shows the server message. **Retry** bypasses both the cache and the delay. Type more than 40 characters to try the validation error.
+
+| Option | Unit | Default |
+| --- | --- | --- |
+| `debounce` | Milliseconds after the last parameter change | `0` |
+| `cache` | Seconds to keep a successful result for a resolved URL | `0` |
+
+The shorthand `resource("/api/people", 60)` sets only the cache duration. Use a declared string, integer or boolean for each placeholder. Zidren encodes values separately, so a search like `a & b` stays in one query parameter. For transformations declare `let term = derived(search.trim())` and interpolate `{term}`. Keep the first path segment fixed. Later segments can use bindings, as in `/api/projects/{id}`. Empty path values, slashes in path values and dot segments are rejected.
+
+## Await a response
+
+Use `{#await people}` for pending content, `{:then rows}` for the decoded JSON and an optional `{:catch error}` for failures. The names belong to their own branches. Only the active branch mounts. For an object containing an array, iterate `{#each result.items as row (row.id)}` in the success branch. An empty array is a successful response and uses `{:else}` inside the loop.
+
+The error exposes `error.message` and `error.status`. Network failures have status zero. You can also await a `server()` binding. It renders no branch until you call it. After `invalidate()` a resource stays idle until you load it or change a parameter. Use hybrid or client rendering for interactive requests. For server-only pages use a loader.
 
 ## Render a list on first load
 
@@ -115,7 +194,7 @@ pub fn load(_: &Context) -> Result<Data> {
 
 ## Cache and invalidation
 
-The optional second argument to `resource` is a nonnegative integer in seconds. Omit it for no caching. The cache belongs to the mounted page program and uses the path as its key. A page remount, including an enhanced form response, starts a new cache.
+For the second argument to `resource`, pass either a cache duration in seconds or an options object with `cache` and `debounce`. Omit it to disable caching and debounce. The mounted page caches up to 64 resolved URLs, including their query strings. Inserting a new entry at capacity evicts the oldest entry. A page remount, including an enhanced form response, starts a new cache.
 
 | Operation | Behavior |
 | --- | --- |

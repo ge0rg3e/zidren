@@ -60,6 +60,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 | Directory | Local page | Try it |
 | --- | --- | --- |
 | [Accounts](examples/auth) | [Sign in](http://127.0.0.1:3007/) | Register and sign in using only built-in Zidren forms |
+| [Live search](examples/launch/app/routes/people/page.zidren) | [Launch team](http://127.0.0.1:3015/people) | Filter JSON records with a debounced GET and render loading, error and empty states |
 | [Launch](examples/launch) | [Launch planner](http://127.0.0.1:3015/) | Share seats across routes, request a quote from Rust and validate the brief without reloading |
 | [Playground](examples/playground) | [Release checklist](http://127.0.0.1:3000/list) | Add and reorder items while keeping the checked rows intact |
 | [Catalog](examples/catalog) | [App directory](http://127.0.0.1:3005/) | Search for a team tool, select multiple categories and share the resulting URL |
@@ -131,6 +132,8 @@ With the current CLI, Playwright for Python and Chromium installed, run `python 
 Run `python tests/lsp.py` to exercise the installed CLI over stdio. Build the Catalog with `zidren build` inside `examples/catalog`, then run `python tests/catalog.py` from the repository root to verify filtering and history in Chromium with JavaScript enabled and disabled.
 
 After installing the current CLI, run `python tests/smoke.py` to verify scaffolding, live compilation, recovery and standalone rendering. Build the Studio example with `zidren build` from `examples/studio`, then run `python tests/studio.py` from the repository root to verify migrations, form validation, account isolation and persistence in a temporary directory.
+
+Run `python tests/requests.py` to check reactive URLs, cancellation and scoped await branches in development. Build `examples/launch` and run `python tests/launch.py` against the optimized executable with a disposable SQLite database.
 
 Run `python tests/api.py` against the Studio build to verify JSON requests, validation, access controls and changes shared with page actions.
 
