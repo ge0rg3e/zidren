@@ -50,6 +50,12 @@ enum Action {
         #[command(subcommand)]
         command: Database,
     },
+    /// Process background jobs without starting the web server.
+    Worker {
+        /// Process at most one due job and exit.
+        #[arg(long)]
+        once: bool,
+    },
     /// Show recent account emails captured by the local development server.
     Mail {
         /// Application directory. Defaults to the nearest enclosing Zidren project.
@@ -206,6 +212,19 @@ async fn main() -> Result<()> {
         Action::New { path, template } => new(&path, template)?,
         Action::Make { command } => make::make(&root, command)?,
         Action::Ui { command } => make::ui(&root, command)?,
+        Action::Worker { once } => {
+            ensure!(
+                root.join("app/jobs.rs").is_file(),
+                "Run zidren make jobs first"
+            );
+            let path = zidren::backend(&root, Mode::Dev)?;
+            let mut cmd = Command::new(path);
+            cmd.arg("worker");
+            if once {
+                cmd.arg("--once");
+            }
+            ensure!(cmd.status()?.success(), "Job worker stopped");
+        }
         Action::Db { command } => {
             ensure!(
                 zidren::has_backend(&root)?,

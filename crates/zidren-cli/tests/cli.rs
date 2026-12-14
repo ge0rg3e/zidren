@@ -354,6 +354,21 @@ fn generators_create_editable_files_without_overwriting() {
 }
 
 #[test]
+fn jobs_require_a_handler_and_never_overwrite_it() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "zidren.toml", "name='Test'");
+    assert!(!run(root, &["worker", "--once"]).status.success());
+    assert!(run(root, &["make", "jobs"]).status.success());
+    assert!(
+        fs::read_to_string(root.join("app/jobs.rs"))
+            .unwrap()
+            .contains("pub fn handle")
+    );
+    assert!(!run(root, &["make", "jobs"]).status.success());
+}
+
+#[test]
 fn api_routes_work_without_pages_and_share_route_validation() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();

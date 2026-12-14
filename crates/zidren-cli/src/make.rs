@@ -18,6 +18,8 @@ pub enum Make {
     Api { route: String },
     /// Add a PascalCase component.
     Component { name: String },
+    /// Add a background job handler in app/jobs.rs.
+    Jobs,
     /// Create a numbered SQL migration.
     Migration {
         name: String,
@@ -116,6 +118,22 @@ fn folder(root: &Path, route: &str) -> Result<PathBuf> {
 pub fn make(root: &Path, cmd: Make) -> Result<()> {
     zidren::config(root)?;
     match cmd {
+        Make::Jobs => write(
+            root,
+            &root.join("app/jobs.rs"),
+            r#"use zidren_actions::{Context, Data, Job, Result, invalid, json};
+
+pub fn handle(_ctx: &Context, job: &Job) -> Result<Data> {
+    match job.name.as_str() {
+        "count_words" => {
+            let text = job.payload["text"].as_str().ok_or_else(|| invalid("Missing text."))?;
+            Ok(json!({"words": text.split_whitespace().count()}))
+        }
+        _ => Err(invalid("Unknown job.")),
+    }
+}
+"#,
+        ),
         Make::Page { route } => {
             let dir = folder(root, &route)?;
             ensure!(
