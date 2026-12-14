@@ -73,6 +73,10 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
         return {"method": "textDocument/didChange", "params": {
             "textDocument": {"uri": uri, "version": version}, "contentChanges": [{"text": value}]}}
 
+    email = root / "app/emails/receipt.zidren"
+    email.parent.mkdir()
+    mail_doc = {"uri":email.as_uri(), "version":1, "languageId":"zidren",
+                "text":'<script>prop user</script>\n<zidren:mail subject="Order" />\n<p>{user.name}</p>'}
     messages = [
         {"id": 0, "method": "initialize", "params": {"capabilities": {}}},
         {"method": "initialized", "params": {}},
@@ -142,6 +146,11 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
         request(51, "completion", line=0, char=len('<script>let users = http("api").')),
         request(52, "completion", line=1, char=len('<button onclick={() => http("api").')),
         {"method": "textDocument/didClose", "params": {"textDocument": {"uri": uri}}},
+        {"method":"textDocument/didOpen", "params":{"textDocument":mail_doc}},
+        {"id":56, "method":"textDocument/completion", "params":{
+            "textDocument":{"uri":email.as_uri()}, "position":{"line":1, "character":len("<zidren:mail ")}}},
+        {"id":57, "method":"textDocument/completion", "params":{
+            "textDocument":{"uri":email.as_uri()}, "position":{"line":1, "character":1}}},
         {"method": "unknown", "id": 7}, {"method": "shutdown", "id": 8}, {"method": "exit"}
     ]
     output = subprocess.run(["zidren", "lsp"], input=b"".join(map(frame, messages)),
@@ -156,6 +165,10 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
             replies[msg["id"]] = msg
         elif msg["params"]["uri"] == uri:
             diagnostics.append(msg["params"])
+        elif msg["params"]["uri"] == email.as_uri():
+            assert not msg["params"]["diagnostics"], msg
+    assert {it["label"] for it in replies[56]["result"]} == {"subject","text"}
+    assert "zidren:mail" in {it["label"] for it in replies[57]["result"]}
     assert replies[0]["result"]["capabilities"]["textDocumentSync"]["change"] == 1
     assert "Card(subtitle = title, title)" in replies[1]["result"]["contents"]["value"], replies
     assert "slots: actions" in replies[1]["result"]["contents"]["value"]

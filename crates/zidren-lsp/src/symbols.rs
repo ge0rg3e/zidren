@@ -102,6 +102,10 @@ const BUILTINS: &[(&str, &str)] = &[
         "Bind radio buttons to one value or checkboxes to a list.",
     ),
     (
+        "zidren:mail",
+        "Set the dynamic email subject and optional plain text alternative in app/emails.",
+    ),
+    (
         "zidren:head",
         "Set title, description and markdown in the document head.",
     ),
@@ -420,6 +424,7 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             }
         } else {
             let attrs: &[&str] = match name {
+                "zidren:mail" => &["subject", "text"],
                 "zidren:head" => &["title", "description", "markdown"],
                 "zidren:options" => &["render"],
                 "zidren:fragment" => &["slot"],
@@ -487,7 +492,13 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                 symbol.detail,
             );
         }
+        let email = doc.uri.contains("/app/emails/");
         for (name, detail) in BUILTINS {
+            if (*name == "zidren:mail" && !email)
+                || (email && matches!(*name, "zidren:head" | "zidren:options"))
+            {
+                continue;
+            }
             add(name, 14, detail);
         }
         for name in project.components.keys() {

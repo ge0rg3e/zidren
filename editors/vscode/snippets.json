@@ -55,6 +55,10 @@
     "prefix": "zeachindex",
     "body": ["{#each ${1:items} as ${2:item}, ${3:i}}", "  <p>{$3 + 1}. {$2}</p>", "{:else}", "  <p>${4:No items yet.}</p>", "{/each}"]
   },
+  "Email template": {
+    "prefix": "zmail",
+    "body": ["<script>", "  prop name = \"Alex\"", "</script>", "", "<zidren:mail subject=\"$1\" text=\"$2\" />", "<h1>Hello, {name}!</h1>", "$0"]
+  },
   "Document head": {
     "prefix": "zhead",
     "body": "<zidren:head title=\"$1\" description=\"$2\" />"
