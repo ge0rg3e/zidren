@@ -1,0 +1,70 @@
+<script>
+  let mut seats = store("seats", 3)
+  let mut currency = context("currency", "USD")
+  let mut status = "Starting"
+  let mut size = false
+  let plans = resource("/api/estimate", 60)
+  let quote = server("/api/estimate")
+  fn ready() { status = "Ready" }
+  fn classify() { size = seats > 5 }
+  fn leave() { status = "Closed" }
+  on_mount(ready)
+  effect(classify)
+  on_destroy(leave)
+</script>
+<main>
+  <span>LAUNCH / 01 · {status}</span>
+  <h1>Plan a launch</h1>
+  <p>Try a live quote, then review the channels for your project. Nothing is saved.</p>
+  <section>
+    <h2>Team estimate</h2>
+    {#if plans.loading}
+      <p>Loading pricing…</p>
+    {:else if plans.error != ""}
+      <p role="alert">{plans.error}</p>
+    {:else}
+      <p class="price">${plans.data.price} per seat</p>
+    {/if}
+    <SeatPicker />
+    <p>{seats} seats · {#if size}Large team{:else}Small team{/if}</p>
+    <button disabled={quote.loading} onclick={() => quote.call(seats)}>Get quote</button>
+    <button class="link" onclick={() => plans.refresh()}>Refresh price</button>
+    <button class="link" onclick={() => plans.load()}>Use cached price</button>
+    {#if quote.loading}
+      <p>Calculating…</p>
+    {:else if quote.error != ""}
+      <p role="alert">{quote.error}</p>
+    {:else if quote.status == 201}
+      <output>Total · {quote.data.total} {currency}</output>
+    {/if}
+  </section>
+  <form action={actions.review}>
+    <h2>Launch brief</h2>
+    <label>Project<input name="project" /></label>
+    <small>{form.errors.project}</small>
+    <fieldset>
+      <legend>Channels</legend>
+      <label><input type="checkbox" name="channel" value="Web" />Web</label>
+      <label><input type="checkbox" name="channel" value="Mobile" />Mobile</label>
+    </fieldset>
+    <small>{form.errors.channel}</small>
+    <button>Review</button>
+    <output>{form.success}</output>
+  </form>
+</main>
+<style>
+  :global(body) { margin:0; background:#faf9f6; color:#201e1a; font:16px/1.5 system-ui,sans-serif }
+  main { max-width:620px; margin:clamp(24px,6vw,72px) auto; padding:0 20px }
+  h1 { font-size:clamp(38px,6vw,60px); margin:0; letter-spacing:-.06em }
+  h2 { margin:0 0 16px; font-size:22px; letter-spacing:-.04em }
+  span { font-size:13px; font-weight:700; color:#a4350c }
+  form,section { background:white; border:1px solid #deded8; border-radius:20px; padding:24px; margin-top:20px }
+  label { display:block }
+  input[name="project"] { box-sizing:border-box; width:100%; border:1px solid #bbb; padding:10px; font:inherit; border-radius:10px; margin:6px 0 }
+  fieldset { border:0; padding:0; margin:14px 0 0 }
+  small,[role="alert"] { display:block; color:#ab3108 }
+  button { background:#191917; color:white; padding:12px 16px; border:none; font-weight:600; border-radius:10px; cursor:pointer; margin-top:12px }
+  .link { background:transparent; color:#a4350c }
+  output { display:block; margin-top:14px; font-weight:600; overflow-wrap:anywhere }
+  p { color:#66635e }
+</style>

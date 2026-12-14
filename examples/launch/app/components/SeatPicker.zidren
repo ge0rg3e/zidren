@@ -1,0 +1,9 @@
+<script>
+  let mut count = store("seats")
+  let mut unit = context("currency")
+</script>
+<label>Seats ({unit}) <input type="number" bind:value={count} /></label>
+<style>
+  label { display:flex; align-items:center; gap:16px }
+  input { width:80px; padding:8px; border-radius:8px; border:1px solid #bbb; font:inherit }
+</style>
