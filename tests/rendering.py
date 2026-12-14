@@ -70,7 +70,30 @@ def fixture(root):
           <div><slot>Nothing here</slot></div>
           <footer><slot name="actions">Read only</slot></footer>
         </section>""")
+    save("app/components/Topics.zidren", """
+        <script>prop mut group</script>
+        {#each ["News", "Tips", "Events"] as value (value)}
+          <label><input name="topic" type="checkbox" {value} bind:group />{value}</label>
+        {/each}""")
     for mode in ("client", "hybrid", "server"):
+        save(f"app/routes/groups-{mode}/page.zidren", """
+            <script>
+              let mut days = 7
+              let mut topics = ["Tips"]
+              fn restore() {
+                days = 7
+                topics = ["Tips"]
+              }
+            </script>
+            <zidren:options render="MODE" />
+            <form id="choices" method="get" action="/docs/results">
+              <label><input type="radio" name="days" value={1} bind:group={days}/>Daily</label>
+              <label><input type="radio" name="days" bind:group={days} value={7}/>Weekly</label>
+              <Topics bind:group={topics}/>
+              <output>{days + 1} / {topics.len()} / {topics.join(", ")} / {topics.contains("Tips")}</output>
+              <button type="button" onclick={restore}>Restore</button>
+              <button disabled={topics.is_empty()}>Send preferences</button>
+            </form>""".replace("MODE", mode))
         save(f"app/routes/bind-{mode}/page.zidren", """
             <script>let mut title = "Start"</script>
             <zidren:options render="MODE" />
@@ -119,6 +142,36 @@ def fixture(root):
             {#each ["Școală", "Straße"] as item}
               <article hidden={!item.to_lowercase().contains(needle)}>{item}</article>
             {/each}""".replace("MODE", mode))
+
+
+def check_groups(page, url, mode):
+    page.goto(f"{url}/groups-{mode}")
+    daily, weekly, news, tips, events = [page.get_by_label(label, exact=True)
+                                        for label in ("Daily", "Weekly", "News", "Tips", "Events")]
+    expect(weekly).to_be_checked()
+    expect(tips).to_be_checked()
+    expect(news).not_to_be_checked()
+    result = page.locator("output")
+    expect(result).to_have_text("8 / 1 / Tips / true")
+    submit = page.get_by_role("button", name="Send preferences")
+    if mode != "server":
+        page.evaluate("window.original = document")
+        daily.check()
+        tips.uncheck()
+        expect(submit).to_be_disabled()
+        expect(result).to_have_text("2 / 0 / / false")
+        events.check()
+        news.check()
+        expect(result).to_have_text("2 / 2 / Events, News / false")
+        page.get_by_role("button", name="Restore").click()
+        expect(result).to_have_text("8 / 1 / Tips / true")
+        expect(weekly).to_be_checked()
+        expect(events).not_to_be_checked()
+        assert page.evaluate("window.original === document")
+    daily.check()
+    news.check()
+    submit.click()
+    page.wait_for_url(url + "/docs/results?days=1&topic=News&topic=Tips")
 
 
 def check_bindings(page, url, mode):
@@ -235,6 +288,7 @@ def check(browser, port):
     expect(basic.locator("aside")).to_have_text("rust + css")
     check_text(basic, url, "server")
     check_bindings(basic, url, "server")
+    check_groups(basic, url, "server")
     basic.close()
 
     page = browser.new_page()
@@ -300,6 +354,7 @@ def check(browser, port):
     for mode in ("client", "hybrid"):
         check_text(page, url, mode)
         check_bindings(page, url, mode)
+        check_groups(page, url, mode)
     assert not errors, errors
     page.close()
 

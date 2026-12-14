@@ -108,8 +108,28 @@ fn asset(
     gzip(dir, src, path, content.as_bytes())
 }
 
+fn uses_groups(ops: &[zidren_runtime::Op]) -> bool {
+    use zidren_runtime::Op;
+    ops.iter().any(|op| match op {
+        Op::Group { .. } => true,
+        Op::If(_, yes, no) => uses_groups(yes) || uses_groups(no),
+        Op::Each { body, empty, .. } => uses_groups(body) || uses_groups(empty),
+        Op::Component(_, _, slots) => slots.iter().any(|(_, body)| uses_groups(body)),
+        Op::Slot(_, fallback) => uses_groups(fallback),
+        _ => false,
+    })
+}
+
 pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Result<()> {
     let bindings = include_str!("../../zidren-runtime/src/bindings.js");
+    let without_groups;
+    let bindings = if site.templates.values().any(|ops| uses_groups(ops)) {
+        bindings
+    } else {
+        without_groups =
+            bindings.replace("const enableGroups = true;", "const enableGroups = false;");
+        &without_groups
+    };
     let actions = include_str!("../../zidren-runtime/src/actions.js");
     let stripped;
     let actions = if site.auth_routes.values().any(|names| {

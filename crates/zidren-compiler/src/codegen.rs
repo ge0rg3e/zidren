@@ -101,6 +101,15 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
                 format!("Op::Event({},vec![{}])", string(k), bindings(handler))
             }
             Op::Bind(k, v) => format!("Op::Bind({},{})", string(k), string(v)),
+            Op::Group {
+                key,
+                option,
+                multiple,
+            } => format!(
+                "Op::Group{{key:{},option:{},multiple:{multiple}}}",
+                string(key),
+                expr(option)
+            ),
             Op::Let(k, e) => format!("Op::Let({},{})", string(k), expr(e)),
             Op::DefaultProp(k, e) => format!("Op::DefaultProp({},{})", string(k), expr(e)),
             Op::MutableProp(k, default) => {

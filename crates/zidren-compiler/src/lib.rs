@@ -870,6 +870,7 @@ impl<'s> Parser<'s> {
         }
         let mut attrs = Bindings::new();
         let mut props = Vec::new();
+        let mut group = None;
         let mut classes = Bindings::new();
         let mut events = vec![];
         let mut seen = BTreeSet::new();
@@ -948,6 +949,8 @@ impl<'s> Parser<'s> {
                         }
                         None => return Err(self.error(format!("Unknown prop '{attr}' on <{tag}>"))),
                     }
+                } else if tag == "input" && attr == "group" {
+                    group = Some(target);
                 } else if matches!(
                     (tag, attr),
                     ("input", "value" | "checked") | ("select" | "textarea", "value")
@@ -1038,6 +1041,46 @@ impl<'s> Parser<'s> {
             };
             attrs.push((key.into(), value));
         };
+        if let Some(key) = group {
+            if seen.iter().any(|name| name.eq_ignore_ascii_case("checked"))
+                || seen.contains("bind:checked")
+                || seen.contains("bind:value")
+            {
+                return Err(self.error(
+                    "bind:group controls checked and cannot be combined with another binding",
+                ));
+            }
+            let mut types = attrs.iter().filter(|(k, _)| k.eq_ignore_ascii_case("type"));
+            let multiple = match (types.next(), types.next()) {
+                (Some((_, Expr::Lit(Value::Text(t)))), None) if t.eq_ignore_ascii_case("radio") => {
+                    false
+                }
+                (Some((_, Expr::Lit(Value::Text(t)))), None)
+                    if t.eq_ignore_ascii_case("checkbox") =>
+                {
+                    true
+                }
+                _ => return Err(self.error("bind:group requires a static radio or checkbox type")),
+            };
+            let Some(i) = attrs
+                .iter()
+                .position(|(k, _)| k.eq_ignore_ascii_case("value"))
+            else {
+                return Err(self.error("bind:group requires an explicit value"));
+            };
+            let (_, option) = attrs.remove(i);
+            if attrs.iter().any(|(k, _)| k.eq_ignore_ascii_case("value")) {
+                return Err(self.error("Duplicate value on bind:group"));
+            }
+            events.insert(
+                0,
+                Op::Group {
+                    key: key.into(),
+                    option,
+                    multiple,
+                },
+            );
+        }
         if !classes.is_empty() {
             // Compile one attribute regardless of where the base class was written.
             let base = if let Some(i) = attrs

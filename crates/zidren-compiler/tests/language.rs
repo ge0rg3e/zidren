@@ -188,6 +188,30 @@ fn component_defaults_and_shorthand_respect_the_contract() {
 }
 
 #[test]
+fn group_bindings_require_a_single_choice_type_and_value() {
+    let check = |attrs: &str| {
+        compile(
+            "page",
+            &format!(r#"<script>let mut group = []</script><input bind:group {attrs}/>"#),
+            &Signatures::new(),
+        )
+    };
+    assert!(check("type='checkbox' value='team'").is_ok());
+    for attrs in [
+        "type='checkbox'",
+        "value='a'",
+        "type='text' value='a'",
+        "type={query.kind} value='a'",
+        "type='radio' value='a' checked",
+        "type='checkbox' value='a' bind:checked={group}",
+        "type='checkbox' value='a' bind:value={group}",
+        "type='radio' value='a' VALUE='b'",
+    ] {
+        assert!(check(attrs).is_err(), "{attrs}");
+    }
+}
+
+#[test]
 fn component_bindings_require_a_mutable_prop_and_a_writable_target() {
     let field = signature(
         "Field",

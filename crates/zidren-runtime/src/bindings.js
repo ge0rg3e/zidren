@@ -1,4 +1,5 @@
 let queue, navigateAfterAction, listeners, state = new Map();
+const enableGroups = true;
 
 function updateHead({title, description, markdown}) {
   document.title = title;
@@ -231,6 +232,23 @@ function mount(program, reset = false) {
     for (const id of node.getAttribute("data-zidren-b").split(" ")) {
       const [kind, key, value] = program[id];
       if (kind === "watch") observe(() => update(node, key, read(value)));
+      if (enableGroups && kind === "group") {
+        const multiple = node.type === "checkbox";
+        observe(() => {
+          const selected = get(key), option = read(value);
+          update(node, "value", option);
+          update(node, "checked", multiple ? selected.includes(option) : selected === option);
+        });
+        node.addEventListener("input", () => {
+          const option = read(value);
+          if (multiple) {
+            const selected = get(key);
+            if (selected.includes(option) === node.checked) return;
+            set(key, node.checked ? [...selected, option] : selected.filter(item => item !== option));
+          } else if (node.checked) set(key, option);
+          flush();
+        }, { signal });
+      }
       if (kind === "event") node.addEventListener(key, () => {
         for (const [index, expr] of value) set(index, read(expr));
         flush();

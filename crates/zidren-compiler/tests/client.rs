@@ -126,6 +126,36 @@ fn text_methods_fold_static_receivers_and_require_text_values() {
 }
 
 #[test]
+fn checked_options_preserve_types_and_escape_values_on_the_server() {
+    let render = |source| {
+        let ops = compile("page", source, &Signatures::new()).unwrap().ops;
+        Renderer {
+            templates: &Templates::from([("page".into(), ops)]),
+            params: &Params::new(),
+        }
+        .fragment_in("page", "", &[], ParamsData::new(), RenderMode::Server)
+    };
+    let page = render(
+        r#"<script>let mut number = 2
+        let mut group = ["<team>"]</script>
+        <input type="radio" value={2} bind:group={number}/>
+        <input type="radio" value="2" bind:group={number}/>
+        <input type="checkbox" value="<team>" bind:group/>"#,
+    )
+    .unwrap();
+    assert_eq!(page.html.matches(" checked").count(), 2);
+    assert!(page.html.contains("value=\"&lt;team&gt;\" checked"));
+    assert!(page.program.is_empty());
+    for input in [
+        "<script>let mut group = []</script><input type='radio' value={2} bind:group/>",
+        "<script>let mut group = true</script><input type='checkbox' value='a' bind:group/>",
+        "<script>let mut group = []</script><input type='checkbox' value={[1]} bind:group/>",
+    ] {
+        assert!(render(input).err().unwrap().contains("bind:group"));
+    }
+}
+
+#[test]
 fn list_methods_and_unicode_lengths_match_template_values() {
     let source = r#"{["one", 2, true].join(" / ")}|{[].is_empty()}|{[1].contains("1")}|{[1].contains(1)}|{"🙂ș".len()}|{"🙂ș".split("").join("-")}|{"a,,b".split(",").len()}"#;
     let render = |source| {

@@ -292,6 +292,20 @@ impl Client {
         self.target(json!(["event", event, assignments]));
         Ok(())
     }
+    pub fn group(
+        &mut self,
+        key: &str,
+        option: &Expr,
+        scope: &Scope,
+        request: Request<'_>,
+    ) -> Result<()> {
+        self.target(json!([
+            "group",
+            scope.refs[key],
+            option.instruction(scope, request)?
+        ]));
+        Ok(())
+    }
     pub fn bind(&mut self, attr: &str, key: &str, scope: &Scope) -> Result<()> {
         if !matches!(
             (&scope.values[key], attr),

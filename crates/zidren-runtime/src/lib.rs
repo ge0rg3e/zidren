@@ -103,6 +103,11 @@ pub enum Op {
     State(String, Expr),
     Event(String, Bindings),
     Bind(String, String),
+    Group {
+        key: String,
+        option: Expr,
+        multiple: bool,
+    },
     /// An empty name selects the default slot.
     Slot(String, Vec<Op>),
     If(Expr, Vec<Op>, Vec<Op>),
@@ -698,6 +703,41 @@ impl Frame<'_, '_> {
                     out.push_str(&attribute(attr, scope.values[k].clone())?);
                     if mode != RenderMode::Server {
                         self.client.bind(attr, k, scope)?;
+                    }
+                }
+                Op::Group {
+                    key,
+                    option,
+                    multiple,
+                } => {
+                    let value = option.evaluate(&scope.values, request)?;
+                    let scalar =
+                        |v: &Value| matches!(v, Value::Text(_) | Value::Num(_) | Value::Bool(_));
+                    if !scalar(&value) {
+                        return Err("bind:group requires a scalar option value".into());
+                    }
+                    let selected = match (&scope.values[key], multiple) {
+                        (Value::List(items), true) if items.iter().all(scalar) => {
+                            items.contains(&value)
+                        }
+                        (current, false) if scalar(current) => current == &value,
+                        (_, true) => {
+                            return Err(format!(
+                                "Checkbox bind:group requires a list of scalar values in '{key}'"
+                            ));
+                        }
+                        (_, false) => {
+                            return Err(format!(
+                                "Radio bind:group requires a scalar value in '{key}'"
+                            ));
+                        }
+                    };
+                    if mode != RenderMode::Server {
+                        self.client.group(key, option, scope, request)?;
+                    }
+                    out.push_str(&attribute("value", value)?);
+                    if selected {
+                        out.push_str(" checked");
                     }
                 }
                 Op::If(..) => {
