@@ -100,6 +100,12 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
             Op::Print(e) => format!("Op::Print({})", expr(e)),
             Op::Attr(k, e) => format!("Op::Attr({},{})", string(k), expr(e)),
             Op::State(k, e) => format!("Op::State({},{})", string(k), expr(e)),
+            Op::ReactiveResource(k, path, inputs, ttl, debounce) => format!(
+                "Op::ReactiveResource({},{},vec![{}],{ttl},{debounce})",
+                string(k),
+                string(path),
+                inputs.iter().map(expr).collect::<Vec<_>>().join(",")
+            ),
             Op::Resource(k, path, write, ttl) => {
                 format!("Op::Resource({},{},{write},{ttl})", string(k), string(path))
             }

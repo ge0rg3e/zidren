@@ -298,13 +298,40 @@ function mount(program, reset = false, navigation = false) {
   const forms = new WeakMap();
   const cache = new Map(), pendingRequests = new Map();
   let token;
-  async function request(id, operation, input) {
+  function resourcePath(id) {
+    const [, template,,,,, inputs] = program[id];
+    if (!inputs?.length) return template;
+    // Read every dependency even if a different parameter is currently invalid.
+    const values = inputs.map(read);
+    let i = 0;
+    const query = template.indexOf("?");
+    const path = template.replace(/\{[^{}]+\}/g, (_, offset) => {
+      const value = values[i++];
+      if (!["string", "boolean", "number"].includes(typeof value)) throw TypeError();
+      const part = String(value);
+      if ((query < 0 || offset < query) && (!part || /[/\\]/.test(part))) throw TypeError();
+      return encodeURIComponent(part);
+    });
+    // Reject dot segments before the browser can normalize them to another route.
+    const route = path.split("?")[0];
+    if (route.split("/").some(part => /^(?:\.|%2e){1,2}$/i.test(part))) throw TypeError();
+    return path;
+  }
+  async function request(id, operation, input, changed = false) {
     if (signal.aborted) return;
-    const [, path, initial, write, ttl] = program[id];
+    const [,, initial, write, ttl, debounce] = program[id];
     if (write && pendingRequests.has(id)) return;
     const current = pendingRequests.get(id);
     current?.abort();
     pendingRequests.delete(id);
+    let path;
+    try {
+      path = resourcePath(id);
+    } catch {
+      set(id, { ...initial, loading:false, error:"Invalid resource parameter" });
+      flush();
+      return;
+    }
     if (operation === "invalidate") {
       cache.delete(path);
       set(id, { ...initial, loading:false });
@@ -322,10 +349,20 @@ function mount(program, reset = false, navigation = false) {
     pendingRequests.set(id, controller);
     const options = { signal:controller.signal, mode:"same-origin", redirect:"error", cache:"no-store" };
     // Reading the old response must not subscribe the calling effect to it.
-    const prior = state.get(id);
+    const prior = changed ? initial : state.get(id);
     set(id, { ...prior, loading:true, error:"" });
     flush();
     try {
+      if (changed && debounce) {
+        await new Promise(resolve => {
+          const timer = setTimeout(resolve, debounce);
+          controller.signal.addEventListener("abort", () => {
+            clearTimeout(timer);
+            resolve();
+          }, {once:true});
+        });
+        if (controller.signal.aborted || signal.aborted) return;
+      }
       if (write) {
         token ??= fetch("/_zidren/csrf", { ...options, signal, headers:{"X-Zidren-Request":"1"} })
           .then(async response => {
@@ -345,11 +382,16 @@ function mount(program, reset = false, navigation = false) {
       if (response.status === 403) token = undefined;
       if (!response.ok || json === undefined) {
         set(id, { ...initial, loading:false, status:response.status,
-          error:typeof json?.error === "string" ? json.error : "Request failed" });
+          error:typeof json?.error === "string" && json.error ? json.error : "Request failed" });
       } else {
         const value = { data:json, status:response.status, loading:false, error:"" };
         if (write) cache.clear();
-        else if (ttl) cache.set(path, {value,until:Date.now()+1000*ttl});
+        else if (ttl) {
+          // A live search can produce unbounded distinct URLs on one page.
+          cache.delete(path);
+          if (cache.size >= 64) cache.delete(cache.keys().next().value);
+          cache.set(path, {value,until:Date.now()+1000*ttl});
+        }
         set(id, value);
       }
     } catch {
@@ -523,7 +565,13 @@ function mount(program, reset = false, navigation = false) {
   attach(document.querySelectorAll("[data-zidren-b]"));
   const read = evaluator(program,get);
   program.forEach(([kind, key, body, write], id) => {
-    if (enableResources && kind === "resource" && !write) request(id, "load");
+    if (enableResources && kind === "resource" && !write) {
+      let changed = false;
+      observe(() => {
+        request(id, "load", undefined, changed);
+        changed = true;
+      });
+    }
     if (kind !== "hook") return;
     const call = () => run(body,set,read);
     if (key === "effect") observe(call);

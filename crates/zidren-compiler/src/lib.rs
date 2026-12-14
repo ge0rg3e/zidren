@@ -1,6 +1,7 @@
 pub mod codegen;
 mod events;
 mod expression;
+mod resource;
 mod style;
 use anyhow::{Result, anyhow};
 pub use events::{EVENT_MODIFIERS, KEY_MODIFIERS, KEYS};
@@ -361,14 +362,7 @@ impl<'s> Parser<'s> {
                 self.handlers.insert(name.into(), body);
                 continue;
             }
-            let line = self
-                .rest()
-                .split('\n')
-                .next()
-                .unwrap()
-                .split("</script>")
-                .next()
-                .unwrap();
+            let line = resource::statement(self.rest().split("</script>").next().unwrap());
             let stmt = line.trim().trim_end_matches(';');
             if let Some(decl) = stmt.strip_prefix("prop ") {
                 let decl = decl.trim_start();
@@ -421,6 +415,17 @@ impl<'s> Parser<'s> {
                     let args = args
                         .strip_suffix(')')
                         .ok_or_else(|| self.error("Missing closing parenthesis"))?;
+                    if kind == "resource" {
+                        if mutable {
+                            return Err(self.error("Declare a resource with let"));
+                        }
+                        let op = self.resource(key, args)?;
+                        self.bind(key)?;
+                        self.requests.insert(key.into(), false);
+                        ops.push(op);
+                        self.pos += line.len();
+                        continue;
+                    }
                     let (first, rest) = args
                         .split_once(',')
                         .map_or((args, None), |(a, b)| (a, Some(b.trim())));
@@ -444,16 +449,12 @@ impl<'s> Parser<'s> {
                         {
                             return Err(self.error("Use let with a local application API path"));
                         }
-                        if kind == "server" && rest.is_some() {
-                            return Err(self.error("Use server(path) without a cache duration"));
+                        if rest.is_some() || path.contains(['{', '}']) {
+                            return Err(self.error("Use server with a fixed path and no options"));
                         }
-                        let ttl = rest
-                            .unwrap_or("0")
-                            .parse::<u32>()
-                            .map_err(|_| self.error("Expected cache seconds"))?;
                         self.bind(key)?;
-                        self.requests.insert(key.into(), kind == "server");
-                        ops.push(Op::Resource(key.into(), path, kind == "server", ttl));
+                        self.requests.insert(key.into(), true);
+                        ops.push(Op::Resource(key.into(), path, true, 0));
                     }
                     self.pos += line.len();
                     continue;

@@ -95,6 +95,7 @@ pub enum Prop {
 pub enum Op {
     Shared(String, String, bool, Option<Expr>),
     Resource(String, String, bool, u32),
+    ReactiveResource(String, String, Vec<Expr>, u32, u32),
     Hook(String, Bindings),
     Head(Bindings),
     Script(String, Option<String>, bool),
@@ -710,7 +711,8 @@ impl Frame<'_, '_> {
                         self.client.watch(name, e, scope, request)?
                     }
                 }
-                Op::Resource(k, path, write, ttl) => {
+                Op::Resource(k, path, _, ttl) | Op::ReactiveResource(k, path, _, ttl, _) => {
+                    let write = matches!(op, Op::Resource(_, _, true, _));
                     if self.client.prototype {
                         return Err("Declare resources outside a reactive list".into());
                     }
@@ -719,9 +721,19 @@ impl Frame<'_, '_> {
                         .values
                         .insert(k.clone(), Value::try_from(initial.clone())?);
                     if mode != RenderMode::Server {
-                        let id = self
-                            .client
-                            .push(serde_json::json!(["resource", path, initial, write, ttl]));
+                        let mut instruction =
+                            serde_json::json!(["resource", path, initial, write, ttl]);
+                        if let Op::ReactiveResource(_, _, inputs, _, debounce) = op {
+                            let fields = inputs
+                                .iter()
+                                .map(|expr| expr.instruction(scope, request))
+                                .collect::<Result<Vec<_>>>()?;
+                            instruction
+                                .as_array_mut()
+                                .unwrap()
+                                .extend([serde_json::json!(debounce), serde_json::json!(fields)]);
+                        }
+                        let id = self.client.push(instruction);
                         scope.refs.insert(k.clone(), id);
                     }
                 }

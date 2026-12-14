@@ -294,6 +294,10 @@ version="2"
             include_str!("../../zidren-compiler/src/events.rs"),
         )?;
         write(
+            &dir.join("zidren-compiler/src/resource.rs"),
+            include_str!("../../zidren-compiler/src/resource.rs"),
+        )?;
+        write(
             &dir.join("zidren-compiler/src/expression.rs"),
             include_str!("../../zidren-compiler/src/expression.rs"),
         )?;
