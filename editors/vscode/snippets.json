@@ -1,4 +1,8 @@
 {
+  "Two-way component prop": {
+    "prefix": "zbind",
+    "body": "prop mut ${1:value} = ${2:\"\"}"
+  },
   "Component prop with a default": {
     "prefix": "zprop",
     "body": "prop ${1:label} = ${2:\"Save\"}"
