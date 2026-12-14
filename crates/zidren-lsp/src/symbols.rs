@@ -73,6 +73,10 @@ const BUILTINS: &[(&str, &str)] = &[
     ("form", "Server form state: error, success and csrf."),
     ("derived", "Compute a value from its reactive dependencies."),
     (
+        "http",
+        "Create a JSON HTTP client with an optional base URL.",
+    ),
+    (
         "bind:value",
         "Bind an input, textarea or select to mutable state.",
     ),
@@ -182,12 +186,23 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         add("message", 10, "Request error message");
         add("status", 10, "HTTP status or zero for a network failure");
     } else if let Some(value) = initializer
-        && (value.starts_with("resource(") || value.starts_with("server("))
+        && (value.starts_with("resource(")
+            || value.starts_with("server(")
+            || value.starts_with("http("))
     {
         for field in ["loading", "status", "data", "error"] {
             add(field, 10, "Request state");
         }
-        if value.starts_with("resource(") {
+        if value.starts_with("http(") {
+            for verb in ["get", "post", "put", "patch", "delete"] {
+                let signature = if matches!(verb, "get" | "delete") {
+                    format!("{verb}(url, options?)")
+                } else {
+                    format!("{verb}(url, body?, options?)")
+                };
+                add(verb, 2, &signature);
+            }
+        } else if value.starts_with("resource(") {
             add(
                 "load",
                 2,

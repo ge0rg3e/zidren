@@ -35,6 +35,10 @@
     "prefix": "zelseif",
     "body": ["{#if $1}", "  $2", "{:else if $3}", "  $4", "{:else}", "  $5", "{/if}"]
   },
+  "HTTP client": {
+    "prefix": "zhttp",
+    "body": "let ${1:api} = http($2)"
+  },
   "Reactive request": {
     "prefix": "zresource",
     "body": "let ${1:users} = resource(\"/api/${1:users}?q={$2}\", { debounce: 250, cache: 60 })"

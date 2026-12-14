@@ -131,6 +131,8 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
         change(11, history.replace("row.total", "row.missing")),
         change(12, quote.replace("price.call(seats)", "price.")),
         request(49, "completion", line=4, char=len("<button onclick={() => price.")),
+        change(13, '<script>let api = http()</script>\n<button onclick={() => api.get("/items")}>Read</button>'),
+        request(50, "completion", line=1, char=len("<button onclick={() => api.")),
         {"method": "textDocument/didClose", "params": {"textDocument": {"uri": uri}}},
         {"method": "unknown", "id": 7}, {"method": "shutdown", "id": 8}, {"method": "exit"}
     ]
@@ -213,7 +215,9 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
     assert {"has_password", "two_factor_enabled"} <= {entry["label"] for entry in replies[11]["result"]}
     assert {"mail_enabled", "mail_preview", "sessions"} <= fields and not fields & actions
     assert replies[7]["error"]["code"] == -32601 and replies[8]["result"] is None
-    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0], diagnostics
+    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0], diagnostics
+    assert {it["label"] for it in replies[50]["result"]} == {
+        "get", "post", "put", "patch", "delete", "data", "loading", "status", "error"}
     assert "Unknown response field 'missing'" in diagnostics[12]["diagnostics"][0]["message"]
     for request_id in (44, 45, 47):
         assert {it["label"]: it["detail"] for it in replies[request_id]["result"]} == {
