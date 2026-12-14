@@ -40,6 +40,21 @@ def check(browser, base, db, root, binary, standalone):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("request", lambda r: requests.append(r.url) if r.url.endswith("/api/jobs") else None)
     register(page, base, "owner")
+    if standalone:
+        # Simulate a hidden tab, then hold a GET across two polling intervals.
+        page.evaluate("Object.defineProperty(document, 'hidden', { value: true, configurable: true })")
+        count = len(requests)
+        page.wait_for_timeout(2200)
+        assert count == len(requests)
+        held = []
+        page.route("**/api/jobs", lambda route: held.append(route))
+        with page.expect_request("**/api/jobs", timeout=3000):
+            page.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_timeout(2200)
+        assert len(held) == 1 and len(requests) == count + 1
+        expect(page.get_by_text("No jobs yet.", exact=False)).to_be_visible()
+        held[0].continue_()
+        page.unroute("**/api/jobs")
     register(other, base, "other")
     submit(page, "private report", "later")
     expect(page.locator("article .status")).to_have_text("queued")
