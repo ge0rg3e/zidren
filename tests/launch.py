@@ -32,6 +32,17 @@ def check(page, base):
     page.get_by_text("Refresh price").click()
     expect(page.locator(".price")).to_be_visible()
     assert requests.count(("GET", base + "/api/estimate")) == 2
+    page.get_by_text("Clear price").click()
+    expect(page.get_by_text("Price cleared")).to_be_visible()
+    page.get_by_text("Use cached price").click()
+    expect(page.locator(".price")).to_have_text("$12 per seat")
+    assert requests.count(("GET", base + "/api/estimate")) == 3
+    seats.fill("9")
+    page.get_by_text("View seat summary").click()
+    expect(page.get_by_text("9 seats selected")).to_be_visible()
+    page.get_by_text("Back to planner").click()
+    expect(seats).to_have_value("9")
+    expect(page.locator(".price")).to_have_text("$12 per seat")
     review = page.get_by_role("button", name="Review")
     review.click()
     expect(page.locator("form small")).to_have_text(["This field is required.", "Choose between 1 and 2 values."])

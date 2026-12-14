@@ -235,12 +235,19 @@ function replacePage(next) {
   body.append(next);
 }
 
-function mount(program, reset = false) {
+function mount(program, reset = false, navigation = false) {
   listeners?.abort();
   listeners = new AbortController();
   const { signal } = listeners;
   const previous = state;
   state = new Map();
+  // Keep named stores even when an intermediate route has no subscribers.
+  // Session or organization resets discard the entire previous state.
+  if (!reset || navigation) {
+    for (const [key, value] of previous) {
+      if (typeof key === "string" && key.startsWith("$store:")) state.set(key, value);
+    }
+  }
   const subscribers = [];
   const dirty = new Set();
   let active;
@@ -285,13 +292,14 @@ function mount(program, reset = false) {
   }
   for (const [kind, key, value] of program) {
     if (kind !== "state") continue;
-    const old = previous.get(key);
-    state.set(key, !reset && typeof old === typeof value ? old : value);
+    const old = (reset ? state : previous).get(key);
+    state.set(key, typeof old === typeof value && Array.isArray(old) === Array.isArray(value) ? old : value);
   }
   const forms = new WeakMap();
   const cache = new Map(), pendingRequests = new Map();
   let token;
   async function request(id, operation, input) {
+    if (signal.aborted) return;
     const [, path, initial, write, ttl] = program[id];
     if (write && pendingRequests.has(id)) return;
     const current = pendingRequests.get(id);
@@ -303,6 +311,7 @@ function mount(program, reset = false) {
       flush();
       return;
     }
+    if (operation === "refresh") cache.delete(path);
     const hit = cache.get(path);
     if (!write && operation === "load" && hit && hit.until > Date.now()) {
       set(id, hit.value);
@@ -312,7 +321,8 @@ function mount(program, reset = false) {
     const controller = new AbortController();
     pendingRequests.set(id, controller);
     const options = { signal:controller.signal, mode:"same-origin", redirect:"error", cache:"no-store" };
-    const prior = get(id);
+    // Reading the old response must not subscribe the calling effect to it.
+    const prior = state.get(id);
     set(id, { ...prior, loading:true, error:"" });
     flush();
     try {
@@ -323,6 +333,7 @@ function mount(program, reset = false) {
             return (await response.json()).csrf;
           });
         const csrf = await token;
+        if (signal.aborted) return;
         if (typeof csrf !== "string" || !csrf) throw Error();
         options.method = "POST";
         options.headers = { "Content-Type":"application/json", "X-Zidren-CSRF":csrf };

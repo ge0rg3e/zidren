@@ -1,0 +1,13 @@
+<script>
+  let mut seats = store("seats", 3)
+</script>
+<main>
+  <h1>Launch summary</h1>
+  <p>{seats} seats selected</p>
+  <a href="/">Back to planner</a>
+</main>
+<style>
+  :global(body) { margin:0; background:#faf9f6; color:#201e1a; font:16px/1.5 system-ui,sans-serif }
+  main { max-width:620px; margin:clamp(24px,6vw,72px) auto; padding:0 20px }
+  a { color:inherit }
+</style>

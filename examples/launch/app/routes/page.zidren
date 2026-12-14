@@ -22,6 +22,8 @@
       <p>Loading pricing…</p>
     {:else if plans.error != ""}
       <p role="alert">{plans.error}</p>
+    {:else if plans.status == 0}
+      <p>Price cleared</p>
     {:else}
       <p class="price">${plans.data.price} per seat</p>
     {/if}
@@ -30,6 +32,7 @@
     <button disabled={quote.loading} onclick={() => quote.call(seats)}>Get quote</button>
     <button class="link" onclick={() => plans.refresh()}>Refresh price</button>
     <button class="link" onclick={() => plans.load()}>Use cached price</button>
+    <button class="link" onclick={() => plans.invalidate()}>Clear price</button>
     {#if quote.loading}
       <p>Calculating…</p>
     {:else if quote.error != ""}
@@ -51,6 +54,7 @@
     <button>Review</button>
     <output>{form.success}</output>
   </form>
+  <a href="/summary">View seat summary</a>
 </main>
 <style>
   :global(body) { margin:0; background:#faf9f6; color:#201e1a; font:16px/1.5 system-ui,sans-serif }

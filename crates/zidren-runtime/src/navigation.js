@@ -87,7 +87,7 @@ async function visit(url, back = false, actions = queue, preserveScroll = false)
     applyStyle();
     updateHead(page);
     replacePage(next);
-    mount(page.program, true);
+    mount(page.program, true, actions !== null);
     loadScripts(page.scripts);
     for (const pane of document.querySelectorAll("[data-scroll-key]")) {
       const offset = panes.get(pane.dataset.scrollKey);
