@@ -180,6 +180,7 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut passkey_lists = BTreeSet::new();
     let mut session_lists = BTreeSet::new();
     let mut subscription_lists = BTreeSet::new();
+    let mut plan_lists = BTreeSet::new();
     let mut slots = SlotIndex::new();
     let mut slot_calls = Vec::new();
     for (name, (file, source)) in sources {
@@ -207,6 +208,9 @@ pub fn load(root: &Path) -> Result<Site> {
         }
         if unit.reads_subscriptions {
             subscription_lists.insert(name.clone());
+        }
+        if unit.reads_plans {
+            plan_lists.insert(name.clone());
         }
         if let Some(actions) = unit.auth {
             auth.insert(name.clone(), actions);
@@ -277,6 +281,9 @@ pub fn load(root: &Path) -> Result<Site> {
                 }
                 if subscription_lists.contains(*name) {
                     site.subscription_routes.insert(path.clone());
+                }
+                if plan_lists.contains(*name) {
+                    site.plan_routes.insert(path.clone());
                 }
                 if let Some(actions) = auth.get(*name) {
                     site.auth_routes

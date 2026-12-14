@@ -395,6 +395,9 @@ impl App {
                         json!([])
                     };
                 }
+                if site.plan_routes.contains(route) {
+                    public["plans"] = json!(ctx.payments().plans()?);
+                }
                 if site.session_routes.contains(route) {
                     public["sessions"] = json!(ctx.auth().list_sessions()?);
                 }

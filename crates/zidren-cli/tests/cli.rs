@@ -98,7 +98,15 @@ fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
         "{#each stripe.subscriptions as sub (sub.id)}{sub.status}{/each}<form action={stripe.portal}></form>",
     );
     write(root, "app/routes/billing/page.zidren", "<Billing />");
+    write(
+        root,
+        "app/components/Upgrade.zidren",
+        r#"{#if payments.has_plan("pro")}Access{/if}"#,
+    );
+    write(root, "app/routes/plans/page.zidren", "<Upgrade />");
     let updated = zidren::load(root).unwrap();
+    assert_eq!(updated.plan_routes, ["/plans".into()].into());
+    assert!(updated.auth_routes["/plans"].is_empty());
     assert_eq!(updated.subscription_routes, ["/billing".into()].into());
     assert_eq!(
         updated.auth_routes["/billing"],

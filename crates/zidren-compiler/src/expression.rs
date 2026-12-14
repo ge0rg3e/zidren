@@ -49,6 +49,25 @@ pub(super) fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> 
             _ => bail!("Expected a string, integer or boolean"),
         }),
         E::Paren(p) => lower(*p.expr, known, auth)?,
+        E::MethodCall(call)
+            if matches!(&*call.receiver, E::Path(p) if p.path.is_ident("payments"))
+                && !known.contains("payments") =>
+        {
+            if call.method != "has_plan" || call.turbofish.is_some() || call.args.len() != 1 {
+                bail!("Expected payments.has_plan(name)")
+            }
+            auth.any.set(true);
+            auth.plans.set(true);
+            let name = call.args.into_iter().next().unwrap();
+            Expr::TextMethod(
+                "contains",
+                Box::new(Expr::Field(
+                    Box::new(Expr::Var("$auth".into())),
+                    "plans".into(),
+                )),
+                Some(sub(Box::new(name))?),
+            )
+        }
         E::MethodCall(call) => {
             let Some(&(name, arity, signature)) = super::TEXT_METHODS
                 .iter()
@@ -84,6 +103,19 @@ pub(super) fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> 
             let syn::Member::Named(key) = f.member else {
                 bail!("Expected a field name")
             };
+            if matches!(&*f.base, E::Path(base) if base.path.is_ident("payments"))
+                && !known.contains("payments")
+            {
+                if key != "plans" {
+                    bail!("Expected payments.plans or payments.has_plan(name)")
+                }
+                auth.any.set(true);
+                auth.plans.set(true);
+                return Ok(Expr::Field(
+                    Box::new(Expr::Var("$auth".into())),
+                    "plans".into(),
+                ));
+            }
             if matches!(&*f.base, E::Path(base) if base.path.is_ident("stripe"))
                 && !known.contains("stripe")
             {
