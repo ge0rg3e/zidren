@@ -131,6 +131,7 @@ impl Api {
                 super::finish(response, &ctx, secure)
             }
             Err(Error::BadJson) => error(StatusCode::BAD_REQUEST, "Invalid JSON."),
+            Err(Error::RateLimited) => error(StatusCode::TOO_MANY_REQUESTS, "Too many requests."),
             Err(Error::Fields(errors)) => {
                 json_response(StatusCode::UNPROCESSABLE_ENTITY, json!({"errors":errors}))
             }

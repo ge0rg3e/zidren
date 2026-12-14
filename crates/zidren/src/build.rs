@@ -63,7 +63,9 @@ fn handlers(root: &Path) -> Result<Vec<PathBuf>> {
 }
 pub fn has_backend(root: &Path) -> Result<bool> {
     // Let the live compiler report invalid templates in the browser as usual.
-    Ok(!handlers(root)?.is_empty() || super::load(root).is_ok_and(|s| !s.auth_routes.is_empty()))
+    Ok(root.join("app/middleware.rs").is_file()
+        || !handlers(root)?.is_empty()
+        || super::load(root).is_ok_and(|s| !s.auth_routes.is_empty()))
 }
 
 pub fn backend(root: &Path, mode: Mode) -> Result<PathBuf> {
@@ -77,7 +79,8 @@ pub fn build(root: &Path, site: &Site, port: u16) -> Result<PathBuf> {
 fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> {
     let root = root.canonicalize()?;
     let servers = handlers(&root)?;
-    let native = !servers.is_empty() || !site.auth_routes.is_empty();
+    let middleware = root.join("app/middleware.rs");
+    let native = middleware.is_file() || !servers.is_empty() || !site.auth_routes.is_empty();
     let dev = mode != Mode::Release;
     let dir = root.join(if dev { ".zidren/dev" } else { ".zidren/build" });
     let mut manifest = MANIFEST.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
@@ -177,6 +180,17 @@ version="2"
     let mut src = String::new();
     if native {
         bundle!("zidren-actions");
+        write(
+            &dir.join("zidren-actions/src/middleware.rs"),
+            include_str!("../../zidren-actions/src/middleware.rs"),
+        )?;
+        if middleware.is_file() {
+            writeln!(
+                src,
+                "#[path={:?}] mod middleware;",
+                middleware.to_str().context("Expected UTF-8 path")?
+            )?;
+        }
         write(
             &dir.join("zidren-actions/src/form.rs"),
             include_str!("../../zidren-actions/src/form.rs"),
@@ -484,7 +498,15 @@ let addr=format!("{host}:{port}");
 "#,
     );
     if native {
-        src.push_str("zidren_actions::serve_with_orm(state,&addr,dev,db,routes,apis,orm).await?;\n")
+        let guard = if middleware.is_file() {
+            "Some(middleware::handle)"
+        } else {
+            "None"
+        };
+        writeln!(
+            src,
+            "zidren_actions::serve_app(state,&addr,dev,db,routes,apis,orm,{guard}).await?;"
+        )?;
     } else {
         src.push_str("zidren_server::serve(state,&addr,false).await?;\n")
     }

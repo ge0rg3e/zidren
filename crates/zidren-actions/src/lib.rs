@@ -10,6 +10,8 @@ mod db;
 mod form;
 pub use form::{Form, Rule};
 mod mail;
+mod middleware;
+pub use middleware::{Middleware, Request};
 mod oauth;
 pub use oauth::AuthProvider;
 pub mod organizations;
@@ -55,6 +57,7 @@ pub type Routes = BTreeMap<String, (Load, Option<Action>)>;
 
 #[derive(Debug)]
 pub enum Error {
+    RateLimited,
     Fields(Params),
     Invalid(String),
     Forbidden,
@@ -101,6 +104,8 @@ fn digest(s: &str) -> String {
 }
 
 struct App {
+    middleware: Option<Middleware>,
+    limits: middleware::Limits,
     db: PathBuf,
     orm: Orm,
     routes: Routes,
@@ -115,6 +120,7 @@ struct App {
 }
 
 impl App {
+    #[allow(clippy::too_many_arguments)]
     fn handle(
         &self,
         site: &Site,
@@ -123,6 +129,7 @@ impl App {
         method: &Method,
         body: &[u8],
         dev: bool,
+        peer: std::net::IpAddr,
     ) -> Result<Response> {
         let Some(path) = decode(uri.path()) else {
             return Ok(StatusCode::BAD_REQUEST.into_response());
@@ -140,11 +147,28 @@ impl App {
             });
         }
         let matched = resolve(&site.routes, &path).filter(|_| !site.assets.contains_key(&path));
+        let start = |route: &str, params, write| {
+            let ctx = self.context(params, uri, headers, write)?;
+            if let Some(guard) = self.middleware {
+                guard(
+                    &ctx,
+                    &Request {
+                        method,
+                        path: &path,
+                        route,
+                        headers,
+                        peer,
+                        limits: &self.limits,
+                    },
+                )?;
+            }
+            Ok(ctx)
+        };
         if let Some((route, params)) = &matched
             && let Some(api) = self.apis.get(*route)
         {
             return Ok(api.respond(method, headers, body, self.secure, |write| {
-                self.context(params.clone(), uri, headers, write)
+                start(route, params.clone(), write)
             }));
         }
         let post = method == Method::POST;
@@ -152,7 +176,9 @@ impl App {
             return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
         }
         let Some((route, params)) = matched.filter(|(route, _)| {
-            self.routes.contains_key(*route) || site.auth_routes.contains_key(*route)
+            self.middleware.is_some()
+                || self.routes.contains_key(*route)
+                || site.auth_routes.contains_key(*route)
         }) else {
             return Ok(if post {
                 StatusCode::METHOD_NOT_ALLOWED.into_response()
@@ -171,7 +197,7 @@ impl App {
         }
         let handlers = self.routes.get(route);
         let auth = site.auth_routes.get(route);
-        let mut ctx = self.context(params, uri, headers, post)?;
+        let mut ctx = start(route, params, post)?;
         let mut validation_error = None;
         let mut field_errors = Params::new();
         if post {
@@ -465,6 +491,20 @@ pub async fn serve_with_orm(
     apis: ApiRoutes,
     orm: Orm,
 ) -> std::io::Result<()> {
+    serve_app(site, addr, dev, db, routes, apis, orm, None).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn serve_app(
+    site: LiveSite,
+    addr: &str,
+    dev: bool,
+    db: PathBuf,
+    routes: Routes,
+    apis: ApiRoutes,
+    orm: Orm,
+    middleware: Option<Middleware>,
+) -> std::io::Result<()> {
     let secure = std::env::var("ZIDREN_HTTPS").is_ok_and(|s| s == "1");
     let listener = tokio::net::TcpListener::bind(addr).await?;
     if !secure && !listener.local_addr()?.ip().is_loopback() {
@@ -481,6 +521,8 @@ pub async fn serve_with_orm(
         });
     let factor_key = two_factor::configure(&db, local_setup)?;
     let app = Arc::new(App {
+        middleware,
+        limits: middleware::Limits::default(),
         passkeys: passkeys::configure(listener.local_addr()?, secure, dev)?,
         factor_key,
         db,
@@ -494,7 +536,10 @@ pub async fn serve_with_orm(
         site,
     });
     let limit = Arc::new(tokio::sync::Semaphore::new(8));
-    let handle = move |uri: Uri,
+    let handle = move |axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<
+        std::net::SocketAddr,
+    >,
+                       uri: Uri,
                        method: Method,
                        headers: HeaderMap,
                        body: std::result::Result<Bytes, BytesRejection>| {
@@ -526,8 +571,9 @@ pub async fn serve_with_orm(
             };
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                match app.handle(&site, &uri, &headers, &method, &body, dev) {
+                match app.handle(&site, &uri, &headers, &method, &body, dev, peer.ip()) {
                     Ok(response) => response,
+                    Err(Error::RateLimited) => StatusCode::TOO_MANY_REQUESTS.into_response(),
                     Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
                     Err(Error::NotFound) => StatusCode::NOT_FOUND.into_response(),
                     Err(Error::BadJson) => StatusCode::BAD_REQUEST.into_response(),
@@ -542,7 +588,11 @@ pub async fn serve_with_orm(
         .fallback(any(handle))
         .layer(DefaultBodyLimit::max(64 * 1024));
     println!("Zidren listening on http://{}", listener.local_addr()?);
-    axum::serve(listener, router).await
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await
 }
 
 #[cfg(test)]
