@@ -19,6 +19,25 @@
       {:else}
         {#if payments.has_plan("basic")}<p>Basic plan active</p>{/if}
       {/if}
+      {#if data.pack > 0}
+        <section>
+          <h2>Credits</h2>
+          <p>Credit balance: {payments.credits}</p>
+          <p>Each pack adds {data.pack} credits after payment confirmation.</p>
+          <div>
+            <form action={stripe.checkout}>
+              <input type="hidden" name="plan" value="pack" />
+              <button>Buy a credit pack</button>
+            </form>
+            {#if payments.credits > 0}
+              <form action={actions.use_credit}>
+                <input type="hidden" name="operation" value={form.payment_attempt} />
+                <button class="link">Use one credit</button>
+              </form>
+            {/if}
+          </div>
+        </section>
+      {/if}
       <section>
         <h2>Checkout</h2>
         <p>Review the amount on Stripe before paying.</p>
@@ -27,10 +46,12 @@
             <input type="hidden" name="plan" value="pro" />
             <button>Subscribe to Pro</button>
           </form>
-          <form action={stripe.checkout}>
-            <input type="hidden" name="plan" value="pack" />
-            <button>Buy a credit pack</button>
-          </form>
+          {#if data.pack == 0}
+            <form action={stripe.checkout}>
+              <input type="hidden" name="plan" value="pack" />
+              <button>Try a one-time payment</button>
+            </form>
+          {/if}
         </div>
       </section>
       <section>

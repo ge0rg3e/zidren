@@ -19,12 +19,23 @@ pub fn load(ctx: &Context) -> Result<Data> {
         [user.id],
         |r| r.get(0),
     )?;
-    Ok(
-        json!({"configured": configured, "receipts": receipts, "projects": projects, "basic": basic}),
-    )
+    let pack = ctx.payments().pack_credits("pack")?.unwrap_or(0);
+    Ok(json!({
+        "configured": configured, "receipts": receipts, "projects": projects,
+        "basic": basic, "pack": pack,
+    }))
 }
 
-pub fn action(ctx: &mut Context, name: &str, _: &Form) -> Result<()> {
+pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
+    if name == "use_credit" {
+        let operation = form.get("operation")?.ok_or(Error::Forbidden)?;
+        if operation.len() != 64 || !operation.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err(invalid("Invalid operation."));
+        }
+        ctx.payments()
+            .spend_credits(1, &format!("demo:{operation}"))?;
+        return Ok(());
+    }
     if name != "create_project" {
         return Err(Error::Forbidden);
     }
