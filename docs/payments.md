@@ -19,12 +19,13 @@ $env:STRIPE_SECRET_KEY = "sk_test_REPLACE_ME"
 $env:STRIPE_WEBHOOK_SECRET = "whsec_REPLACE_ME"
 $env:ZIDREN_STRIPE_PLANS = "pro:subscription:price_PRO,basic:subscription:price_BASIC,pack:payment:price_PACK"
 $env:ZIDREN_STRIPE_TRIALS = "pro=14"
+$env:ZIDREN_STRIPE_CREDITS = "pack=100"
 $env:ZIDREN_PLAN_LIMITS = "pro.projects=10"
 $env:ZIDREN_STRIPE_RETURN_URL = "http://localhost:3016/"
 zidren dev
 ```
 
-Choose **Buy a credit pack**, complete hosted Checkout in test mode and return to the page. After Stripe delivers a paid event, reload to see the confirmed checkout count. Choose **Subscribe to Pro** to try a trial, scheduled cancellation and restoration. Create a project in the Pro workspace. Visit `/api/pro` to check the remaining capacity. The endpoint returns 403 without Pro and 422 at the project limit. Switch to Basic through the portal to check that access ends when the change becomes effective.
+Choose **Buy a credit pack**, complete hosted Checkout in test mode and return to the page. After Stripe delivers a paid event, reload to see the new balance. Choose **Use one credit** to update the balance in place. Choose **Subscribe to Pro** to try a trial, scheduled cancellation and restoration. Create a project in the Pro workspace. Visit `/api/pro` to check the remaining capacity. The endpoint returns 403 without Pro and 422 at the project limit. Switch to Basic through the portal to check that access ends when the change becomes effective.
 
 ## Configure plans
 
@@ -32,7 +33,7 @@ Each comma-separated entry in `ZIDREN_STRIPE_PLANS` follows `alias:mode:price_id
 
 `ZIDREN_STRIPE_RETURN_URL` is the destination after leaving Checkout or the portal. Optionally set `ZIDREN_STRIPE_SUCCESS_URL` to a separate destination after Checkout succeeds. Use absolute HTTPS URLs. Loopback HTTP works for local development. Built-in forms support the standard `checkout.stripe.com` and `billing.stripe.com` hosted pages.
 
-Keep credentials in server configuration. Use the same Stripe account and mode for prices, portal settings, API keys and webhook signing secrets. Use separate databases for separate Stripe accounts. Before upgrading a deployed app, run the rebuilt executable with `migrate` to add the customer, subscription snapshot, trial and event tables. They follow Zidren's identity storage setting.
+Keep credentials in server configuration. Use the same Stripe account and mode for prices, portal settings, API keys and webhook signing secrets. Use separate databases for separate Stripe accounts. Before upgrading a deployed app, run the rebuilt executable with `migrate` to add the customer, subscription snapshot, trial, credit and event tables. They follow Zidren's identity storage setting.
 
 ## Checkout and portal
 
@@ -79,6 +80,43 @@ Use the list in `app/routes/billing/page.zidren`. Both actions verify subscripti
   {/if}
 {/each}
 ```
+
+## Credit packs
+
+Sell units for features such as exports or image processing. Map a one-time price to a positive number of credits in server configuration. Rebuild the app and run its `migrate` command before accepting payments.
+
+```powershell
+$env:ZIDREN_STRIPE_PLANS = "pack:payment:price_PACK"
+$env:ZIDREN_STRIPE_CREDITS = "pack=100"
+```
+
+Use comma-separated entries for multiple packs. Choose 1 to 1,000,000,000 credits per pack. Only `stripe.checkout` and `checkout_plan("pack")` record orders. The low-level `checkout` method leaves fulfillment to your application. Use one fixed price in one currency. Changes to the final amount or currency, including discounts or currency conversion, fail verification.
+
+```zidren
+{#if auth.signed_in}
+  <p>Credit balance: {payments.credits}</p>
+  <form action={stripe.checkout}>
+    <input type="hidden" name="plan" value="pack" />
+    <button>Buy a credit pack</button>
+  </form>
+{/if}
+```
+
+Install a [signed webhook](#signed-webhooks) and subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`. On a paid event, Zidren retrieves the [Checkout Session](https://docs.stripe.com/api/checkout/sessions/object) with line items. It checks the customer, mode, payment intent, currency, total and single price against the original order. Each session can grant credits once. The credit transaction commits before your application webhook runs. Retrying a failed handler cannot grant another pack.
+
+Read `ctx.payments().credits()?` for the balance or `ctx.payments().pack_credits("pack")?` for the configured pack size. The latter returns `None` for an alias without credits. The balance is local to the Stripe customer and test or live mode. Deleting a Stripe customer disconnects that balance.
+
+```rust
+let payments = ctx.payments();
+let operation = format!("export:{}", export_id);
+let charged = payments.spend_credits(5, &operation)?;
+```
+
+Choose the cost on the server and use a stable, unique ID for an authorized business operation. A new debit returns `true`. The same operation and amount return `false` without a second charge. A changed cost or insufficient balance returns a validation error. The balance check and debit share a transaction. Store job state separately so you can resume failed jobs without billing twice. A replay must never grant a second export.
+
+To use a shared balance, select `ctx.payments().organization(id)?`. Members of the active organization can spend its credits. The owner purchases packs through `ctx.stripe().organization(id)?.checkout_plan("pack")?`.
+
+A full refund reverses one pack, even if its webhook arrives before the payment event. Previously spent credits can leave a negative balance. New purchases repay that balance first. Handle partial refunds and disputes in your application according to your policy.
 
 ## Invoice history
 
@@ -261,7 +299,7 @@ Zidren checks the [signature over the raw body](https://docs.stripe.com/webhooks
 
 Successful deliveries are deduplicated by event ID across the identity database. A failed handler returns HTTP 500 and releases the claim for another attempt. Concurrent deliveries get a retryable error while processing. An abandoned claim can be recovered after five minutes. Keep handlers short. Make side effects idempotent by business identifier as well, since multiple event IDs can represent the same checkout.
 
-> A redirect alone cannot establish payment. Before granting access, verify the purchased items, amount, currency, customer and payment state against your order. See [Stripe's fulfillment guide](https://docs.stripe.com/checkout/fulfillment). The demo records receipts only.
+> A redirect alone cannot establish payment. Before granting access, verify the purchased items, amount, currency, customer and payment state against your order. See [Stripe's fulfillment guide](https://docs.stripe.com/checkout/fulfillment). The demo records receipts and uses built-in fulfillment for configured credit packs.
 
 ## Subscription synchronization
 
