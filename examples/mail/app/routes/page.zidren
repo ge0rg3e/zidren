@@ -1,0 +1,43 @@
+<script>
+  let mut name = "Alex"
+</script>
+<link rel="stylesheet" href="/mail.css" />
+<main>
+  <header><b>Z</b> Zidren <span>/</span> Mail</header>
+  <h1>Welcome email</h1>
+  {#if data.preview}
+    <p>Try a personalized email locally. Nothing leaves your computer.</p>
+    <div class="workspace">
+      <form action={actions.welcome}>
+        <label>First name<input name="name" bind:value={name} maxlength="80" required /></label>
+        <label>Delivery
+          <select name="delivery">
+            <option value="direct">Save now</option>
+            <option value="job">Use a background job</option>
+          </select>
+        </label>
+        <button>Send preview</button>
+        {#if form.success != ""}<small role="status">{form.success}</small>{/if}
+        {#if form.error != ""}<small role="alert">{form.error}</small>{/if}
+      </form>
+      <section>
+        <div class="meta"><span>To</span> demo@example.org</div>
+        <div class="meta"><span>Subject</span> Welcome to Zidren</div>
+        <article>
+          <div class="stamp">Z</div>
+          <h2>Hello, {name}!</h2>
+          <p>Your workspace is ready.</p>
+        </article>
+      </section>
+    </div>
+    <footer>
+      <nav><a href="/_zidren/mail/welcome" target="_blank" rel="noopener">Welcome template ↗</a>
+        <a href="/_zidren/mail/receipt" target="_blank" rel="noopener">Order receipt ↗</a>
+      </nav>
+      Read the saved message in your terminal from the project directory.
+      <code>zidren mail</code>
+    </footer>
+  {:else}
+    <p>This demo only accepts local previews. Start <code>zidren dev</code> on loopback.</p>
+  {/if}
+</main>

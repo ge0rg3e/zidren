@@ -1,0 +1,9 @@
+{
+  "customer": { "name": "Alex" },
+  "order": { "number": "#1042", "total": "$48", "url": "https://example.org/orders/1042" },
+  "items": [
+    { "title": "Field notes", "quantity": 2, "price": "$32" },
+    { "title": "Desk calendar", "quantity": 1, "price": "$16" }
+  ],
+  "paid": true
+}

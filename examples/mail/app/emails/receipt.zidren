@@ -1,0 +1,26 @@
+<script>
+  prop customer
+  prop order
+  prop items
+  prop paid = false
+</script>
+
+<zidren:mail subject={"Order " + order.number} text={"Order " + order.number + " for " + customer.name + " - " + order.total} />
+
+<div style="max-width: 520px; margin: 32px auto; font-family: Arial, sans-serif; color: #172433">
+  <strong style="color: #2755da">Zidren Shop</strong>
+  <h1>Thank you, {customer.name}!</h1>
+  <p>Order {order.number}</p>
+  {#each items as item}
+    <p>{item.quantity} × {item.title} — {item.price}</p>
+  {:else}
+    <p>No items yet.</p>
+  {/each}
+  <hr />
+  <h2>Total {order.total}</h2>
+  {#if paid}
+    <p>Payment received.</p>
+  {:else}
+    <a href={order.url}>View your order</a>
+  {/if}
+</div>
