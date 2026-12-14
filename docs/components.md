@@ -96,6 +96,47 @@ Use it from any page or component. Component names come from PascalCase filename
 <Notice title="Project created">Open your first page.</Notice>
 ```
 
+### Named slots and fallback content
+
+A component can place its caller's content in several locations. Save this example as `app/components/TaskPanel.zidren`.
+
+```zidren
+<section>
+  <header>
+    <h2><slot name="title">Tasks</slot></h2>
+    <slot name="status" />
+  </header>
+  <slot>No tasks yet.</slot>
+  <footer><slot name="actions" /></footer>
+</section>
+```
+
+In the page, use `slot="status"` on a direct child to place it in the header. Group several children with `<zidren:fragment>` to place them together without adding an HTML wrapper.
+
+```zidren
+<script>
+  let mut done = false
+</script>
+
+<TaskPanel>
+  <span slot="status">{#if done}Done{:else}Open{/if}</span>
+  <p>Prepare the launch notes</p>
+  <zidren:fragment slot="actions">
+    <button disabled={done} onclick={() => done = true}>Complete</button>
+    <button disabled={!done} onclick={() => done = false}>Reopen</button>
+  </zidren:fragment>
+</TaskPanel>
+```
+
+The heading uses the fallback **Tasks**. The paragraph fills the unnamed slot. With `<TaskPanel />`, the body displays **No tasks yet.** The status and actions slots render nothing.
+
+- Content supplied by the page keeps the page's variables, handlers and scoped styles. Fallback content runs in the component's scope only when that slot is missing.
+- Put `slot="..."` on a direct child element or component. Put conditionals and loops inside a fragment. An explicitly empty fragment suppresses the fallback. Indentation between named children leaves the unnamed slot empty.
+- Use a static name starting with a letter, followed by letters, digits, underscores or hyphens. Omit the name for the default slot. Each call can fill a given named slot once. `zidren check` reports unknown and duplicate names.
+- If a child component declares a prop called `slot`, that prop takes precedence. Wrap the child in a named fragment to place it in a slot.
+
+Try **Notifications** in the [Playground](../examples/playground/app/routes/ui/page.zidren) at `/ui`. Run `zidren ui add Panel` for the styled [Panel component](../examples/playground/app/components/Panel.zidren). The language server lists named slots on hover. In VS Code, use `zslot` and `zfragment` to insert the two sides of a named slot.
+
 ### Prop defaults and shorthand
 
 Give a prop a default expression to make it optional. Save this example as `app/components/Field.zidren`, or run `zidren ui add Field` to get a styled version.
