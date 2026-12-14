@@ -1,5 +1,5 @@
 <script>
-  let api = http("/api")
+  let api = http("api/preview").get()
   let mut title = "A new release"
 </script>
 
@@ -11,17 +11,14 @@
     <label>Draft title<input bind:value={title} /></label>
     <p>GET reads the sample. POST, PUT and PATCH send your title. DELETE previews removal.</p>
     <div>
-      <button disabled={api.loading} onclick={() => api.get("/preview")}>GET</button>
-      <button disabled={api.loading} onclick={() => api.post("/preview", { title })}>POST</button>
-      <button disabled={api.loading} onclick={() => api.put("/preview", { title })}>PUT</button>
-      <button disabled={api.loading} onclick={() => api.patch("/preview", { title })}>PATCH</button>
-      <button disabled={api.loading} onclick={() => api.delete("/preview")}>DELETE</button>
+      <button disabled={api.loading} onclick={() => api.get()}>GET</button>
+      <button disabled={api.loading} onclick={() => api.post({ title })}>POST</button>
+      <button disabled={api.loading} onclick={() => api.put({ title })}>PUT</button>
+      <button disabled={api.loading} onclick={() => api.patch({ title })}>PATCH</button>
+      <button disabled={api.loading} onclick={() => api.delete()}>DELETE</button>
     </div>
   </section>
   <aside aria-live="polite">
-    {#if api.status == 0 && !api.loading && api.error == ""}
-      Choose a method to see its response.
-    {/if}
     {#await api}
       Sending…
     {:then result}

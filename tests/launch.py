@@ -67,6 +67,7 @@ def check(page, base):
 
 def check_http(page, base):
     page.goto(base + "/http")
+    expect(page.locator("aside strong")).to_have_text("GET · 200")
     page.evaluate("window.original = document")
     title = page.get_by_label("Draft title")
     title.fill("Release <one>")
