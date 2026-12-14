@@ -151,7 +151,7 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         .and_then(|symbol| symbol.detail.split_once('='))
         .map(|(_, value)| value.trim_start());
     if prefix.ends_with('.')
-        && prefix.contains("server(")
+        && (prefix.contains("server(") || prefix.contains("resource("))
         && let Some(fields) = zidren_compiler::response_fields(
             &doc.uri,
             &doc.text,

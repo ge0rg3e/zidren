@@ -25,7 +25,12 @@ def main(root):
     api.write_text("""#[derive(serde::Serialize)]
 pub struct Quote { total: i64, currency: String }
 pub fn call(_: &Context, seats: i64) -> Result<Quote> { todo!() }
+pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
 """)
+    history = """<script>
+  let history = resource("/api/quote")
+</script>
+{#await history}{:then rows}{#each rows as row}{row.total}{/each}{/await}"""
     quote = """<script>
   let seats = 3
   let price = server("/api/quote")
@@ -120,6 +125,9 @@ pub fn call(_: &Context, seats: i64) -> Result<Quote> { todo!() }
         change(7, quote.replace("seats = 3", 'seats = "three"')),
         change(8, quote.replace("price.data.total", "price.data.unknown")),
         change(9, quote),
+        change(10, history),
+        request(47, "completion", line=3, char=len("{#await history}{:then rows}{#each rows as row}{row.")),
+        change(11, history.replace("row.total", "row.missing")),
         {"method": "textDocument/didClose", "params": {"textDocument": {"uri": uri}}},
         {"method": "unknown", "id": 7}, {"method": "shutdown", "id": 8}, {"method": "exit"}
     ]
@@ -202,8 +210,9 @@ pub fn call(_: &Context, seats: i64) -> Result<Quote> { todo!() }
     assert {"has_password", "two_factor_enabled"} <= {entry["label"] for entry in replies[11]["result"]}
     assert {"mail_enabled", "mail_preview", "sessions"} <= fields and not fields & actions
     assert replies[7]["error"]["code"] == -32601 and replies[8]["result"] is None
-    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0], diagnostics
-    for request_id in (44, 45):
+    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], diagnostics
+    assert "Unknown response field 'missing'" in diagnostics[12]["diagnostics"][0]["message"]
+    for request_id in (44, 45, 47):
         assert {it["label"]: it["detail"] for it in replies[request_id]["result"]} == {
             "total": "integer", "currency": "String"}
     assert "call" in {it["label"] for it in replies[46]["result"]}

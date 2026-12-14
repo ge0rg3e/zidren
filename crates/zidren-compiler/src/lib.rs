@@ -597,7 +597,7 @@ impl<'s> Parser<'s> {
     fn expr(&self, s: &str) -> Result<Expr> {
         let expr = expression::parse(s.trim(), &self.known, &self.reads_auth, false)
             .map_err(|e| self.error(e))?;
-        if self.types.has_servers() {
+        if self.types.has_requests() {
             self.types
                 .infer(&expr)
                 .map_err(|message| self.at_source(s.trim(), message))?;

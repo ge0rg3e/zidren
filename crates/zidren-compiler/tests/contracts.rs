@@ -208,3 +208,80 @@ fn field_completion_respects_serialization_and_branch_scopes() {
     let after = format!("{PAGE}{{line.");
     assert!(response_fields("page", &after, &sig, &index, after.len()).is_none());
 }
+
+#[test]
+fn get_and_call_on_the_same_route_have_independent_outputs() {
+    let mut index = Contracts::default();
+    let api = format!("{API}\npub fn get(_: &Context) -> Result<Vec<Line>> {{ todo!() }}");
+    index.insert("/api/quote", &api).unwrap();
+    let page = PAGE.replace(
+        "</script>",
+        r#"let lines = resource("/api/quote?q={currency}", { debounce: 100 })
+</script>
+{#await lines}
+{:then rows}
+  {#each rows as row (row.label)}{row.units}{/each}
+{:catch problem}
+  {problem.message}
+{/await}"#,
+    );
+    check(&index, &page).unwrap();
+    for (from, to) in [
+        ("row.label", "row.currency"),
+        ("row.units", "row.grandTotal"),
+    ] {
+        let err = check(&index, &page.replace(from, to)).unwrap_err();
+        assert!(err.contains("Unknown response field"), "{err}");
+    }
+    let at = page.find("row.units").unwrap() + 4;
+    let fields = response_fields("page", &page, &Signatures::new(), &index, at).unwrap();
+    assert_eq!(
+        fields,
+        [
+            ("label".into(), "String".into()),
+            ("units".into(), "integer".into())
+        ]
+    );
+}
+
+#[test]
+fn get_infers_nested_records_and_leaves_ambiguous_routes_dynamic() {
+    let mut index = Contracts::default();
+    index
+        .insert(
+            "/api/[slug]",
+            r#"
+        #[derive(Serialize)]
+        struct Person { name: &'static str }
+        #[derive(Serialize)]
+        struct Team { owner: Option<Person> }
+        pub fn get(_: &Context) -> Result<Team> { todo!() }
+    "#,
+        )
+        .unwrap();
+    index
+        .insert(
+            "/api/all",
+            "pub fn get(_: &Context) -> Result<Data> { todo!() }",
+        )
+        .unwrap();
+    let page = r#"<script>
+        let slug = "all"
+        let team = resource("/api/example")
+        let owner = derived(team.data.owner)
+    </script>
+    {owner.name} {team.data.owner.name}"#;
+    check(&index, page).unwrap();
+    let at = page.find("team.data.owner.name").unwrap() + "team.data.owner.".len();
+    let fields = response_fields("page", page, &Signatures::new(), &index, at).unwrap();
+    assert_eq!(fields, [("name".into(), "String".into())]);
+    let wrong = page.replace("owner.name", "owner.typo");
+    assert!(
+        check(&index, &wrong)
+            .unwrap_err()
+            .contains("Unknown response field 'typo'")
+    );
+    for path in ["/api/all", "/api/{slug}", "/external"] {
+        check(&index, &wrong.replace("/api/example", path)).unwrap();
+    }
+}

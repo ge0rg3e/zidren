@@ -73,7 +73,7 @@ fn arguments(input: ParseStream<'_>) -> syn::Result<(String, u32, u32)> {
 }
 
 impl Parser<'_> {
-    pub(super) fn resource(&self, key: &str, args: &str) -> Result<Op> {
+    pub(super) fn resource(&mut self, key: &str, args: &str) -> Result<Op> {
         let (path, ttl, debounce) = arguments.parse_str(args).map_err(|e| self.error(e))?;
         if !zidren_runtime::local_path(&path) || path.starts_with("/_zidren/") {
             return Err(self.error("Expected a local application API path"));
@@ -95,6 +95,7 @@ impl Parser<'_> {
         if rest.contains('}') {
             return Err(self.error("Unexpected '}' in resource path"));
         }
+        self.types.resource(key, &path);
         if inputs.is_empty() && debounce == 0 {
             return Ok(Op::Resource(key.into(), path, false, ttl));
         }

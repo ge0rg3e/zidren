@@ -2,21 +2,29 @@ use super::*;
 use serde::de::DeserializeOwned;
 
 pub type ApiRoutes = BTreeMap<String, Api>;
-type Handler = Box<dyn Fn(&Context, &[u8]) -> Result<Data> + Send + Sync>;
+type Handler = Box<dyn Fn(&Context, &[u8]) -> Result<String> + Send + Sync>;
+
+fn encode(value: impl serde::Serialize) -> Result<String> {
+    serde_json::to_string(&value).map_err(|e| Error::Internal(e.to_string()))
+}
 
 /// One file's JSON handlers, registered by the application generator.
 #[derive(Default)]
 pub struct Api(BTreeMap<&'static str, Handler>);
 
 impl Api {
-    pub fn get(mut self, handler: Load) -> Self {
-        self.0.insert("GET", Box::new(move |ctx, _| handler(ctx)));
+    pub fn get<R: serde::Serialize + 'static>(
+        mut self,
+        handler: fn(&Context) -> Result<R>,
+    ) -> Self {
+        self.0
+            .insert("GET", Box::new(move |ctx, _| encode(handler(ctx)?)));
         self
     }
 
     pub fn delete(mut self, handler: Load) -> Self {
         self.0
-            .insert("DELETE", Box::new(move |ctx, _| handler(ctx)));
+            .insert("DELETE", Box::new(move |ctx, _| encode(handler(ctx)?)));
         self
     }
 
@@ -63,8 +71,7 @@ impl Api {
                         Error::BadJson
                     }
                 })?;
-                serde_json::to_value(handler(ctx, input)?)
-                    .map_err(|e| Error::Internal(e.to_string()))
+                encode(handler(ctx, input)?)
             }),
         );
         self
@@ -130,7 +137,7 @@ impl Api {
                 } else {
                     StatusCode::OK
                 };
-                let mut response = json_response(status, data);
+                let mut response = encoded_response(status, data);
                 if verb == "GET" {
                     response
                         .headers_mut()
@@ -159,6 +166,10 @@ pub(super) fn error(status: StatusCode, message: &str) -> Response {
 }
 
 pub(super) fn json_response(status: StatusCode, data: Data) -> Response {
+    encoded_response(status, data.to_string())
+}
+
+fn encoded_response(status: StatusCode, data: String) -> Response {
     (
         status,
         [
@@ -166,7 +177,7 @@ pub(super) fn json_response(status: StatusCode, data: Data) -> Response {
             (header::CACHE_CONTROL, "private, no-store"),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
-        data.to_string(),
+        data,
     )
         .into_response()
 }

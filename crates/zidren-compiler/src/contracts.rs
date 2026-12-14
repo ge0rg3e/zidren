@@ -101,7 +101,22 @@ struct Schema {
 }
 
 impl Schema {
+    fn output(&mut self, file: &File, handler: &ItemFn) -> Shape {
+        if let ReturnType::Type(_, ty) = &handler.sig.output
+            && let Type::Path(path) = ty.as_ref()
+            && let Some(segment) = path.path.segments.last()
+            && segment.ident == "Result"
+            && let Some(result) = first_type(segment)
+        {
+            return self.shape(file, result, true);
+        }
+        Shape::Unknown
+    }
+
     fn shape(&mut self, file: &File, ty: &Type, output: bool) -> Shape {
+        if let Type::Reference(reference) = ty {
+            return self.shape(file, &reference.elem, output);
+        }
         let Type::Path(path) = ty else {
             return Shape::Unknown;
         };
@@ -239,31 +254,26 @@ struct Contract {
 pub struct Contracts {
     routes: Vec<String>,
     handlers: BTreeMap<String, Option<Contract>>,
+    reads: BTreeMap<String, Shape>,
 }
 
 impl Contracts {
     pub fn insert(&mut self, route: &str, source: &str) -> Result<()> {
         let file = syn::parse_file(source)?;
         let mut schema = Schema::default();
-        let contract = if let Some(args) = server_arguments(&file)? {
+        let args = server_arguments(&file)?;
+        if let Some(get) = function(&file, "get") {
+            let output = schema.output(&file, get);
+            if output != Shape::Unknown {
+                self.reads.insert(route.into(), output);
+            }
+        }
+        let contract = if let Some(args) = args {
             let inputs = args
                 .into_iter()
                 .map(|(key, t)| (key, schema.shape(&file, t, false)))
                 .collect();
-            let output = match &function(&file, "call").unwrap().sig.output {
-                ReturnType::Type(_, ty) => match ty.as_ref() {
-                    Type::Path(p) => p
-                        .path
-                        .segments
-                        .last()
-                        .filter(|s| s.ident == "Result")
-                        .and_then(first_type)
-                        .map(|t| schema.shape(&file, t, true))
-                        .unwrap_or_default(),
-                    _ => Shape::Unknown,
-                },
-                _ => Shape::Unknown,
-            };
+            let output = schema.output(&file, function(&file, "call").unwrap());
             Some(Contract { inputs, output })
         } else if function(&file, "post").is_some() {
             None // Ordinary JSON POST handlers have no named argument contract.
@@ -283,6 +293,17 @@ impl Contracts {
             .routes
             .partition_point(|r| zidren_router::priority(r) < key);
         self.routes.insert(at, route.into());
+    }
+
+    fn resource(&self, path: &str) -> Option<&Shape> {
+        // A placeholder in the query never changes which route handles the GET.
+        // A path placeholder can select a more specific static route at runtime.
+        let path = path.split('?').next()?;
+        if self.reads.is_empty() || path.contains('{') {
+            return None;
+        }
+        let (route, _) = zidren_router::resolve(&self.routes, &zidren_router::decode(path)?)?;
+        self.reads.get(route)
     }
 
     fn resolve(&self, path: &str) -> Result<Option<&Contract>, String> {
@@ -308,12 +329,32 @@ impl Contracts {
 pub(super) struct Types<'a> {
     pub contracts: Option<&'a Contracts>,
     calls: BTreeMap<String, (&'a Contract, String)>,
+    has_requests: bool,
     vars: BTreeMap<String, Shape>,
 }
 
 impl Types<'_> {
-    pub fn has_servers(&self) -> bool {
-        !self.calls.is_empty()
+    pub fn has_requests(&self) -> bool {
+        self.has_requests
+    }
+
+    fn request(&mut self, name: &str, output: Shape) {
+        self.has_requests = true;
+        self.vars.insert(
+            name.into(),
+            Shape::Record(Arc::new(BTreeMap::from([
+                ("data".into(), output),
+                ("loading".into(), Shape::Boolean),
+                ("error".into(), Shape::Text),
+                ("status".into(), Shape::Integer),
+            ]))),
+        );
+    }
+
+    pub fn resource(&mut self, name: &str, path: &str) {
+        if let Some(output) = self.contracts.and_then(|c| c.resource(path)) {
+            self.request(name, output.clone());
+        }
     }
 
     pub fn server(&mut self, name: &str, path: &str) -> Result<(), String> {
@@ -321,15 +362,7 @@ impl Types<'_> {
             && let Some(target) = contracts.resolve(path)?
         {
             self.calls.insert(name.into(), (target, path.into()));
-            self.vars.insert(
-                name.into(),
-                Shape::Record(Arc::new(BTreeMap::from([
-                    ("data".into(), target.output.clone()),
-                    ("loading".into(), Shape::Boolean),
-                    ("error".into(), Shape::Text),
-                    ("status".into(), Shape::Integer),
-                ]))),
-            );
+            self.request(name, target.output.clone());
         }
         Ok(())
     }
@@ -368,9 +401,9 @@ impl Types<'_> {
     }
 
     pub fn awaited(&mut self, request: &str, branch: &str, name: &str) {
-        if let Some((contract, _)) = self.calls.get(request) {
+        if let Some(Shape::Record(state)) = self.vars.get(request) {
             let shape = match branch {
-                "then" => contract.output.clone(),
+                "then" => state["data"].clone(),
                 "catch" => Shape::Record(Arc::new(BTreeMap::from([
                     ("message".into(), Shape::Text),
                     ("status".into(), Shape::Integer),
@@ -382,7 +415,7 @@ impl Types<'_> {
     }
 
     pub fn each(&mut self, name: &str, list: &Expr) -> Result<(), String> {
-        if self.has_servers()
+        if self.has_requests()
             && let Shape::List(inner) = self.infer(list)?
         {
             self.vars.insert(name.into(), *inner);
@@ -397,7 +430,7 @@ impl Types<'_> {
         self.vars.remove(name);
     }
     pub fn declare(&mut self, name: &str, value: &Expr) {
-        if self.contracts.is_some_and(|c| !c.handlers.is_empty()) {
+        if self.has_requests || self.contracts.is_some_and(|c| !c.handlers.is_empty()) {
             self.vars
                 .insert(name.into(), self.infer(value).unwrap_or_default());
         }
@@ -477,8 +510,8 @@ pub fn response_fields(
         let _ = parser.nodes(0, true);
     }
     let first = names.next()?;
-    if parser.types.calls.contains_key(first) && names.clone().next().is_none() {
-        return None; // Include .call() via normal request completion.
+    if parser.requests.contains_key(first) && names.clone().next().is_none() {
+        return None; // Include methods via normal request completion.
     }
     let mut shape = parser.types.vars.get(first)?;
     for name in names {
