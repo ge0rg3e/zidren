@@ -9,10 +9,13 @@ import subprocess
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
 
 from playwright.sync_api import expect, sync_playwright
 from smoke import serve
@@ -64,6 +67,8 @@ class Provider(BaseHTTPRequestHandler):
             assert fields == expected
             data = {"id": "bps_demo", "url": PORTAL}
         elif path.path == "/v1/subscriptions":
+            if self.server.slow:
+                time.sleep(0.35)
             if self.server.unavailable:
                 self.send_error(503)
                 return
@@ -240,6 +245,23 @@ def check(page, base, remote, db):
         count = len(remote.calls)
         assert request.get(pro).status == 422
         assert len(remote.calls) == count + 1
+        conn.execute("UPDATE zidren_stripe_snapshots SET synced=0")
+        conn.commit()
+        cookies = "; ".join(c["name"] + "=" + c["value"] for c in page.context.cookies(base))
+
+        def concurrent_check(_):
+            try:
+                with urlopen(Request(pro, headers={"Cookie": cookies}), timeout=15) as result:
+                    return result.status
+            except HTTPError as error:
+                return error.code
+
+        remote.slow = True
+        count = len(remote.calls)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            statuses = list(pool.map(concurrent_check, range(3)))
+        assert statuses == [422] * 3, statuses
+        assert len(remote.calls) == count + 1
         assert conn.execute("SELECT COUNT(*) FROM zidren_stripe_trials").fetchone() == (1,)
 
 
@@ -247,6 +269,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Provider) as remote:
         remote.calls, remote.active, remote.pending = [], False, False
         remote.status, remote.price, remote.unavailable = "active", "price_pro", False
+        remote.slow = False
         remote.trial_end = int(time.time()) + 3600
         threading.Thread(target=remote.serve_forever, daemon=True).start()
         root = Path(tmp)

@@ -2,6 +2,21 @@
 use super::*;
 use crate::{auth::random_token, invalid};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, Weak};
+
+// Serialize refreshes for one customer without holding a database transaction
+// over HTTP. Revisions still protect against writers in other server processes.
+fn customer_lock(customer: &str) -> Arc<Mutex<()>> {
+    static LOCKS: Mutex<BTreeMap<String, Weak<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+    let mut locks = LOCKS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(lock) = locks.get(customer).and_then(Weak::upgrade) {
+        return lock;
+    }
+    locks.retain(|_, entry| entry.strong_count() != 0);
+    let lock = Arc::new(Mutex::new(()));
+    locks.insert(customer.to_owned(), Arc::downgrade(&lock));
+    lock
+}
 
 pub struct Payments<'a>(Stripe<'a>);
 
@@ -12,10 +27,30 @@ impl Context {
 }
 
 impl Stripe<'_> {
-    // Stamp the request before HTTP. A slower response cannot overwrite a newer sync.
     pub(super) fn sync_customer(&self, customer: &str) -> Result<Vec<Subscription>> {
+        self.read_subscriptions(customer, false)
+    }
+
+    fn read_subscriptions(&self, customer: &str, allow_cached: bool) -> Result<Vec<Subscription>> {
         let mode = i64::from(live(&key()?));
+        let lock = customer_lock(customer);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let db = self.ctx.identity();
+        // Another request may have populated the cache while we waited.
+        if allow_cached
+            && let Some(payload) = db
+                .query_row(
+                    "SELECT payload FROM zidren_stripe_snapshots
+             WHERE customer_id=?1 AND live=?2 AND synced>unixepoch()-3600",
+                    (customer, mode),
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?
+        {
+            return serde_json::from_str(&payload)
+                .map_err(|_| Error::Internal("Corrupt subscription snapshot.".into()));
+        }
+        // Stamp the request before HTTP. A slower response cannot overwrite a newer sync.
         let revision = random_token();
         db.execute(
             "INSERT OR IGNORE INTO zidren_stripe_snapshots(customer_id,live,revision,payload,synced)
@@ -262,23 +297,7 @@ impl Payments<'_> {
         let Some(customer) = self.0.existing_customer(false)? else {
             return Ok(vec![]);
         };
-        let mode = i64::from(live(&key()?));
-        let row: Option<String> = self
-            .0
-            .ctx
-            .identity()
-            .query_row(
-                "SELECT payload FROM zidren_stripe_snapshots
-             WHERE customer_id=?1 AND live=?2 AND synced>unixepoch()-3600",
-                (&customer, mode),
-                |r| r.get(0),
-            )
-            .optional()?;
-        let subscriptions = match row {
-            Some(payload) => serde_json::from_str::<Vec<Subscription>>(&payload)
-                .map_err(|_| Error::Internal("Corrupt subscription snapshot.".into()))?,
-            None => self.0.sync_customer(&customer)?,
-        };
+        let subscriptions = self.0.read_subscriptions(&customer, true)?;
         granted(&configured("ZIDREN_STRIPE_PLANS")?, &subscriptions, now()?)
     }
 
@@ -344,7 +363,6 @@ mod tests {
     #[tokio::test]
     async fn billing_scope_checks_membership_and_session_each_time() {
         use crate::{Orm, Params, Query, db, mail::Mailer};
-        use std::sync::Arc;
         let file = tempfile::NamedTempFile::new().unwrap();
         db::migrate(file.path(), &[]).unwrap();
         let mut ctx = Context::start(
