@@ -123,7 +123,10 @@ pub fn load(root: &Path) -> Result<Site> {
         if path.ends_with("api.rs") {
             let route = format!("/{}", relative(&routes, path.parent().unwrap())?);
             validate_pattern(&route)?;
-            ensure!(route != "/_zidren/events", "Reserved API route {route}");
+            ensure!(
+                !matches!(route.as_str(), "/_zidren/events" | "/_zidren/csrf"),
+                "Reserved API route {route}"
+            );
             site.routes.push(route);
             continue;
         }

@@ -27,6 +27,13 @@ impl Api {
         self.write("POST", handler)
     }
 
+    pub fn function<T: DeserializeOwned + 'static, R: serde::Serialize + 'static>(
+        self,
+        handler: fn(&Context, T) -> Result<R>,
+    ) -> Self {
+        self.write("POST", handler)
+    }
+
     pub fn put<T: DeserializeOwned + 'static>(
         self,
         handler: fn(&Context, T) -> Result<Data>,
@@ -41,10 +48,10 @@ impl Api {
         self.write("PATCH", handler)
     }
 
-    fn write<T: DeserializeOwned + 'static>(
+    fn write<T: DeserializeOwned + 'static, R: serde::Serialize + 'static>(
         mut self,
         method: &'static str,
-        handler: fn(&Context, T) -> Result<Data>,
+        handler: fn(&Context, T) -> Result<R>,
     ) -> Self {
         self.0.insert(
             method,
@@ -56,7 +63,8 @@ impl Api {
                         Error::BadJson
                     }
                 })?;
-                handler(ctx, input)
+                serde_json::to_value(handler(ctx, input)?)
+                    .map_err(|e| Error::Internal(e.to_string()))
             }),
         );
         self

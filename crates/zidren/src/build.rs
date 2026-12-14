@@ -368,6 +368,42 @@ if dev || migrate{
             if path.ends_with("api.rs") {
                 let mut api = String::from("zidren_actions::Api::default()");
                 let mut found = false;
+                if defines("call") {
+                    ensure!(
+                        !defines("post"),
+                        "Choose either pub fn call or pub fn post in {}",
+                        path.display()
+                    );
+                    let input = module
+                        .items
+                        .iter()
+                        .find_map(|item| match item {
+                            syn::Item::Fn(f) if f.sig.ident == "call" => Some(&f.sig.inputs),
+                            _ => None,
+                        })
+                        .context("Missing server function")?;
+                    ensure!(!input.is_empty(), "call requires a Context argument");
+                    let mut args = String::new();
+                    for arg in input.iter().skip(1) {
+                        let syn::FnArg::Typed(field) = arg else {
+                            anyhow::bail!("Expected named server arguments")
+                        };
+                        let syn::Pat::Ident(name) = field.pat.as_ref() else {
+                            anyhow::bail!("Expected named server arguments")
+                        };
+                        let name = name.ident.to_string();
+                        write!(
+                            args,
+                            ",serde_json::from_value(fields.remove({name:?}).ok_or_else(bad)?).map_err(|_| bad())?"
+                        )?;
+                    }
+                    let count = input.len() - 1;
+                    write!(
+                        api,
+                        ".function(|ctx,mut input:zidren_actions::Data|{{let bad=||zidren_actions::invalid(\"Check the submitted fields.\");let fields=input.as_object_mut().ok_or_else(bad)?;if fields.len()!={count}{{return Err(bad())}}page{i}::call(ctx{args})}})"
+                    )?;
+                    found = true;
+                }
                 for method in ["get", "post", "put", "patch", "delete"] {
                     if defines(method) {
                         write!(api, ".{method}(page{i}::{method})")?;
@@ -376,7 +412,7 @@ if dev || migrate{
                 }
                 ensure!(
                     found,
-                    "{} requires a public get, post, put, patch or delete function",
+                    "{} requires a public get, call, post, put, patch or delete function",
                     path.display()
                 );
                 writeln!(src, "apis.insert({route:?}.into(),{api});")?;

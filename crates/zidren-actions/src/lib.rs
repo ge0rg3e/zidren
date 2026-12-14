@@ -134,6 +134,17 @@ impl App {
         let Some(path) = decode(uri.path()) else {
             return Ok(StatusCode::BAD_REQUEST.into_response());
         };
+        if path == "/_zidren/csrf" {
+            if method != Method::GET || headers.get("x-zidren-request").is_none_or(|v| v != "1") {
+                return Err(Error::Forbidden);
+            }
+            let ctx = self.context(Params::new(), uri, headers, false)?;
+            return Ok(finish(
+                api::json_response(StatusCode::OK, json!({"csrf":ctx.csrf()})),
+                &ctx,
+                self.secure,
+            ));
+        }
         if let Some(route) = path.strip_prefix("/_zidren/auth/") {
             if let Some(endpoint) = self.auth_api.endpoint(route) {
                 return Ok(
