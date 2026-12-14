@@ -64,6 +64,7 @@ fn handlers(root: &Path) -> Result<Vec<PathBuf>> {
 pub fn has_backend(root: &Path) -> Result<bool> {
     // Let the live compiler report invalid templates in the browser as usual.
     Ok(root.join("app/jobs.rs").is_file()
+        || root.join("app/schedule.rs").is_file()
         || root.join("app/middleware.rs").is_file()
         || !handlers(root)?.is_empty()
         || super::load(root).is_ok_and(|s| !s.auth_routes.is_empty()))
@@ -82,6 +83,11 @@ fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> 
     let servers = handlers(&root)?;
     let middleware = root.join("app/middleware.rs");
     let jobs = root.join("app/jobs.rs");
+    let schedule = root.join("app/schedule.rs");
+    ensure!(
+        !schedule.is_file() || jobs.is_file(),
+        "app/schedule.rs requires app/jobs.rs. Run zidren make jobs first."
+    );
     let native = jobs.is_file()
         || middleware.is_file()
         || !servers.is_empty()
@@ -213,6 +219,17 @@ version="2"
             &dir.join("zidren-actions/src/jobs.rs"),
             include_str!("../../zidren-actions/src/jobs.rs"),
         )?;
+        write(
+            &dir.join("zidren-actions/src/jobs/schedule.rs"),
+            include_str!("../../zidren-actions/src/jobs/schedule.rs"),
+        )?;
+        if schedule.is_file() {
+            writeln!(
+                src,
+                "#[path={:?}] mod schedule;",
+                schedule.to_str().context("Expected UTF-8 path")?
+            )?;
+        }
         if jobs.is_file() {
             writeln!(
                 src,
@@ -371,6 +388,27 @@ version="2"
         src.push_str("use std::sync::Arc;\nuse zidren_server::Site;\n#[allow(unused_imports)] use zidren_runtime::{Op,Expr,Value};\n");
     }
     src.push_str("#[tokio::main]\nasync fn main()->Result<(),Box<dyn std::error::Error>>{\n");
+    if schedule.is_file() {
+        src.push_str(
+            r#"
+let mut plan = zidren_actions::Schedule::default();
+schedule::schedule(&mut plan)?;
+if std::env::args().nth(1).as_deref()==Some("schedule") {
+    match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
+        [cmd] if cmd=="list" => { print!("{}",plan.list()); return Ok(()) },
+        [cmd] if cmd=="run" => (),
+        _ => return Err("Use schedule list or schedule run".into()),
+    }
+}
+"#,
+        );
+    } else {
+        src.push_str(r#"if std::env::args().nth(1).as_deref()==Some("schedule"){return Err("Create app/schedule.rs first.".into())}
+"#);
+        if jobs.is_file() {
+            src.push_str("let plan = zidren_actions::Schedule::default();\n");
+        }
+    }
     if native {
         src.push_str(r#"
 let db=std::env::var_os("ZIDREN_DB").map(std::path::PathBuf::from).unwrap_or_else(||std::path::PathBuf::from(".zidren/app.sqlite3"));
@@ -441,18 +479,22 @@ if dev || migrate{
         );
         if jobs.is_file() {
             src.push_str(r#"
+if command.as_deref()==Some("schedule") {
+    println!("Queued {} scheduled jobs.",plan.run(db,orm).await?);
+    return Ok(());
+}
 if command.as_deref()==Some("worker") {
     let once=match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
         []=>false, [flag] if flag=="--once"=>true, _=>return Err("Use worker [--once]".into())
     };
-    zidren_actions::jobs::worker(db,orm,jobs::handle,once).await?;
+    zidren_actions::jobs::scheduled_worker(db,orm,jobs::handle,once,plan).await?;
     return Ok(());
 }
 if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
     let (path,pool)=(db.clone(),orm.clone());
     tokio::spawn(async move {
         loop {
-            if zidren_actions::jobs::worker(path.clone(),pool.clone(),jobs::handle,false).await.is_err() {
+            if zidren_actions::jobs::scheduled_worker(path.clone(),pool.clone(),jobs::handle,false,plan.clone()).await.is_err() {
                 eprintln!("Job worker unavailable. Check your database and migrations. Retrying in 5 seconds.");
                 tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             }

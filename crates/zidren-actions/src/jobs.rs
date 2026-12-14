@@ -10,6 +10,9 @@ use std::{
     time::Duration,
 };
 
+pub mod schedule;
+pub use schedule::{Schedule, ScheduleStatus};
+
 const MAX_JSON: usize = 16 * 1024;
 const LEASE_SECONDS: i64 = 300;
 const DUE: &str = "SELECT job_id FROM zidren_jobs
@@ -92,30 +95,16 @@ impl Jobs<'_> {
 
     /// Enqueue a server-selected job. Unauthenticated server calls create unowned jobs.
     pub fn dispatch(&self, name: &str, payload: Data) -> Result<String> {
-        if !(1..=80).contains(&name.len())
-            || !name
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_'))
-        {
-            return Err(invalid("Invalid job name."));
-        }
-        if !(0..=2_592_000).contains(&self.delay) || !(1..=10).contains(&self.attempts) {
-            return Err(invalid(
-                "Choose 1 to 10 attempts and a delay of up to 30 days.",
-            ));
-        }
-        let input = payload.to_string();
-        if input.len() > MAX_JSON || serde_json::from_str::<Data>(&input).is_err() {
-            return Err(invalid("Invalid job payload or JSON exceeds 16 KiB."));
-        }
+        let input = validate(name, &payload, self.attempts, self.delay)?;
         let user = self.ctx.user.as_ref().map(|_| self.owner()).transpose()?;
-        let id = random_token();
-        self.ctx.identity().execute(
-            "INSERT INTO zidren_jobs(job_id,user_id,job_name,payload,status,attempts,max_attempts,created,run_at)
-             VALUES(?1,?2,?3,?4,'queued',0,?5,unixepoch(),unixepoch()+?6)",
-            params![id,user,name,input,self.attempts,self.delay],
-        )?;
-        Ok(id)
+        enqueue(
+            self.ctx.identity(),
+            user,
+            name,
+            &input,
+            self.attempts,
+            self.delay,
+        )
     }
 
     pub fn get(&self, id: &str) -> Result<JobStatus> {
@@ -164,6 +153,46 @@ impl Jobs<'_> {
         }
         Ok(())
     }
+}
+
+fn valid_name(name: &str) -> bool {
+    (1..=80).contains(&name.len())
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_'))
+}
+
+fn validate(name: &str, payload: &Data, attempts: i64, delay: i64) -> Result<String> {
+    if !valid_name(name) {
+        return Err(invalid("Invalid job name."));
+    }
+    if !(0..=2_592_000).contains(&delay) || !(1..=10).contains(&attempts) {
+        return Err(invalid(
+            "Choose 1 to 10 attempts and a delay of up to 30 days.",
+        ));
+    }
+    let input = payload.to_string();
+    if input.len() > MAX_JSON || serde_json::from_str::<Data>(&input).is_err() {
+        return Err(invalid("Invalid job payload or JSON exceeds 16 KiB."));
+    }
+    Ok(input)
+}
+
+fn enqueue(
+    db: crate::identity::Identity<'_>,
+    user: Option<i64>,
+    name: &str,
+    input: &str,
+    attempts: i64,
+    delay: i64,
+) -> Result<String> {
+    let id = random_token();
+    db.execute(
+            "INSERT INTO zidren_jobs(job_id,user_id,job_name,payload,status,attempts,max_attempts,created,run_at)
+             VALUES(?1,?2,?3,?4,'queued',0,?5,unixepoch(),unixepoch()+?6)",
+            params![id,user,name,input,attempts,delay],
+        )?;
+    Ok(id)
 }
 
 struct Claim {
@@ -282,12 +311,27 @@ fn context(path: &Path, orm: Orm) -> Result<Context> {
 
 /// Run the application's handler outside the request and without a signed-in session.
 pub async fn worker(path: PathBuf, orm: Orm, handler: Handler, once: bool) -> Result<()> {
+    scheduled_worker(path, orm, handler, once, Schedule::default()).await
+}
+
+/// Check recurring jobs before claiming work. Handlers never run inside the schedule transaction.
+pub async fn scheduled_worker(
+    path: PathBuf,
+    orm: Orm,
+    handler: Handler,
+    once: bool,
+    schedule: Schedule,
+) -> Result<()> {
+    let schedule = Arc::new(schedule);
     let mut cleanup = std::time::Instant::now();
+    let mut check = cleanup;
     loop {
         let db = path.clone();
         let pool = orm.clone();
         let prune = std::time::Instant::now() >= cleanup;
-        let worked = tokio::task::spawn_blocking(move || {
+        let due =
+            (!schedule.is_empty() && std::time::Instant::now() >= check).then(|| schedule.clone());
+        let (worked, next) = tokio::task::spawn_blocking(move || {
             let ctx = context(&db, pool)?;
             if prune {
                 ctx.identity().execute(
@@ -295,7 +339,8 @@ pub async fn worker(path: PathBuf, orm: Orm, handler: Handler, once: bool) -> Re
                     [],
                 )?;
             }
-            process(&ctx, handler)
+            let next = due.map(|s| s.tick(&ctx)).transpose()?;
+            Ok::<_, Error>((process(&ctx, handler)?, next))
         })
         .await
         .map_err(|_| Error::Internal("Worker stopped.".into()))??;
@@ -304,6 +349,9 @@ pub async fn worker(path: PathBuf, orm: Orm, handler: Handler, once: bool) -> Re
         }
         if prune {
             cleanup = std::time::Instant::now() + Duration::from_secs(3600);
+        }
+        if let Some((deadline, _)) = next {
+            check = deadline;
         }
         if !worked {
             tokio::time::sleep(Duration::from_millis(750)).await;
@@ -316,7 +364,7 @@ mod tests {
     use super::*;
     use crate::json;
 
-    fn setup() -> (tempfile::NamedTempFile, Context) {
+    pub(super) fn setup() -> (tempfile::NamedTempFile, Context) {
         let file = tempfile::NamedTempFile::new().unwrap();
         db::migrate(file.path(), &[]).unwrap();
         let ctx = context(file.path(), Orm::test_pool()).unwrap();

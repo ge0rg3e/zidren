@@ -61,6 +61,21 @@ async fn remote_identity() {
         let later = a.jobs().delay(60).dispatch("count", crate::json!({})).unwrap();
         a.jobs().cancel(&later).unwrap();
         assert_eq!(a.jobs().get(&later).unwrap().status, "cancelled");
+        let mut plan = crate::Schedule::default();
+        plan.job("sync", crate::json!({"n": 7})).key(&id).every(300).unwrap();
+        let worker = start(None);
+        assert_eq!(plan.tick(&worker).unwrap().1, 0);
+        worker.identity().execute("UPDATE zidren_schedules SET next_at=unixepoch()-1 WHERE schedule_key=?1", [&id]).unwrap();
+        assert_eq!(plan.tick(&worker).unwrap().1, 1);
+        assert_eq!(plan.tick(&worker).unwrap().1, 0);
+        assert!(crate::jobs::process(&worker, |_,job| {
+            assert!(job.user_id.is_none());
+            assert_eq!(job.payload["n"], 7);
+            Ok(crate::json!("done"))
+        }).unwrap());
+        let state = worker.jobs().schedule_status(&id).unwrap().unwrap();
+        assert_eq!(state.dispatches, 1);
+        assert_eq!(state.last_status.as_deref(), Some("completed"));
         let customer = format!("cus_{id}");
         let account = a.require_user().unwrap().id;
         crate::stripe::merchant::check_operation_storage(&a, &id);

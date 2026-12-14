@@ -13,7 +13,7 @@ pub use form::{Form, Rule, Upload};
 pub use storage::{ImageFormat, Storage, StoredFile};
 pub mod identity;
 pub mod jobs;
-pub use jobs::{Job, JobStatus, Jobs};
+pub use jobs::{Job, JobStatus, Jobs, Schedule, ScheduleStatus};
 mod mail;
 mod middleware;
 pub use middleware::{Middleware, Request};
