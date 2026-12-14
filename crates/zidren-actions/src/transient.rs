@@ -20,6 +20,7 @@ pub(crate) fn now() -> i64 {
         .as_secs() as i64
 }
 
+#[cfg(not(feature = "database"))]
 pub struct Context {
     pub params: Params,
     pub query: Query,
@@ -122,7 +123,11 @@ impl State {
     }
 }
 
+#[cfg(not(feature = "database"))]
 impl Context {
+    pub(super) fn state(&self) -> Option<&State> {
+        Some(&self.state)
+    }
     pub(crate) fn worker(state: State) -> Self {
         Self {
             params: Params::new(),
@@ -174,6 +179,7 @@ impl Context {
     }
 }
 
+#[cfg(not(feature = "database"))]
 fn cookie(secure: bool) -> &'static str {
     if secure {
         "__Host-zidren-http"
@@ -182,6 +188,7 @@ fn cookie(secure: bool) -> &'static str {
     }
 }
 
+#[cfg(not(feature = "database"))]
 impl App {
     pub(super) fn context(
         &self,
@@ -215,6 +222,7 @@ impl App {
     }
 }
 
+#[cfg(not(feature = "database"))]
 pub(super) fn finish(mut response: Response, ctx: &Context, secure: bool) -> Response {
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
@@ -235,6 +243,7 @@ pub(super) fn finish(mut response: Response, ctx: &Context, secure: bool) -> Res
     response
 }
 
+#[cfg(not(feature = "database"))]
 pub async fn serve_http(
     site: LiveSite,
     addr: &str,

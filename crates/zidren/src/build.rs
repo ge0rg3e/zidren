@@ -73,21 +73,25 @@ pub fn has_backend(root: &Path) -> Result<bool> {
 /// Existing handlers keep their database contract. HTTP-only projects opt into
 /// memory by using HttpContext on every public entry point.
 pub fn state_driver(root: &Path, site: &Site) -> Result<StateDriver> {
+    Ok(state_config(root, site)?.0)
+}
+
+/// Identity tables are separate from the cache and jobs driver.
+pub fn uses_database(root: &Path, site: &Site) -> Result<bool> {
+    Ok(state_config(root, site)?.1)
+}
+
+fn state_config(root: &Path, site: &Site) -> Result<(StateDriver, bool)> {
     let explicit = super::config(root)?.state;
-    if explicit == Some(StateDriver::Database) {
-        return Ok(StateDriver::Database);
-    }
-    let needs_db = !site.auth_routes.is_empty()
+    if explicit == Some(StateDriver::Database)
+        || !site.auth_routes.is_empty()
         || !site.upload_routes.is_empty()
-        || files(&root.join("database"))?
-            .iter()
-            .any(|p| p.extension().is_some_and(|s| s == "sql"));
-    if needs_db {
-        ensure!(
-            explicit.is_none(),
-            "Authentication, payments, uploads and SQL migrations require state = \"database\" in zidren.toml"
-        );
-        return Ok(StateDriver::Database);
+        || files(&root.join("database/migrations"))?
+            .into_iter()
+            .chain(files(&root.join("database/orm"))?)
+            .any(|p| p.extension().is_some_and(|s| s == "sql"))
+    {
+        return Ok((explicit.unwrap_or(StateDriver::Database), true));
     }
     let mut files = handlers(root)?;
     files.extend(
@@ -106,11 +110,7 @@ pub fn state_driver(root: &Path, site: &Site) -> Result<StateDriver> {
             }
             let name = f.sig.ident.to_string();
             if name == "webhook" && path.ends_with("api.rs") {
-                ensure!(
-                    explicit.is_none(),
-                    "Stripe webhooks require state = \"database\" in zidren.toml"
-                );
-                return Ok(StateDriver::Database);
+                return Ok((explicit.unwrap_or(StateDriver::Database), true));
             }
             if explicit.is_some()
                 || !matches!(
@@ -132,11 +132,11 @@ pub fn state_driver(root: &Path, site: &Site) -> Result<StateDriver> {
                 matches!(arg.ty.as_ref(),syn::Type::Reference(r) if
                     matches!(r.elem.as_ref(),syn::Type::Path(p) if p.path.segments.last().is_some_and(|s|s.ident=="HttpContext"))));
             if !http {
-                return Ok(StateDriver::Database);
+                return Ok((StateDriver::Database, true));
             }
         }
     }
-    Ok(explicit.unwrap_or(StateDriver::Memory))
+    Ok((explicit.unwrap_or(StateDriver::Memory), false))
 }
 
 pub fn backend(root: &Path, mode: Mode) -> Result<PathBuf> {
@@ -161,8 +161,7 @@ fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> 
         || middleware.is_file()
         || !servers.is_empty()
         || !site.auth_routes.is_empty();
-    let driver = state_driver(&root, site)?;
-    let database = driver == StateDriver::Database;
+    let (driver, database) = state_config(&root, site)?;
     let dev = mode != Mode::Release;
     let dir = root.join(if dev { ".zidren/dev" } else { ".zidren/build" });
     let mut manifest = MANIFEST.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
@@ -177,18 +176,22 @@ path="zidren-actions"
 default-features=false
 "#,
         );
-        manifest.push_str(match driver {
-            StateDriver::Database => {
-                r#"features=["database"]
-[dependencies.sqlx]
+        let features = match (database, driver) {
+            (true, StateDriver::Redis) => "[\"database\", \"redis\"]",
+            (true, _) => "[\"database\"]",
+            (false, StateDriver::Redis) => "[\"redis\"]",
+            _ => "[]",
+        };
+        writeln!(manifest, "features={features}")?;
+        if database {
+            manifest.push_str(
+                r#"[dependencies.sqlx]
 version="0.9.1"
 default-features=false
 features=["derive"]
-"#
-            }
-            StateDriver::Redis => "features=[\"redis\"]\n",
-            StateDriver::Memory => "",
-        });
+"#,
+            );
+        }
         manifest.push_str(
             r#"
 [dependencies.serde]
@@ -577,8 +580,24 @@ if dev || migrate{
 #[allow(unused_mut)] let mut apis=zidren_actions::ApiRoutes::new();
 "#,
         );
+        match driver {
+            StateDriver::Redis => {
+                src.push_str("let orm=orm.with_state(zidren_actions::State::redis()?);\n")
+            }
+            StateDriver::Memory => src.push_str(
+                r#"
+if matches!(command.as_deref(),Some("worker" | "schedule")) {
+    return Err("Memory state is process-local. Start the server to run scheduled jobs.".into())
+}
+let orm=orm.with_state(zidren_actions::State::memory());
+"#,
+            ),
+            StateDriver::Database => {}
+        }
         if jobs.is_file() {
-            src.push_str(r#"
+            if driver != StateDriver::Memory {
+                src.push_str(
+                    r#"
 if command.as_deref()==Some("schedule") {
     println!("Queued {} scheduled jobs.",plan.run(db,orm).await?);
     return Ok(());
@@ -591,11 +610,17 @@ if command.as_deref()==Some("worker") {
     return Ok(());
 }
 if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
+"#,
+                );
+            } else {
+                src.push_str("{\n");
+            }
+            src.push_str(r#"
     let (path,pool)=(db.clone(),orm.clone());
     tokio::spawn(async move {
         loop {
             if zidren_actions::jobs::scheduled_worker(path.clone(),pool.clone(),jobs::handle,false,plan.clone()).await.is_err() {
-                eprintln!("Job worker unavailable. Check your database and migrations. Retrying in 5 seconds.");
+                eprintln!("Job worker unavailable. Check your storage and migrations. Retrying in 5 seconds.");
                 tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             }
         }

@@ -11,7 +11,6 @@ use std::{
     time::Duration,
 };
 
-#[cfg(not(feature = "database"))]
 pub(crate) mod queue;
 #[cfg(not(feature = "database"))]
 pub use queue::run_worker;
@@ -103,7 +102,7 @@ impl Jobs<'_> {
 
     #[cfg(feature = "database")]
     /// Enqueue a server-selected job. Unauthenticated server calls create unowned jobs.
-    pub fn dispatch(&self, name: &str, payload: Data) -> Result<String> {
+    fn sql_dispatch(&self, name: &str, payload: Data) -> Result<String> {
         let input = validate(name, &payload, self.attempts, self.delay)?;
         let user = self.ctx.user.as_ref().map(|_| self.owner()).transpose()?;
         enqueue(
@@ -117,7 +116,7 @@ impl Jobs<'_> {
     }
 
     #[cfg(feature = "database")]
-    pub fn get(&self, id: &str) -> Result<JobStatus> {
+    fn sql_get(&self, id: &str) -> Result<JobStatus> {
         self.ctx
             .identity()
             .query_row(
@@ -131,7 +130,7 @@ impl Jobs<'_> {
     }
 
     #[cfg(feature = "database")]
-    pub fn recent(&self) -> Result<Vec<JobStatus>> {
+    fn sql_recent(&self) -> Result<Vec<JobStatus>> {
         let user = self.owner()?;
         let mut stmt = self.ctx.identity().prepare(
             "SELECT job_id,job_name,status,attempts,max_attempts,created,result_json
@@ -143,7 +142,7 @@ impl Jobs<'_> {
     }
 
     #[cfg(feature = "database")]
-    pub fn cancel(&self, id: &str) -> Result<()> {
+    fn sql_cancel(&self, id: &str) -> Result<()> {
         self.change(
             id,
             "UPDATE zidren_jobs SET status='cancelled',payload='null',finished=unixepoch()
@@ -152,7 +151,7 @@ impl Jobs<'_> {
     }
 
     #[cfg(feature = "database")]
-    pub fn retry(&self, id: &str) -> Result<()> {
+    fn sql_retry(&self, id: &str) -> Result<()> {
         self.change(
             id,
             "UPDATE zidren_jobs SET status='queued',attempts=0,run_at=unixepoch(),finished=NULL
@@ -353,8 +352,12 @@ pub async fn scheduled_worker(
         let prune = std::time::Instant::now() >= cleanup;
         let due =
             (!schedule.is_empty() && std::time::Instant::now() >= check).then(|| schedule.clone());
+        let shared = schedule.clone();
         let (worked, next) = tokio::task::spawn_blocking(move || {
             let ctx = context(&db, pool)?;
+            if let Some(store) = ctx.state() {
+                return Ok((queue::process(&ctx, store, handler, shared.as_ref())?, None));
+            }
             if prune {
                 ctx.identity().execute(
                     "DELETE FROM zidren_jobs WHERE finished<unixepoch()-604800",
@@ -398,6 +401,60 @@ pub(crate) mod tests {
         ctx.db
             .execute("UPDATE zidren_jobs SET run_at=unixepoch()-1", [])
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn account_ownership_with_memory_state() {
+        let (file, mut ctx) = setup();
+        let state = crate::State::memory();
+        ctx.orm = ctx.orm.clone().with_state(state.clone());
+        ctx.register("owner@example.org", "another test password")
+            .unwrap();
+        let owner = ctx.jobs().owner().unwrap();
+        let id = ctx.jobs().dispatch("count", Data::Null).unwrap();
+        let worker = context(file.path(), ctx.orm.clone()).unwrap();
+        assert!(worker.jobs().get(&id).is_err());
+        queue::process(
+            &worker,
+            &state,
+            |ctx, job| {
+                ctx.cache().put("result", json!(job.user_id), 30)?;
+                Ok(json!(job.user_id))
+            },
+            &Schedule::default(),
+        )
+        .unwrap();
+        assert_eq!(ctx.cache().get("result").unwrap(), Some(json!(owner)));
+        assert_eq!(ctx.jobs().get(&id).unwrap().output, json!(owner));
+        let stored: i64 = ctx
+            .db
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM zidren_jobs) + (SELECT COUNT(*) FROM zidren_cache)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, 0);
+        let pending = ctx.jobs().dispatch("count", Data::Null).unwrap();
+        ctx.db
+            .execute(
+                "UPDATE zidren_users SET email='replacement@example.org' WHERE id=?1",
+                [owner],
+            )
+            .unwrap();
+        queue::process(
+            &worker,
+            &state,
+            |_, _| Ok(json!("unexpected")),
+            &Schedule::default(),
+        )
+        .unwrap();
+        assert_eq!(ctx.jobs().get(&pending).unwrap().status, "cancelled");
+        ctx.user.as_mut().unwrap().email = "replacement@example.org".into();
+        assert!(ctx.jobs().get(&id).is_err());
+        ctx.db.execute("DELETE FROM zidren_sessions", []).unwrap();
+        assert!(ctx.jobs().get(&id).is_err());
+        assert!(ctx.jobs().dispatch("count", Data::Null).is_err());
     }
 
     #[tokio::test]

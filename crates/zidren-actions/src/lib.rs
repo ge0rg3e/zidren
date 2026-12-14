@@ -61,10 +61,10 @@ pub use stripe::payments::Payments;
 mod two_factor;
 #[cfg(feature = "database")]
 pub use auth::{Context, User};
-#[cfg(not(feature = "database"))]
 mod transient;
+pub use transient::State;
 #[cfg(not(feature = "database"))]
-pub use transient::{Context, State, serve_http};
+pub use transient::{Context, serve_http};
 /// HTTP-only handlers can use this type in either build.
 pub type HttpContext = Context;
 use axum::{
@@ -122,6 +122,9 @@ pub fn invalid(msg: impl Into<String>) -> Error {
 
 #[cfg(feature = "database")]
 impl Context {
+    fn state(&self) -> Option<&State> {
+        self.orm.1.as_ref()
+    }
     fn can_upload(&self) -> Result<bool> {
         Ok(self.user.is_some() && !self.is_guest()?)
     }

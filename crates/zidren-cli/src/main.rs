@@ -261,7 +261,7 @@ async fn main() -> Result<()> {
                 "Use auth in a template or add server.rs or api.rs under app/routes first"
             );
             ensure!(
-                zidren::state_driver(&root, &load(&root)?)? == zidren::StateDriver::Database,
+                zidren::uses_database(&root, &load(&root)?)?,
                 "This app runs without a database. Set state = \"database\" in zidren.toml to enable database commands."
             );
             let path = zidren::backend(&root, Mode::Dev)?;

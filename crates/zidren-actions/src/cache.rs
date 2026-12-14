@@ -20,14 +20,7 @@ fn key(name: &str) -> Result<String> {
 
 impl Cache<'_> {
     pub fn driver(&self) -> &'static str {
-        #[cfg(feature = "database")]
-        {
-            "database"
-        }
-        #[cfg(not(feature = "database"))]
-        {
-            self.0.state.driver()
-        }
+        self.0.state().map_or("database", crate::State::driver)
     }
 
     /// Replace a value atomically. TTL is in seconds.
@@ -39,6 +32,9 @@ impl Cache<'_> {
         let text = value.to_string();
         if text.len() > 16384 || serde_json::from_str::<Data>(&text).is_err() {
             return Err(invalid("Invalid cache value or JSON exceeds 16 KiB."));
+        }
+        if let Some(state) = self.0.state() {
+            return state.put(&k, &text, seconds);
         }
         #[cfg(feature = "database")]
         {
@@ -55,23 +51,21 @@ impl Cache<'_> {
             Ok(())
         }
         #[cfg(not(feature = "database"))]
-        self.0.state.put(&k, &text, seconds)
+        unreachable!("HTTP contexts always have state")
     }
 
     pub fn get(&self, name: &str) -> Result<Option<Data>> {
         let k = key(name)?;
-        #[cfg(feature = "database")]
-        let text: Option<String> = self
-            .0
-            .identity()
-            .query_row(
-                "SELECT content FROM zidren_cache WHERE cache_key=?1 AND expires>unixepoch()",
-                [k],
-                |r| r.get(0),
-            )
-            .optional()?;
-        #[cfg(not(feature = "database"))]
-        let text = self.0.state.read(&k, false)?;
+        let text: Option<String> = if let Some(state) = self.0.state() {
+            state.read(&k, false)?
+        } else {
+            #[cfg(feature = "database")]
+            {
+                self.0.identity().query_row("SELECT content FROM zidren_cache WHERE cache_key=?1 AND expires>unixepoch()",[k],|r|r.get(0)).optional()?
+            }
+            #[cfg(not(feature = "database"))]
+            unreachable!("HTTP contexts always have state")
+        };
         text.map(|s| {
             serde_json::from_str(&s).map_err(|_| Error::Internal("Invalid cached JSON.".into()))
         })
@@ -80,12 +74,14 @@ impl Cache<'_> {
 
     pub fn forget(&self, name: &str) -> Result<()> {
         let k = key(name)?;
+        if let Some(state) = self.0.state() {
+            state.read(&k, true)?;
+            return Ok(());
+        }
         #[cfg(feature = "database")]
         self.0
             .identity()
             .execute("DELETE FROM zidren_cache WHERE cache_key=?1", [k])?;
-        #[cfg(not(feature = "database"))]
-        self.0.state.read(&k, true)?;
         Ok(())
     }
 }

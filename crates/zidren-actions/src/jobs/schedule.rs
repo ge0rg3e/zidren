@@ -149,6 +149,9 @@ impl Schedule {
     #[cfg(feature = "database")]
     pub async fn run(self, path: PathBuf, orm: Orm) -> Result<usize> {
         tokio::task::spawn_blocking(move || {
+            if let Some(state) = &orm.1 {
+                return self.enqueue_due(state);
+            }
             let ctx = context(&path, orm)?;
             self.tick(&ctx).map(|(_, count)| count)
         })
@@ -240,7 +243,7 @@ pub struct ScheduleStatus {
 #[cfg(feature = "database")]
 impl Jobs<'_> {
     /// Read a server-selected schedule. Authorize the caller before exposing metadata.
-    pub fn schedule_status(&self, key: &str) -> Result<Option<ScheduleStatus>> {
+    pub(super) fn sql_schedule_status(&self, key: &str) -> Result<Option<ScheduleStatus>> {
         Ok(self
             .ctx
             .identity()

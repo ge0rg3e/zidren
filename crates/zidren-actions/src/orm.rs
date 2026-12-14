@@ -12,7 +12,7 @@ use std::{marker::PhantomData, path::Path, time::Duration};
 use url::Url;
 
 #[derive(Clone)]
-pub struct Orm(pub(crate) Pool);
+pub struct Orm(pub(crate) Pool, pub(crate) Option<crate::State>);
 
 #[derive(Clone)]
 pub(crate) enum Pool {
@@ -79,11 +79,17 @@ fn pool<DB: sqlx::Database>() -> PoolOptions<DB> {
 }
 
 impl Orm {
+    /// Keep SQL models and identity storage while routing cache and jobs elsewhere.
+    pub fn with_state(mut self, state: crate::State) -> Self {
+        self.1 = Some(state);
+        self
+    }
     #[cfg(test)]
     pub(crate) fn test_pool() -> Self {
-        Self(Pool::Sqlite(
-            SqlitePool::connect_lazy("sqlite::memory:").unwrap(),
-        ))
+        Self(
+            Pool::Sqlite(SqlitePool::connect_lazy("sqlite::memory:").unwrap()),
+            None,
+        )
     }
 
     pub async fn from_env(sqlite: &Path) -> Result<Self> {
@@ -94,7 +100,7 @@ impl Orm {
                     .filename(sqlite)
                     .foreign_keys(true)
                     .busy_timeout(Duration::from_secs(5));
-                Ok(Self(Pool::Sqlite(pool().connect_lazy_with(options))))
+                Ok(Self(Pool::Sqlite(pool().connect_lazy_with(options)), None))
             }
             Err(_) => Err(fail("Invalid ZIDREN_DATABASE_URL encoding.")),
         }
@@ -119,40 +125,43 @@ impl Orm {
             .filter(|(k, _)| k != "sslmode" && k != "ssl-mode")
             .collect();
         url.query_pairs_mut().clear().extend_pairs(options);
-        Ok(Self(match url.scheme() {
-            "postgres" | "postgresql" => {
-                let opts = url
-                    .as_str()
-                    .parse::<PgConnectOptions>()
-                    .map_err(invalid)?
-                    .ssl_mode(if plain {
-                        PgSslMode::Disable
-                    } else {
-                        PgSslMode::VerifyFull
-                    });
-                Pool::Postgres(pool().connect_with(opts).await.map_err(failed)?)
-            }
-            _ => {
-                let maria = url.scheme() == "mariadb";
-                url.set_scheme("mysql")
-                    .map_err(|_| fail("Invalid MySQL URL."))?;
-                let opts = url
-                    .as_str()
-                    .parse::<MySqlConnectOptions>()
-                    .map_err(invalid)?
-                    .ssl_mode(if plain {
-                        MySqlSslMode::Disabled
-                    } else {
-                        MySqlSslMode::VerifyIdentity
-                    });
-                let pool = pool().connect_with(opts).await.map_err(failed)?;
-                if maria {
-                    Pool::MariaDb(pool)
-                } else {
-                    Pool::Mysql(pool)
+        Ok(Self(
+            match url.scheme() {
+                "postgres" | "postgresql" => {
+                    let opts = url
+                        .as_str()
+                        .parse::<PgConnectOptions>()
+                        .map_err(invalid)?
+                        .ssl_mode(if plain {
+                            PgSslMode::Disable
+                        } else {
+                            PgSslMode::VerifyFull
+                        });
+                    Pool::Postgres(pool().connect_with(opts).await.map_err(failed)?)
                 }
-            }
-        }))
+                _ => {
+                    let maria = url.scheme() == "mariadb";
+                    url.set_scheme("mysql")
+                        .map_err(|_| fail("Invalid MySQL URL."))?;
+                    let opts = url
+                        .as_str()
+                        .parse::<MySqlConnectOptions>()
+                        .map_err(invalid)?
+                        .ssl_mode(if plain {
+                            MySqlSslMode::Disabled
+                        } else {
+                            MySqlSslMode::VerifyIdentity
+                        });
+                    let pool = pool().connect_with(opts).await.map_err(failed)?;
+                    if maria {
+                        Pool::MariaDb(pool)
+                    } else {
+                        Pool::Mysql(pool)
+                    }
+                }
+            },
+            None,
+        ))
     }
 
     pub fn driver(&self) -> &'static str {
@@ -891,7 +900,7 @@ mod tests {
     #[tokio::test]
     async fn sqlite_models_and_migrations() {
         let db = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        exercise(Orm(Pool::Sqlite(db))).await;
+        exercise(Orm(Pool::Sqlite(db), None)).await;
     }
 
     #[tokio::test]

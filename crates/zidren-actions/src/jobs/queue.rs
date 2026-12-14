@@ -1,9 +1,11 @@
-//! Bounded application queues for memory and Redis. No identity data is stored.
+//! Bounded application queues for memory and Redis. Ownership is checked by the request context.
 use super::*;
 use crate::{State, transient::random_token};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
+#[cfg(not(feature = "database"))]
 use std::sync::Arc;
+#[cfg(not(feature = "database"))]
 use std::time::Duration;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -12,14 +14,29 @@ pub(crate) struct Queue {
     schedules: BTreeMap<String, Cursor>,
 }
 
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+enum Owner {
+    Account(i64, String),
+    Browser(String),
+}
+
 #[derive(Serialize, Deserialize)]
 struct Record {
     info: JobStatus,
-    owner: Option<String>,
+    owner: Option<Owner>,
     input: Data,
     due: i64,
     claim: Option<String>,
     finished: Option<i64>,
+}
+
+impl Record {
+    fn cancel(&mut self, now: i64) {
+        self.info.status = "cancelled".into();
+        self.input = Data::Null;
+        self.claim = None;
+        self.finished = Some(now);
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -35,7 +52,7 @@ impl Queue {
     fn insert(
         &mut self,
         now: i64,
-        owner: Option<String>,
+        owner: Option<Owner>,
         name: &str,
         input: Data,
         delay: i64,
@@ -117,7 +134,7 @@ impl Queue {
         Ok(count)
     }
 
-    fn claim(&mut self, now: i64) -> Option<(Job, String)> {
+    fn claim(&mut self, now: i64) -> Option<(Job, String, Option<Owner>)> {
         self.records
             .retain(|r| r.finished.is_none_or(|t| t + 604800 > now));
         for r in &mut self.records {
@@ -142,12 +159,16 @@ impl Queue {
             Job {
                 id: r.info.id.clone(),
                 name: r.info.name.clone(),
-                user_id: None,
+                user_id: match &r.owner {
+                    Some(Owner::Account(id, _)) => Some(*id),
+                    _ => None,
+                },
                 payload: r.input.clone(),
                 attempt: r.info.attempts,
                 max_attempts: r.info.max_attempts,
             },
             token,
+            r.owner.clone(),
         ))
     }
 
@@ -176,12 +197,39 @@ impl Queue {
 }
 
 impl Jobs<'_> {
+    fn queue_owner(&self) -> Result<Option<Owner>> {
+        #[cfg(feature = "database")]
+        {
+            self.ctx
+                .user
+                .as_ref()
+                .map(|user| {
+                    self.owner()
+                        .map(|id| Owner::Account(id, digest(&user.email)))
+                })
+                .transpose()
+        }
+        #[cfg(not(feature = "database"))]
+        {
+            Ok(self.ctx.owner().map(Owner::Browser))
+        }
+    }
+    fn store(&self) -> Result<&State> {
+        self.ctx
+            .state()
+            .ok_or_else(|| Error::Internal("Missing queue store.".into()))
+    }
     pub fn dispatch(&self, name: &str, payload: Data) -> Result<String> {
+        #[cfg(feature = "database")]
+        if self.ctx.state().is_none() {
+            return self.sql_dispatch(name, payload);
+        }
         validate(name, &payload, self.attempts, self.delay)?;
-        self.ctx.state.queue(|q, now| {
+        let owner = self.queue_owner()?;
+        self.store()?.queue(|q, now| {
             q.insert(
                 now,
-                self.ctx.owner(),
+                owner.clone(),
                 name,
                 payload.clone(),
                 self.delay,
@@ -190,8 +238,8 @@ impl Jobs<'_> {
         })
     }
     fn owned<T>(&self, id: &str, f: impl Fn(&mut Record, i64) -> Result<T>) -> Result<T> {
-        let owner = self.ctx.owner().ok_or(Error::Forbidden)?;
-        self.ctx.state.queue(|q, now| {
+        let owner = self.queue_owner()?.ok_or(Error::Forbidden)?;
+        self.store()?.queue(|q, now| {
             let record = q
                 .records
                 .iter_mut()
@@ -201,11 +249,19 @@ impl Jobs<'_> {
         })
     }
     pub fn get(&self, id: &str) -> Result<JobStatus> {
+        #[cfg(feature = "database")]
+        if self.ctx.state().is_none() {
+            return self.sql_get(id);
+        }
         self.owned(id, |r, _| Ok(r.info.clone()))
     }
     pub fn recent(&self) -> Result<Vec<JobStatus>> {
-        let owner = self.ctx.owner().ok_or(Error::Forbidden)?;
-        self.ctx.state.queue(|q, _| {
+        #[cfg(feature = "database")]
+        if self.ctx.state().is_none() {
+            return self.sql_recent();
+        }
+        let owner = self.queue_owner()?.ok_or(Error::Forbidden)?;
+        self.store()?.queue(|q, _| {
             Ok(q.records
                 .iter()
                 .filter(|r| r.owner.as_ref() == Some(&owner))
@@ -215,17 +271,23 @@ impl Jobs<'_> {
         })
     }
     pub fn cancel(&self, id: &str) -> Result<()> {
+        #[cfg(feature = "database")]
+        if self.ctx.state().is_none() {
+            return self.sql_cancel(id);
+        }
         self.owned(id, |r, now| {
             if r.info.status != "queued" {
                 return Err(Error::NotFound);
             }
-            r.info.status = "cancelled".into();
-            r.input = Data::Null;
-            r.finished = Some(now);
+            r.cancel(now);
             Ok(())
         })
     }
     pub fn retry(&self, id: &str) -> Result<()> {
+        #[cfg(feature = "database")]
+        if self.ctx.state().is_none() {
+            return self.sql_retry(id);
+        }
         self.owned(id, |r, now| {
             if r.info.status != "failed" {
                 return Err(Error::NotFound);
@@ -238,7 +300,11 @@ impl Jobs<'_> {
         })
     }
     pub fn schedule_status(&self, key: &str) -> Result<Option<ScheduleStatus>> {
-        self.ctx.state.queue(|q, now| {
+        #[cfg(feature = "database")]
+        if self.ctx.state().is_none() {
+            return self.sql_schedule_status(key);
+        }
+        self.store()?.queue(|q, now| {
             let Some(cursor) = q.schedules.get(key) else {
                 return Ok(None);
             };
@@ -263,39 +329,76 @@ impl Schedule {
     }
 }
 
-fn process(state: State, handler: Handler, plan: &Schedule) -> Result<bool> {
+pub(super) fn process(
+    ctx: &Context,
+    state: &State,
+    handler: Handler,
+    plan: &Schedule,
+) -> Result<bool> {
     let claimed = state.queue(|q, now| {
         if !plan.is_empty() {
             q.tick(plan, now)?;
         }
         Ok(q.claim(now))
     })?;
-    let Some((job, token)) = claimed else {
+    let Some((job, token, owner)) = claimed else {
         return Ok(false);
     };
-    let ctx = Context::worker(state);
-    let output = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(&ctx, &job)))
+    // A queue outside SQL has no foreign keys. A deleted account's numeric ID
+    // may be reused, so validate the submitting identity again before delivery.
+    let valid = match owner {
+        #[cfg(feature = "database")]
+        Some(Owner::Account(id, hash)) => {
+            let email: Option<String> = ctx
+                .identity()
+                .query_row("SELECT email FROM zidren_users WHERE id=?1", [id], |r| {
+                    r.get(0)
+                })
+                .optional()?;
+            email.is_some_and(|email| digest(&email) == hash)
+        }
+        #[cfg(not(feature = "database"))]
+        Some(Owner::Account(..)) => false,
+        _ => true,
+    };
+    if !valid {
+        state.queue(|q, now| {
+            if let Some(record) = q
+                .records
+                .iter_mut()
+                .find(|r| r.claim.as_ref() == Some(&token))
+            {
+                record.cancel(now);
+            }
+            Ok(())
+        })?;
+        return Ok(true);
+    }
+    let output = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(ctx, &job)))
         .ok()
         .and_then(Result::ok)
         .filter(|v| validate(&job.name, v, 1, 0).is_ok());
     if output.is_none() {
         eprintln!("Job {} attempt {} failed", job.id, job.attempt)
     }
-    ctx.state.queue(|q, now| {
+    state.queue(|q, now| {
         q.finish(&job.id, &token, output.as_ref(), now);
         Ok(())
     })?;
     Ok(true)
 }
 
+#[cfg(not(feature = "database"))]
 pub async fn run_worker(state: State, handler: Handler, plan: Schedule, once: bool) -> Result<()> {
     let plan = Arc::new(plan);
     loop {
         let store = state.clone();
         let schedule = plan.clone();
-        let worked = tokio::task::spawn_blocking(move || process(store, handler, &schedule))
-            .await
-            .map_err(|_| Error::Internal("Worker stopped.".into()))??;
+        let worked = tokio::task::spawn_blocking(move || {
+            process(&Context::worker(store.clone()), &store, handler, &schedule)
+        })
+        .await
+        .map_err(|_| Error::Internal("Worker stopped.".into()))??;
         if once {
             return Ok(());
         }
@@ -317,15 +420,15 @@ mod tests {
         let mut q = Queue::default();
         assert_eq!(q.tick(&plan, 100).unwrap(), 0);
         assert_eq!(q.tick(&plan, 120).unwrap(), 1);
-        let (first, a) = q.claim(121).unwrap();
+        let (first, a, _) = q.claim(121).unwrap();
         assert_eq!(q.tick(&plan, 130).unwrap(), 0);
         assert!(q.claim(130).is_none());
-        let (second, b) = q.claim(421).unwrap();
+        let (second, b, _) = q.claim(421).unwrap();
         assert_eq!(first.id, second.id);
         q.finish(&first.id, &a, Some(&json!("stale")), 422);
         q.finish(&first.id, &b, None, 423);
         assert!(q.claim(426).is_none());
-        let (last, c) = q.claim(427).unwrap();
+        let (last, c, _) = q.claim(427).unwrap();
         assert_eq!(last.attempt, 3);
         q.finish(&last.id, &c, Some(&json!("fresh")), 428);
         assert_eq!(q.records[0].info.output, "fresh");
@@ -339,17 +442,40 @@ mod tests {
         ));
     }
 
+    #[cfg(not(feature = "database"))]
     #[test]
     fn one_worker_claims_each_job() {
-        let state = State::memory();
+        check_contention(State::memory());
+    }
+
+    #[cfg(all(feature = "redis", not(feature = "database")))]
+    #[test]
+    #[ignore = "requires a disposable Redis and a fresh test_ prefix"]
+    fn redis_contention() {
+        let prefix = std::env::var("ZIDREN_REDIS_PREFIX").unwrap();
+        assert!(prefix.starts_with("test_") && prefix.len() >= 20);
+        check_contention(State::redis().unwrap());
+    }
+
+    #[cfg(not(feature = "database"))]
+    fn check_contention(state: State) {
+        let barrier = Arc::new(std::sync::Barrier::new(4));
         state
             .queue(|q, now| q.insert(now, None, "sample", Data::Null, 0, 1))
             .unwrap();
         let threads = (0..4)
             .map(|_| {
                 let state = state.clone();
+                let barrier = barrier.clone();
                 std::thread::spawn(move || {
-                    process(state, |_, _| Ok(json!("ok")), &Schedule::default()).unwrap()
+                    barrier.wait();
+                    process(
+                        &Context::worker(state.clone()),
+                        &state,
+                        |_, _| Ok(json!("ok")),
+                        &Schedule::default(),
+                    )
+                    .unwrap()
                 })
             })
             .collect::<Vec<_>>();
