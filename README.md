@@ -61,6 +61,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 | Directory | Local page | Try it |
 | --- | --- | --- |
 | [Accounts](examples/auth) | [Sign in](http://127.0.0.1:3007/) | Register and sign in using only built-in Zidren forms |
+| [Mail](examples/mail) | [Email previews](http://127.0.0.1:3022/) | Create [email templates](docs/mail.md) with dynamic props and send from an action or worker |
 | [Cache and server state](examples/state) | [Cache playground](http://127.0.0.1:3021/) | [Choose RAM, Redis or SQL](docs/cache.md) and watch a scheduled sample expire |
 | [Task scheduling](examples/scheduler) | [Scheduler](http://127.0.0.1:3019/) | [Schedule recurring jobs](docs/scheduler.md) and watch the next run and job count change |
 | [Background jobs](examples/jobs) | [Text analyzer](http://127.0.0.1:3018/) | [Queue a task](docs/jobs.md), simulate automatic retries and follow progress in place |
@@ -96,6 +97,7 @@ zidren make server projects
 zidren make api api/projects
 zidren make layout projects
 zidren make component ProjectRow
+zidren make mail welcome
 zidren make migration create_projects
 zidren make migration create_books --orm
 zidren ui list
@@ -119,6 +121,7 @@ If you construct `zidren::Config` directly in Rust, add `state: None` to existin
 - [Load reactive data and call typed Rust functions](docs/requests.md#choose-a-request-binding)
 - [Shared state, resources, typed server calls, validation and middleware](docs/launch.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
+- [Mail, dynamic email templates, the local inbox and SMTP](docs/mail.md)
 - [Cache API, server state drivers and database-free HTTP handlers](docs/cache.md)
 - [Recurring jobs, timing rules and worker coordination](docs/scheduler.md)
 - [Background jobs, delayed execution, workers and retries](docs/jobs.md)
