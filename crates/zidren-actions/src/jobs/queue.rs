@@ -390,12 +390,44 @@ pub(super) fn process(
 
 #[cfg(not(feature = "database"))]
 pub async fn run_worker(state: State, handler: Handler, plan: Schedule, once: bool) -> Result<()> {
+    worker_loop(state, handler, plan, once, crate::mail::Mailer::Off).await
+}
+
+#[cfg(not(feature = "database"))]
+pub async fn run_worker_with_mail(
+    state: State,
+    handler: Handler,
+    plan: Schedule,
+    once: bool,
+    dev: bool,
+) -> Result<()> {
+    worker_loop(
+        state,
+        handler,
+        plan,
+        once,
+        crate::mail::Mailer::worker(dev)?,
+    )
+    .await
+}
+
+#[cfg(not(feature = "database"))]
+async fn worker_loop(
+    state: State,
+    handler: Handler,
+    plan: Schedule,
+    once: bool,
+    mailer: crate::mail::Mailer,
+) -> Result<()> {
     let plan = Arc::new(plan);
     loop {
         let store = state.clone();
         let schedule = plan.clone();
+        let mailer = mailer.clone();
         let worked = tokio::task::spawn_blocking(move || {
-            process(&Context::worker(store.clone()), &store, handler, &schedule)
+            let mut ctx = Context::worker(store.clone());
+            ctx.mailer = mailer;
+            process(&ctx, &store, handler, &schedule)
         })
         .await
         .map_err(|_| Error::Internal("Worker stopped.".into()))??;

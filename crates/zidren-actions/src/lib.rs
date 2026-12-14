@@ -25,8 +25,9 @@ pub use storage::{ImageFormat, Storage, StoredFile};
 pub mod identity;
 pub mod jobs;
 pub use jobs::{Job, JobStatus, Jobs, Schedule, ScheduleStatus};
-#[cfg(feature = "database")]
 mod mail;
+pub use mail::Email;
+pub use zidren_runtime::escape as escape_html;
 mod middleware;
 pub use middleware::{Middleware, Request};
 #[cfg(feature = "database")]
@@ -213,7 +214,6 @@ struct App {
     orm: Orm,
     routes: Routes,
     apis: ApiRoutes,
-    #[cfg(feature = "database")]
     mailer: mail::Mailer,
     #[cfg(feature = "database")]
     oauth: oauth::Providers,

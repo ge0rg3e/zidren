@@ -18,7 +18,7 @@ async fn remote_identity() {
                 Params::new(),
                 Query::default(),
                 token,
-                Mailer::Smtp(sender.clone()),
+                Mailer::Capture(sender.clone()),
                 Arc::from([]),
             )
             .unwrap()

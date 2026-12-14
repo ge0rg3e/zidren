@@ -985,7 +985,7 @@ mod tests {
                 Params::new(),
                 Query::default(),
                 None,
-                mail::Mailer::Smtp(sender.clone()),
+                mail::Mailer::Capture(sender.clone()),
                 Arc::from([]),
             )
             .unwrap()
@@ -1091,7 +1091,7 @@ mod tests {
                 Params::new(),
                 Query::default(),
                 None,
-                mail::Mailer::Smtp(sender.clone()),
+                mail::Mailer::Capture(sender.clone()),
                 Arc::from([]),
             )
             .unwrap()

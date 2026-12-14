@@ -13,7 +13,7 @@ use std::{
 
 pub(crate) mod queue;
 #[cfg(not(feature = "database"))]
-pub use queue::run_worker;
+pub use queue::{run_worker, run_worker_with_mail};
 pub mod schedule;
 pub use schedule::{Schedule, ScheduleStatus};
 
@@ -343,6 +343,30 @@ pub async fn scheduled_worker(
     once: bool,
     schedule: Schedule,
 ) -> Result<()> {
+    worker_loop(path, orm, handler, once, schedule, Mailer::Off).await
+}
+
+#[cfg(feature = "database")]
+pub async fn scheduled_worker_with_mail(
+    path: PathBuf,
+    orm: Orm,
+    handler: Handler,
+    once: bool,
+    schedule: Schedule,
+    dev: bool,
+) -> Result<()> {
+    worker_loop(path, orm, handler, once, schedule, Mailer::worker(dev)?).await
+}
+
+#[cfg(feature = "database")]
+async fn worker_loop(
+    path: PathBuf,
+    orm: Orm,
+    handler: Handler,
+    once: bool,
+    schedule: Schedule,
+    mailer: Mailer,
+) -> Result<()> {
     let schedule = Arc::new(schedule);
     let mut cleanup = std::time::Instant::now();
     let mut check = cleanup;
@@ -353,8 +377,10 @@ pub async fn scheduled_worker(
         let due =
             (!schedule.is_empty() && std::time::Instant::now() >= check).then(|| schedule.clone());
         let shared = schedule.clone();
+        let mailer = mailer.clone();
         let (worked, next) = tokio::task::spawn_blocking(move || {
-            let ctx = context(&db, pool)?;
+            let mut ctx = context(&db, pool)?;
+            ctx.mailer = mailer;
             if let Some(store) = ctx.state() {
                 return Ok((queue::process(&ctx, store, handler, shared.as_ref())?, None));
             }

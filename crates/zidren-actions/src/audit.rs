@@ -110,7 +110,7 @@ mod tests {
 
         ctx.db.execute("INSERT INTO zidren_verified SELECT id,email,unixepoch() FROM zidren_users WHERE id=?1", [actor]).unwrap();
         let (sender, inbox) = std::sync::mpsc::sync_channel(1);
-        ctx.mailer = mail::Mailer::Smtp(sender);
+        ctx.mailer = mail::Mailer::Capture(sender);
         let address = "invitee@example.invalid";
         ctx.auth_mut().invite_member(&second, address).unwrap();
         let invite = ctx

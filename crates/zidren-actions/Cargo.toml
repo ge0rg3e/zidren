@@ -5,7 +5,7 @@ edition.workspace = true
 
 [features]
 default = ["database"]
-database = ["dep:image", "dep:rusty-s3", "dep:rusqlite", "dep:sqlx", "dep:url", "dep:argon2", "dep:data-encoding", "dep:ring", "dep:subtle", "dep:qrcode", "dep:webauthn-rs", "dep:base64", "dep:reqwest", "dep:lettre"]
+database = ["dep:image", "dep:rusty-s3", "dep:rusqlite", "dep:sqlx", "dep:url", "dep:argon2", "dep:data-encoding", "dep:ring", "dep:subtle", "dep:qrcode", "dep:webauthn-rs", "dep:base64", "dep:reqwest"]
 redis = ["dep:redis", "dep:rustls"]
 
 [dependencies]
@@ -36,7 +36,7 @@ qrcode = { optional = true, version = "0.14", default-features = false}
 webauthn-rs = { optional = true, version = "0.6.3", default-features = false, features = ["conditional-ui", "danger-allow-state-serialisation"] }
 base64 = { optional = true, version = "0.22" }
 reqwest = { optional = true, version = "0.12.28", default-features = false, features = ["blocking", "rustls-tls"]}
-lettre = { optional = true, version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
 
 [dev-dependencies]
 tempfile = "3"

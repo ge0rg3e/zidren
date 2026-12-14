@@ -61,7 +61,7 @@ enum Action {
         #[arg(long)]
         once: bool,
     },
-    /// Show recent account emails captured by the local development server.
+    /// Show recent application and account emails captured by the local development server.
     Mail {
         /// Application directory. Defaults to the nearest enclosing Zidren project.
         path: Option<PathBuf>,
@@ -205,7 +205,7 @@ fn mail(root: &Path) -> Result<()> {
     messages.sort();
     if messages.is_empty() {
         println!(
-            "No local emails in the last 15 minutes in {}. Request a code in zidren dev.",
+            "No local emails in the last 15 minutes in {}. Send a message or request a code in zidren dev.",
             dir.display()
         );
     }

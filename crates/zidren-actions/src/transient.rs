@@ -25,6 +25,7 @@ pub struct Context {
     pub params: Params,
     pub query: Query,
     pub(crate) state: State,
+    pub(super) mailer: mail::Mailer,
     token: String,
     changed: bool,
     pub(super) notice: String,
@@ -133,6 +134,7 @@ impl Context {
             params: Params::new(),
             query: Query::default(),
             state,
+            mailer: mail::Mailer::Off,
             token: String::new(),
             changed: false,
             notice: String::new(),
@@ -214,6 +216,7 @@ impl App {
             return Err(Error::Forbidden);
         }
         let mut ctx = Context::worker(self.state.clone());
+        ctx.mailer = self.mailer.clone();
         ctx.changed = token.is_none();
         ctx.token = token.map(str::to_owned).unwrap_or_else(random_token);
         ctx.params = params;
@@ -261,6 +264,7 @@ pub async fn serve_http(
         ));
     }
     let app = Arc::new(App {
+        mailer: mail::Mailer::configure(dev, listener.local_addr()?.ip().is_loopback())?,
         site,
         secure,
         state,
