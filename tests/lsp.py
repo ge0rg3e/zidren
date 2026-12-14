@@ -36,6 +36,8 @@ def main(root):
     source += '\r\n<Toggle label="Alerts" bind:checked />'
     source += '\r\n<Card title="Slots"><zidren:fragment slot="actions">Save</zidren:fragment></Card>'
     source += '\r\n<input type="radio" value={true} bind:group={checked} />'
+    source += '\r\n<details bind:open={checked}><summary>More</summary></details>'
+    source += '\r\n<input type="checkbox" bind:indeterminate={checked} />'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -77,6 +79,10 @@ def main(root):
         request(31, "completion", line=21, char=len('<Card title="Slots"><zidren:fragment ')),
         request(32, "completion", line=22, char=len('<input type="radio" value={true} bind:')),
         request(33, "hover", line=22, char=len('<input type="radio" value={true} bind:gr')),
+        request(34, "completion", line=23, char=len('<details bind:')),
+        request(35, "completion", line=23, char=len('<details ')),
+        request(36, "completion", line=24, char=len('<input type="checkbox" bind:')),
+        request(37, "completion", line=4, char=len('<form ')),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source.replace('slot="actions"', 'slot="typo"')), change(5, source),
@@ -104,6 +110,10 @@ def main(root):
     assert [item["label"] for item in replies[31]["result"]] == ["slot"]
     assert "group" in {item["label"] for item in replies[32]["result"]}
     assert "checkboxes" in replies[33]["result"]["contents"]["value"]
+    assert "open" in {item["label"] for item in replies[34]["result"]}
+    assert "ontoggle" in {item["label"] for item in replies[35]["result"]}
+    assert "indeterminate" in {item["label"] for item in replies[36]["result"]}
+    assert "onreset" in {item["label"] for item in replies[37]["result"]}
     assert replies[2]["result"]["uri"].endswith("/ui/Card.zidren")
     props = {item["label"]: item["detail"] for item in replies[3]["result"]}
     assert props == {"title": "Required component prop", "subtitle": "Optional component prop (default: title)"}

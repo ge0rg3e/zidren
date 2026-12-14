@@ -77,6 +77,10 @@ const BUILTINS: &[(&str, &str)] = &[
         "Bind an input, textarea or select to mutable state.",
     ),
     ("bind:checked", "Bind a checkbox to a mutable boolean."),
+    ("bind:indeterminate", "Bind the mixed state of a checkbox."),
+    ("bind:open", "Bind the expanded state of a details element."),
+    ("ontoggle", "Handle a details element opening or closing."),
+    ("onreset", "Handle a form reset."),
     (
         "bind:group",
         "Bind radio buttons to one value or checkboxes to a list.",
@@ -247,7 +251,11 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             }
             if name == "input" {
                 add("checked", 10, "Bind a checkbox");
+                add("indeterminate", 10, "Bind the mixed state of a checkbox");
                 add("group", 10, "Bind radio buttons or checkboxes");
+            }
+            if name == "details" {
+                add("open", 10, "Bind the expanded state");
             }
         } else if tag.ends_with("class:") {
             for symbol in symbols.iter().filter(|s| s.kind != 12) {
@@ -278,6 +286,16 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             }
             if name == "input" {
                 add("bind:group", 10, "Bind radio buttons or checkboxes");
+                add(
+                    "bind:indeterminate",
+                    10,
+                    "Bind the mixed state of a checkbox",
+                );
+            } else if name == "details" {
+                add("bind:open", 10, "Bind the expanded state");
+                add("ontoggle", 10, "Handle changes to the expanded state");
+            } else if name == "form" {
+                add("onreset", 10, "Handle a form reset");
             }
         }
     } else {
