@@ -16,13 +16,24 @@ pub struct PropSpec {
 pub type Signature = BTreeMap<String, PropSpec>;
 pub type Signatures = BTreeMap<String, Signature>;
 
-/// Text methods available in templates, with their argument count and editor signature.
+/// Text and list methods with their argument count and editor signature.
 pub const TEXT_METHODS: &[(&str, usize, &str)] = &[
     ("trim", 0, "trim() → text"),
     ("to_lowercase", 0, "to_lowercase() → text"),
     ("to_uppercase", 0, "to_uppercase() → text"),
     ("is_empty", 0, "is_empty() → bool"),
-    ("contains", 1, "contains(text) → bool"),
+    (
+        "contains",
+        1,
+        "contains(text) → bool on text, contains(value) → bool on lists",
+    ),
+    (
+        "len",
+        0,
+        "len() → integer (list items or Unicode characters)",
+    ),
+    ("join", 1, "join(separator) → text from list items"),
+    ("split", 1, "split(separator) → list of text"),
     ("starts_with", 1, "starts_with(text) → bool"),
     ("ends_with", 1, "ends_with(text) → bool"),
 ];

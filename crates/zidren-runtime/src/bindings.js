@@ -65,11 +65,12 @@ function update(node, key, value) {
 }
 
 function evaluator(program, get) {
-  function text(expr) {
+  function sequence(expr, lists = false) {
     const value = read(expr);
-    if (typeof value !== "string") throw new TypeError("Expected text");
+    if (typeof value !== "string" && !(lists && Array.isArray(value))) throw new TypeError("Expected text");
     return value;
   }
+  const text = expr => sequence(expr);
   function read([op, a, b]) {
     switch (op) {
       case "lit": return a;
@@ -99,8 +100,27 @@ function evaluator(program, get) {
       }
       case "to_lowercase": return text(a).toLowerCase();
       case "to_uppercase": return text(a).toUpperCase();
-      case "is_empty": return text(a) === "";
-      case "contains": return text(a).includes(text(b));
+      case "len": {
+        const value = sequence(a, true);
+        return Array.isArray(value) ? value.length : [...value].length;
+      }
+      case "is_empty": return sequence(a, true).length === 0;
+      case "contains": {
+        const value = sequence(a, true);
+        if (typeof value === "string") return value.includes(text(b));
+        const item = read(b);
+        if (Array.isArray(item)) throw new TypeError("Expected a scalar list item");
+        return value.includes(item);
+      }
+      case "join": {
+        const items = read(a);
+        if (!Array.isArray(items) || items.some(Array.isArray)) throw new TypeError("Expected a list of scalar values");
+        return items.join(text(b));
+      }
+      case "split": {
+        const value = text(a), separator = text(b);
+        return separator === "" ? [...value] : value.split(separator);
+      }
       case "starts_with": return text(a).startsWith(text(b));
       case "ends_with": return text(a).endsWith(text(b));
       case "&&": return read(a) && read(b);

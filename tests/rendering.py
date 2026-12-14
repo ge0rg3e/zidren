@@ -105,6 +105,7 @@ def fixture(root):
             <ul>{#each query_all.tag as tag, n}<li>{n}</li>{:else}<li>Empty</li>{/each}</ul>
             <input type="search" aria-label="Filter" bind:value={term} />
             <Preview {needle} /><Preview {needle} title="Fixed" />
+            <aside class="letters">{needle.len()} {needle.split("").join("-")} {needle.split("").contains("ș")}</aside>
             <section class:empty class="panel panel" class:panel={empty}
                      class:is-active={!empty} class:special={needle.starts_with("ș")}>
               {#if needle.is_empty()}<span>Empty filter</span>
@@ -169,6 +170,7 @@ def check_text(page, url, mode):
     expect(page.locator("output")).to_have_text("ȘCOALĂ")
     expect(page.locator("small")).to_have_text(["ȘCOALĂ", "Fixed"])
     expect(page.locator("small").first).to_have_attribute("title", "ȘCOALĂ")
+    expect(page.locator(".letters")).to_have_text("6 ș-c-o-a-l-ă true")
     expect(page.get_by_text("Matches both")).to_be_visible()
     visible_branch = page.locator("section span:visible")
     panel = page.locator("section")
@@ -179,6 +181,8 @@ def check_text(page, url, mode):
         return
     page.evaluate("window.beforeFilter = document")
     field = page.get_by_role("searchbox")
+    field.fill("Ș🙂")
+    expect(page.locator(".letters")).to_have_text("2 ș-🙂 true")
     field.fill("casă")
     expect(panel).to_have_class("panel is-active")
     expect(page.locator("output")).to_have_class("result casă")

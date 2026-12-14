@@ -113,7 +113,8 @@ def main(root):
     assert replies[5]["result"]["range"]["start"] == {"line": 1, "character": 6}
     assert replies[6]["result"][0]["label"] == "slug"
     assert {item["label"] for item in replies[14]["result"]} == {
-        "trim", "is_empty", "contains", "starts_with", "ends_with", "to_uppercase", "to_lowercase"}
+        "trim", "is_empty", "contains", "starts_with", "ends_with", "to_uppercase", "to_lowercase",
+        "len", "join", "split"}
     assert "contains(text)" in replies[15]["result"]["contents"]["value"]
     assert {"item", "i"} <= {item["label"] for item in replies[16]["result"]}
     assert replies[17]["result"]["range"]["start"] == {"line": 9, "character": len('{#each ["a as b"] as item, ')}

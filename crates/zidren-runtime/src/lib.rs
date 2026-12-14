@@ -329,11 +329,48 @@ impl Expr {
                 Value::Text(names.join(" "))
             }
             Self::TextMethod(name, receiver, arg) => {
-                let Value::Text(text) = receiver.evaluate(env, request)? else {
-                    return Err(format!("Expected text before .{name}()"));
-                };
+                let receiver = receiver.evaluate(env, request)?;
                 let arg = arg.as_ref().map(|a| a.evaluate(env, request)).transpose()?;
+                if let Value::List(items) = receiver {
+                    return Ok(match (*name, arg) {
+                        ("len", None) => Value::Num(items.len() as i64),
+                        ("is_empty", None) => Value::Bool(items.is_empty()),
+                        (
+                            "contains",
+                            Some(value @ (Value::Text(_) | Value::Num(_) | Value::Bool(_))),
+                        ) => Value::Bool(items.contains(&value)),
+                        ("contains", _) => {
+                            return Err("Expected a scalar value in list.contains()".into());
+                        }
+                        ("join", Some(Value::Text(separator))) => {
+                            let mut result = String::new();
+                            for (i, item) in items.iter().enumerate() {
+                                if i != 0 {
+                                    result.push_str(&separator);
+                                }
+                                result.push_str(&item.text()?);
+                            }
+                            Value::Text(result)
+                        }
+                        ("join", _) => return Err("Expected a text separator for .join()".into()),
+                        _ => return Err(format!("Expected text before .{name}()")),
+                    });
+                }
+                if *name == "join" {
+                    return Err("Expected a list before .join()".into());
+                }
+                let Value::Text(text) = receiver else {
+                    return Err(format!("Expected text or a list before .{name}()"));
+                };
                 match (*name, arg) {
+                    ("len", None) => Value::Num(text.chars().count() as i64),
+                    ("split", Some(Value::Text(s))) => Value::List(if s.is_empty() {
+                        text.chars().map(|ch| Value::Text(ch.to_string())).collect()
+                    } else {
+                        text.split(&s)
+                            .map(|part| Value::Text(part.into()))
+                            .collect()
+                    }),
                     ("trim", None) => Value::Text(text.trim().to_owned()),
                     ("to_lowercase", None) => Value::Text(text.to_lowercase()),
                     ("to_uppercase", None) => Value::Text(text.to_uppercase()),

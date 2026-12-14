@@ -118,10 +118,36 @@ fn text_methods_fold_static_receivers_and_require_text_values() {
     for source in [
         r#"{true.trim()}"#,
         r#"{"abc".contains(1)}"#,
-        r#"{[1].is_empty()}"#,
+        r#"{[1].trim()}"#,
     ] {
         let error = render(source).err().expect("Invalid text method accepted");
         assert!(error.contains("Expected text") || error.contains("Expected a text argument"));
+    }
+}
+
+#[test]
+fn list_methods_and_unicode_lengths_match_template_values() {
+    let source = r#"{["one", 2, true].join(" / ")}|{[].is_empty()}|{[1].contains("1")}|{[1].contains(1)}|{"🙂ș".len()}|{"🙂ș".split("").join("-")}|{"a,,b".split(",").len()}"#;
+    let render = |source| {
+        let ops = compile("page", source, &Signatures::new()).unwrap().ops;
+        Renderer {
+            templates: &Templates::from([("page".into(), ops)]),
+            params: &Params::new(),
+        }
+        .render("page", "")
+    };
+    assert_eq!(
+        render(source).unwrap(),
+        "one / 2 / true|true|false|true|2|🙂-ș|3"
+    );
+    for source in [
+        r#"{"a".join(",")}"#,
+        "{[1].join(2)}",
+        "{[1].contains([])}",
+        "{true.len()}",
+        "{[1].split(2)}",
+    ] {
+        assert!(render(source).is_err(), "{source}");
     }
 }
 
