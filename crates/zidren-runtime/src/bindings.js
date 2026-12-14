@@ -49,6 +49,11 @@ function update(node, key, value) {
     if (node.value !== String(value)) node.value = String(value);
     return;
   }
+  if (key === "selectedOptions") {
+    const selected = new Set(value);
+    for (const option of node.options) option.selected = selected.has(option.value);
+    return;
+  }
   if (key === "checked" && "checked" in node) node.checked = value;
   if (typeof value === "boolean" && /^(disabled|checked|selected|readonly|required|hidden|multiple|autofocus|open|controls|inert|novalidate|autoplay|loop|muted|reversed)$/i.test(key)) {
     node.toggleAttribute(key, value);
@@ -256,7 +261,8 @@ function mount(program, reset = false) {
       if (kind === "bind") {
         observe(() => update(node, key, get(value)));
         node.addEventListener("input", () => {
-          const next = typeof get(value) === "number" ? Math.trunc(Number(node[key]) || 0) : node[key];
+          const next = key === "selectedOptions" ? Array.from(node.selectedOptions, option => option.value) :
+            typeof get(value) === "number" ? Math.trunc(Number(node[key]) || 0) : node[key];
           set(value, next);
           flush();
         }, { signal });

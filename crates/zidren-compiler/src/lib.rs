@@ -1198,6 +1198,33 @@ impl<'s> Parser<'s> {
             if root {
                 out.push(Op::RowKey);
             }
+            if tag == "option" {
+                let explicit = attrs.iter().find(|(k, _)| k.eq_ignore_ascii_case("value"));
+                let value = match (explicit, body.as_slice()) {
+                    (Some((_, value)), _) | (None, [Op::Print(value)]) => Some(value.clone()),
+                    (None, [Op::Html(text)]) => Some(Expr::Lit(Value::Text(
+                        text.split_ascii_whitespace().collect::<Vec<_>>().join(" "),
+                    ))),
+                    (None, []) => Some(Expr::Lit(Value::Text(String::new()))),
+                    _ => None,
+                };
+                if let Some(value) = value {
+                    out.push(Op::Selected(value));
+                }
+            }
+            let mut multiple = false;
+            if tag == "select"
+                && seen.contains("bind:value")
+                && let Some((_, value)) = attrs
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case("multiple"))
+            {
+                multiple = match value {
+                    Expr::Lit(Value::Bool(flag)) => *flag,
+                    Expr::Lit(Value::Text(_)) => true,
+                    _ => return Err(self.error("Use a static multiple attribute with bind:value")),
+                };
+            }
             for (key, value) in attrs {
                 if key.to_ascii_lowercase().starts_with("on") || key.eq_ignore_ascii_case("srcdoc")
                 {
@@ -1212,17 +1239,45 @@ impl<'s> Parser<'s> {
                     return Err(self.error(format!("Duplicate binding for {attr}")));
                 }
             }
+            let control = if matches!(tag, "select" | "textarea") {
+                events
+                    .iter()
+                    .position(|op| matches!(op, Op::Bind(attr, _) if attr == "value"))
+                    .map(|index| events.remove(index))
+            } else {
+                None
+            };
             out.extend(events);
-            out.push(Op::Html(">".into()));
-            if let Some(action) = action_name {
-                out.push(Op::Html(format!(r#"<input type="hidden" name="_action" value="{action}"><input type="hidden" name="_csrf" value=""#)));
-                out.push(Op::Print(Expr::Field(
-                    Box::new(Expr::Var("form".into())),
-                    "csrf".into(),
-                )));
-                out.push(Op::Html("\">".into()));
+            if let Some(Op::Bind(_, key)) = control {
+                if tag == "textarea" {
+                    if body
+                        .iter()
+                        .any(|op| !matches!(op, Op::Html(s) if s.trim().is_empty()))
+                    {
+                        return Err(
+                            self.error("Set the initial textarea content through bind:value")
+                        );
+                    }
+                    out.push(Op::Textarea(key));
+                } else {
+                    out.push(Op::Select {
+                        key,
+                        multiple,
+                        body,
+                    });
+                }
+            } else {
+                out.push(Op::Html(">".into()));
+                if let Some(action) = action_name {
+                    out.push(Op::Html(format!(r#"<input type="hidden" name="_action" value="{action}"><input type="hidden" name="_csrf" value=""#)));
+                    out.push(Op::Print(Expr::Field(
+                        Box::new(Expr::Var("form".into())),
+                        "csrf".into(),
+                    )));
+                    out.push(Op::Html("\">".into()));
+                }
+                out.extend(body);
             }
-            out.extend(body);
             if !void {
                 out.push(Op::Html(format!("</{tag}>")))
             }

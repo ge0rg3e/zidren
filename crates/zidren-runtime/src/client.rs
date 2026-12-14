@@ -155,6 +155,7 @@ impl Fragment {
 #[derive(Default)]
 pub(super) struct Client {
     pub fragment: Fragment,
+    pub selection: Option<BTreeSet<String>>,
     targets: Vec<usize>,
     occurrences: BTreeMap<String, usize>,
     pub row: String,
@@ -309,7 +310,9 @@ impl Client {
     pub fn bind(&mut self, attr: &str, key: &str, scope: &Scope) -> Result<()> {
         if !matches!(
             (&scope.values[key], attr),
-            (Value::Bool(_), "checked") | (Value::Num(_) | Value::Text(_), "value")
+            (Value::Bool(_), "checked")
+                | (Value::Num(_) | Value::Text(_), "value")
+                | (Value::List(_), "selectedOptions")
         ) {
             return Err(format!("Invalid binding bind:{attr} on {key}"));
         }

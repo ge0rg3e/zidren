@@ -112,6 +112,7 @@ fn uses_groups(ops: &[zidren_runtime::Op]) -> bool {
     use zidren_runtime::Op;
     ops.iter().any(|op| match op {
         Op::Group { .. } => true,
+        Op::Select { body, .. } => uses_groups(body),
         Op::If(_, yes, no) => uses_groups(yes) || uses_groups(no),
         Op::Each { body, empty, .. } => uses_groups(body) || uses_groups(empty),
         Op::Component(_, _, slots) => slots.iter().any(|(_, body)| uses_groups(body)),

@@ -76,6 +76,33 @@ def fixture(root):
           <label><input name="topic" type="checkbox" {value} bind:group />{value}</label>
         {/each}""")
     for mode in ("client", "hybrid", "server"):
+        save(f"app/routes/controls-{mode}/page.zidren", """
+            <script>
+              let mut note = query.q
+              let mut hour = 18
+              let mut areas = ["North", "West"]
+              fn clear() {
+                note = ""
+                hour = 9
+                areas = []
+              }
+            </script>
+            <zidren:options render="MODE" />
+            <form id="controls">
+              <textarea name="note" bind:value={note} aria-label="Note"></textarea>
+              <select name="hour" bind:value={hour} aria-label="Hour">
+                <option value="9">Morning</option>
+                <option value={18}>Evening</option>
+              </select>
+              <select multiple name="area" bind:value={areas} aria-label="Areas">
+                <option>North</option>
+                {#each ["East", "West"] as area}
+                  <option value={area}>{area}</option>
+                {/each}
+              </select>
+              <output>{note.trim()} {hour + 1} {areas.join(",")}</output>
+              <button type="button" onclick={clear}>Clear fields</button>
+            </form>""".replace("MODE", mode))
         save(f"app/routes/groups-{mode}/page.zidren", """
             <script>
               let mut days = 7
@@ -142,6 +169,30 @@ def fixture(root):
             {#each ["Școală", "Straße"] as item}
               <article hidden={!item.to_lowercase().contains(needle)}>{item}</article>
             {/each}""".replace("MODE", mode))
+
+
+def check_controls(page, url, mode):
+    page.goto(f"{url}/controls-{mode}?q=%0A%3C%2Ftextarea%3E%3Cb%3E%26")
+    form = page.locator("#controls")
+    note = form.get_by_label("Note")
+    hour = form.get_by_label("Hour")
+    areas = form.get_by_label("Areas")
+    expect(note).to_have_value("\n</textarea><b>&")
+    expect(form.locator("b")).to_have_count(0)
+    expect(hour).to_have_value("18")
+    expect(areas).to_have_values(["North", "West"])
+    expect(form.locator("output")).to_have_text("</textarea><b>& 19 North,West")
+    assert form.evaluate("f => new FormData(f).getAll('area')") == ["North", "West"]
+    if mode == "server":
+        return
+    note.fill("Draft")
+    hour.select_option("9")
+    areas.select_option(["West", "East"])
+    expect(form.locator("output")).to_have_text("Draft 10 East,West")
+    form.get_by_role("button", name="Clear fields").click()
+    expect(note).to_have_value("")
+    expect(areas).to_have_values([])
+    expect(form.locator("output")).to_have_text("10")
 
 
 def check_groups(page, url, mode):
@@ -289,6 +340,7 @@ def check(browser, port):
     check_text(basic, url, "server")
     check_bindings(basic, url, "server")
     check_groups(basic, url, "server")
+    check_controls(basic, url, "server")
     basic.close()
 
     page = browser.new_page()
@@ -355,6 +407,7 @@ def check(browser, port):
         check_text(page, url, mode)
         check_bindings(page, url, mode)
         check_groups(page, url, mode)
+        check_controls(page, url, mode)
     assert not errors, errors
     page.close()
 

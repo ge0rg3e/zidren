@@ -188,6 +188,17 @@ fn component_defaults_and_shorthand_respect_the_contract() {
 }
 
 #[test]
+fn bound_controls_reject_ambiguous_defaults() {
+    for src in [
+        r#"<script>let mut value = ""</script><textarea bind:value>Other</textarea>"#,
+        r#"<script>let mut value = ""</script><select bind:value value="extra"></select>"#,
+        r#"<script>let mut value = []</script><select multiple={query.kind == "all"} bind:value/>"#,
+    ] {
+        assert!(!error(src).is_empty());
+    }
+}
+
+#[test]
 fn group_bindings_require_a_single_choice_type_and_value() {
     let check = |attrs: &str| {
         compile(

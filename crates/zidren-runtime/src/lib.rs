@@ -103,6 +103,13 @@ pub enum Op {
     State(String, Expr),
     Event(String, Bindings),
     Bind(String, String),
+    Textarea(String),
+    Select {
+        key: String,
+        multiple: bool,
+        body: Vec<Op>,
+    },
+    Selected(Expr),
     Group {
         key: String,
         option: Expr,
@@ -661,6 +668,9 @@ impl Frame<'_, '_> {
                         out.push_str(&escape(&e.evaluate(&scope.values, request)?.text()?))
                     }
                 }
+                Op::Attr(name, _)
+                    if self.client.selection.is_some() && name.eq_ignore_ascii_case("selected") => {
+                }
                 Op::Attr(name, e) => {
                     self.client.fragment.actions |= name == "data-zidren-action";
                     if mode != RenderMode::Client || !e.reactive(scope) {
@@ -703,6 +713,66 @@ impl Frame<'_, '_> {
                     out.push_str(&attribute(attr, scope.values[k].clone())?);
                     if mode != RenderMode::Server {
                         self.client.bind(attr, k, scope)?;
+                    }
+                }
+                Op::Textarea(key) => {
+                    if mode != RenderMode::Server {
+                        self.client.bind("value", key, scope)?;
+                    }
+                    self.client.close_tag(out);
+                    let value = scope.values[key].text()?;
+                    // The HTML parser strips the first line break after <textarea>.
+                    if value.starts_with(['\n', '\r']) {
+                        out.push('\n');
+                    }
+                    out.push_str(&escape(&value));
+                }
+                Op::Select {
+                    key,
+                    multiple,
+                    body,
+                } => {
+                    let selection = match (&scope.values[key], multiple) {
+                        (Value::List(items), true) => items
+                            .iter()
+                            .map(|item| match item {
+                                Value::Text(value) => Ok(value.clone()),
+                                _ => Err("A multiple select requires a list of strings".to_owned()),
+                            })
+                            .collect::<Result<BTreeSet<_>>>()?,
+                        (value @ (Value::Text(_) | Value::Num(_)), false) => {
+                            BTreeSet::from([value.text()?])
+                        }
+                        (_, true) => {
+                            return Err(format!(
+                                "A multiple select requires a list of strings in '{key}'"
+                            ));
+                        }
+                        (_, false) => {
+                            return Err(format!("A select requires a string or integer in '{key}'"));
+                        }
+                    };
+                    if mode != RenderMode::Server {
+                        self.client.bind(
+                            if *multiple {
+                                "selectedOptions"
+                            } else {
+                                "value"
+                            },
+                            key,
+                            scope,
+                        )?;
+                    }
+                    self.client.close_tag(out);
+                    let previous = self.client.selection.replace(selection);
+                    self.run(body, scope, markup)?;
+                    self.client.selection = previous;
+                }
+                Op::Selected(value) => {
+                    if let Some(selected) = &self.client.selection
+                        && selected.contains(&value.evaluate(&scope.values, request)?.text()?)
+                    {
+                        out.push_str(" selected");
                     }
                 }
                 Op::Group {

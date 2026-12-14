@@ -101,6 +101,17 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
                 format!("Op::Event({},vec![{}])", string(k), bindings(handler))
             }
             Op::Bind(k, v) => format!("Op::Bind({},{})", string(k), string(v)),
+            Op::Textarea(k) => format!("Op::Textarea({})", string(k)),
+            Op::Selected(e) => format!("Op::Selected({})", expr(e)),
+            Op::Select {
+                key,
+                multiple,
+                body,
+            } => format!(
+                "Op::Select{{key:{},multiple:{multiple},body:{}}}",
+                string(key),
+                block(body, preserve)
+            ),
             Op::Group {
                 key,
                 option,
