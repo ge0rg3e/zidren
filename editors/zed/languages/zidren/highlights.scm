@@ -4,6 +4,7 @@
 ((tag_name) @keyword (#match? @keyword "^zidren:"))
 (attribute_name) @attribute
 (attribute_directive) @keyword
+(attribute_modifier) @keyword
 (quoted_attribute_value) @string
 ["<" "</" ">" "/>" "{" "}"] @punctuation.bracket
 ["#" ":" "/"] @punctuation.special

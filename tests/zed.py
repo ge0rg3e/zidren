@@ -37,6 +37,7 @@ def main():
 <Panel><zidren:fragment slot="actions">Save</zidren:fragment></Panel>
 <slot name="title">Default</slot>
 <Switch bind:checked />
+<input onkeydown:Enter|ctrl|preventDefault={save} />
 <div class:open class:is-active={count == 1}></div>
 {#if count > 0}<Card title={label} />{:else if count == 0}Zero{:else}Negative{/if}
 {#each items as item, i (item.id)}<p>{i + 1}</p>{:else}Empty{/each}
@@ -53,6 +54,7 @@ def main():
     assert b"count == 1" in captures["injections"]["content"]
     assert {b"if", b"each", b"else", b"zidren:head", b"zidren:fragment"} <= captures["highlights"]["keyword"]
     assert b"slot" in captures["highlights"]["attribute"]
+    assert any(b"preventDefault" in word for word in captures["highlights"]["keyword"])
     assert {b"Card", b"script", b"style"} <= captures["outline"]["name"]
     assert {b"count > 0", b"count == 0", b"label", b"p { color: red }",
             b'prop label = "Save"\n  prop mut checked = false\n  let mut count = 0'} <= captures["injections"]["content"]

@@ -82,6 +82,18 @@ const BUILTINS: &[(&str, &str)] = &[
     ("ontoggle", "Handle a details element opening or closing."),
     ("onreset", "Handle a form reset."),
     (
+        "onsubmit",
+        "Handle form submission. Add |preventDefault for local forms.",
+    ),
+    (
+        "onkeydown",
+        "Handle a key press. Use onkeydown:Enter to filter by key.",
+    ),
+    (
+        "onkeyup",
+        "Handle a key release. Use onkeyup:Escape to filter by key.",
+    ),
+    (
         "bind:group",
         "Bind radio buttons to one value or checkboxes to a list.",
     ),
@@ -245,6 +257,24 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                     add(prop, 10, "Required component prop");
                 }
             }
+        } else if tag.ends_with("onkeydown:") || tag.ends_with("onkeyup:") {
+            for key in zidren_compiler::KEYS {
+                add(key, 12, "Keyboard event filter");
+            }
+        } else if let Some(spec) = tag.split_whitespace().next_back()
+            && spec.starts_with("on")
+            && spec.ends_with('|')
+        {
+            let event = spec.split([':', '|']).next().unwrap();
+            let keyboard = matches!(event, "onkeydown" | "onkeyup");
+            let modifiers = zidren_compiler::EVENT_MODIFIERS
+                .iter()
+                .chain(zidren_compiler::KEY_MODIFIERS.iter().filter(|_| keyboard));
+            for modifier in modifiers {
+                if !spec.split('|').any(|flag| flag == *modifier) {
+                    add(modifier, 14, "Event modifier");
+                }
+            }
         } else if tag.ends_with("bind:") {
             if matches!(name, "input" | "select" | "textarea") {
                 add("value", 10, "Bind a form value");
@@ -277,6 +307,8 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                     "onfocus",
                     "onblur",
                     "ondblclick",
+                    "onkeydown",
+                    "onkeyup",
                     "bind:value",
                     "bind:checked",
                 ],
@@ -296,6 +328,7 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                 add("ontoggle", 10, "Handle changes to the expanded state");
             } else if name == "form" {
                 add("onreset", 10, "Handle a form reset");
+                add("onsubmit", 10, "Handle form submission");
             }
         }
     } else {

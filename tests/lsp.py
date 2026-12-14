@@ -38,6 +38,8 @@ def main(root):
     source += '\r\n<input type="radio" value={true} bind:group={checked} />'
     source += '\r\n<details bind:open={checked}><summary>More</summary></details>'
     source += '\r\n<input type="checkbox" bind:indeterminate={checked} />'
+    source += '\r\n<input onkeydown:Enter|ctrl|preventDefault={() => checked = false} />'
+    source += '\r\n<form onsubmit|preventDefault={() => checked = true}></form>'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -83,6 +85,9 @@ def main(root):
         request(35, "completion", line=23, char=len('<details ')),
         request(36, "completion", line=24, char=len('<input type="checkbox" bind:')),
         request(37, "completion", line=4, char=len('<form ')),
+        request(38, "completion", line=25, char=len('<input onkeydown:')),
+        request(39, "completion", line=25, char=len('<input onkeydown:Enter|ctrl|')),
+        request(40, "completion", line=26, char=len('<form onsubmit|')),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source.replace('slot="actions"', 'slot="typo"')), change(5, source),
@@ -114,6 +119,10 @@ def main(root):
     assert "ontoggle" in {item["label"] for item in replies[35]["result"]}
     assert "indeterminate" in {item["label"] for item in replies[36]["result"]}
     assert "onreset" in {item["label"] for item in replies[37]["result"]}
+    assert {"Escape", "Enter", "ArrowUp"} <= {item["label"] for item in replies[38]["result"]}
+    keys = {item["label"] for item in replies[39]["result"]}
+    assert {"noRepeat", "meta", "exact", "preventDefault"} <= keys and "ctrl" not in keys
+    assert {item["label"] for item in replies[40]["result"]} == {"preventDefault", "stopPropagation", "self", "once"}
     assert replies[2]["result"]["uri"].endswith("/ui/Card.zidren")
     props = {item["label"]: item["detail"] for item in replies[3]["result"]}
     assert props == {"title": "Required component prop", "subtitle": "Optional component prop (default: title)"}

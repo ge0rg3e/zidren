@@ -23,6 +23,7 @@ async function main() {
     ['<Card title="Count {count}"/>', "Card", "entity.name.type.component.zidren"],
     ['<Card {title} />', "title", "variable.other.zidren"],
     ['<Field bind:value />', "bind:value", "support.function.zidren"],
+    ['<input onkeydown:Enter|ctrl|preventDefault={save}/>', "preventDefault", "support.function.zidren"],
     ['<input type="radio" value={1} bind:group={days} />', "bind:group", "support.function.zidren"],
     ['<slot name="title">Default</slot>', "slot", "entity.name.tag.html"],
     ['<zidren:fragment slot="actions">', "zidren:fragment", "keyword.control.zidren"],
