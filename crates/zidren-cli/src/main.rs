@@ -50,6 +50,11 @@ enum Action {
         #[command(subcommand)]
         command: Database,
     },
+    /// List or enqueue recurring jobs.
+    Schedule {
+        #[command(subcommand)]
+        command: Schedule,
+    },
     /// Process background jobs without starting the web server.
     Worker {
         /// Process at most one due job and exit.
@@ -65,6 +70,13 @@ enum Action {
     Doctor,
 }
 
+#[derive(Subcommand)]
+enum Schedule {
+    /// Show registered jobs, schedules and retry limits.
+    List,
+    /// Queue due occurrences once and exit.
+    Run,
+}
 #[derive(Subcommand)]
 enum Database {
     /// Apply pending local and ORM migrations.
@@ -212,6 +224,24 @@ async fn main() -> Result<()> {
         Action::New { path, template } => new(&path, template)?,
         Action::Make { command } => make::make(&root, command)?,
         Action::Ui { command } => make::ui(&root, command)?,
+        Action::Schedule { command } => {
+            ensure!(
+                root.join("app/schedule.rs").is_file(),
+                "Run zidren make schedule first"
+            );
+            let path = zidren::backend(&root, Mode::Dev)?;
+            let sub = match command {
+                Schedule::List => "list",
+                Schedule::Run => "run",
+            };
+            ensure!(
+                Command::new(path)
+                    .args(["schedule", sub])
+                    .status()?
+                    .success(),
+                "Schedule command failed"
+            );
+        }
         Action::Worker { once } => {
             ensure!(
                 root.join("app/jobs.rs").is_file(),

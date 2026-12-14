@@ -20,6 +20,8 @@ pub enum Make {
     Component { name: String },
     /// Add a background job handler in app/jobs.rs.
     Jobs,
+    /// Define recurring jobs in app/schedule.rs.
+    Schedule,
     /// Create a numbered SQL migration.
     Migration {
         name: String,
@@ -118,6 +120,22 @@ fn folder(root: &Path, route: &str) -> Result<PathBuf> {
 pub fn make(root: &Path, cmd: Make) -> Result<()> {
     zidren::config(root)?;
     match cmd {
+        Make::Schedule => {
+            ensure!(
+                root.join("app/jobs.rs").is_file(),
+                "Run zidren make jobs first"
+            );
+            write(
+                root,
+                &root.join("app/schedule.rs"),
+                r#"use zidren_actions::{Result, Schedule, json};
+
+pub fn schedule(plan: &mut Schedule) -> Result<()> {
+    plan.job("count_words", json!({"text": "Hello Zidren"})).every(60)
+}
+"#,
+            )
+        }
         Make::Jobs => write(
             root,
             &root.join("app/jobs.rs"),

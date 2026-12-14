@@ -358,6 +358,8 @@ fn jobs_require_a_handler_and_never_overwrite_it() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
     write(root, "zidren.toml", "name='Test'");
+    assert!(!run(root, &["make", "schedule"]).status.success());
+    assert!(!run(root, &["schedule", "list"]).status.success());
     assert!(!run(root, &["worker", "--once"]).status.success());
     assert!(run(root, &["make", "jobs"]).status.success());
     assert!(
@@ -366,6 +368,14 @@ fn jobs_require_a_handler_and_never_overwrite_it() {
             .contains("pub fn handle")
     );
     assert!(!run(root, &["make", "jobs"]).status.success());
+    assert!(run(root, &["make", "schedule"]).status.success());
+    assert!(
+        fs::read_to_string(root.join("app/schedule.rs"))
+            .unwrap()
+            .contains("pub fn schedule")
+    );
+    assert!(!run(root, &["make", "schedule"]).status.success());
+    assert!(!run(root, &["schedule", "unknown"]).status.success());
 }
 
 #[test]
