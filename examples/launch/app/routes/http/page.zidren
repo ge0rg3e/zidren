@@ -1,0 +1,53 @@
+<script>
+  let api = http("/api")
+  let mut title = "A new release"
+</script>
+
+<main>
+  <a href="/">Back to planner</a>
+  <h1>HTTP playground</h1>
+  <p>Send a request to <code>/api/preview</code>. The endpoint previews changes without saving them.</p>
+  <section>
+    <label>Draft title<input bind:value={title} /></label>
+    <p>GET reads the sample. POST, PUT and PATCH send your title. DELETE previews removal.</p>
+    <div>
+      <button disabled={api.loading} onclick={() => api.get("/preview")}>GET</button>
+      <button disabled={api.loading} onclick={() => api.post("/preview", { title })}>POST</button>
+      <button disabled={api.loading} onclick={() => api.put("/preview", { title })}>PUT</button>
+      <button disabled={api.loading} onclick={() => api.patch("/preview", { title })}>PATCH</button>
+      <button disabled={api.loading} onclick={() => api.delete("/preview")}>DELETE</button>
+    </div>
+  </section>
+  <aside aria-live="polite">
+    {#if api.status == 0 && !api.loading && api.error == ""}
+      Choose a method to see its response.
+    {/if}
+    {#await api}
+      Sending…
+    {:then result}
+      <strong>{result.method} · {api.status}</strong>
+      <output>{result.title}</output>
+    {:catch problem}
+      <span role="alert">{problem.status} · {problem.message}</span>
+    {/await}
+  </aside>
+</main>
+
+<style>
+  :global(body) { margin:0; background:#faf9f6; color:#201e1a; font:16px/1.5 system-ui,sans-serif }
+  main { max-width:620px; margin:clamp(24px,6vw,72px) auto; padding:0 20px }
+  a { color:#a4350c }
+  h1 { font-size:clamp(34px,6vw,56px); letter-spacing:-.06em; margin:24px 0 0 }
+  p { color:#66635e }
+  section,aside { border-radius:20px; padding:24px; margin-top:20px }
+  section { background:white; border:1px solid #deded8 }
+  label { font-weight:600 }
+  input { box-sizing:border-box; width:100%; padding:11px; border:1px solid #bbb; border-radius:10px; font:inherit; margin-top:8px }
+  div { display:flex; flex-wrap:wrap; gap:8px }
+  button { background:#191917; color:white; padding:12px 16px; border:0; font-weight:650; border-radius:10px; cursor:pointer }
+  button:hover { background:#a4350c }
+  aside { background:#eeede7; overflow-wrap:anywhere }
+  strong { color:#24613f; font:600 14px monospace }
+  output { display:block; font-size:22px; margin-top:8px }
+  [role="alert"] { color:#ab3108 }
+</style>

@@ -65,6 +65,22 @@ def check(page, base):
     assert not errors, errors
 
 
+def check_http(page, base):
+    page.goto(base + "/http")
+    page.evaluate("window.original = document")
+    title = page.get_by_label("Draft title")
+    title.fill("Release <one>")
+    for method in ["GET", "POST", "PUT", "PATCH", "DELETE"]:
+        page.get_by_role("button", name=method, exact=True).click()
+        expect(page.locator("aside strong")).to_have_text(f"{method} · {201 if method == 'POST' else 200}")
+        expected = {"GET": "Launch day", "DELETE": "Draft removed"}.get(method, "Release <one>")
+        expect(page.locator("aside output")).to_have_text(expected)
+    title.fill("")
+    page.get_by_text("PATCH", exact=True).click()
+    expect(page.get_by_role("alert")).to_have_text("422 · Enter a title with 1 to 80 characters.")
+    assert page.evaluate("window.original === document")
+
+
 def check_people(page, base):
     endpoint = base + "/api/people?q=Ada"
     result = page.request.get(endpoint)
@@ -117,5 +133,6 @@ if __name__ == "__main__":
             browser = pw.chromium.launch()
             check(browser.new_page(), f"http://127.0.0.1:{port}")
             check_people(browser.new_page(), f"http://127.0.0.1:{port}")
+            check_http(browser.new_page(), f"http://127.0.0.1:{port}")
             browser.close()
     print("Middleware, forms, shared state, typed requests and live search passed.")
