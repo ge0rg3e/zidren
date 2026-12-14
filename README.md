@@ -60,6 +60,8 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 | Directory | Local page | Try it |
 | --- | --- | --- |
 | [Accounts](examples/auth) | [Sign in](http://127.0.0.1:3007/) | Register and sign in using only built-in Zidren forms |
+| [Launch](examples/launch) | [Launch planner](http://127.0.0.1:3015/) | Share seats across routes, request a quote from Rust and validate the brief without reloading |
+| [Playground](examples/playground) | [Release checklist](http://127.0.0.1:3000/list) | Add and reorder items while keeping the checked rows intact |
 | [Catalog](examples/catalog) | [App directory](http://127.0.0.1:3005/) | Search for a team tool, select multiple categories and share the resulting URL |
 | [Rendering](examples/rendering) | [Rendering modes](http://127.0.0.1:3003/) | Compare the same estimate in hybrid, client and server modes |
 | [Playground](examples/playground) | [Navigation](http://127.0.0.1:3000/guide/routing) | Open the calculator, then go back to restore the scroll position |
@@ -99,9 +101,10 @@ The generators preserve existing files. Edit the new SQL migration before starti
 
 ## Build and run
 
-Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. Applications with `server.rs` or `api.rs` require persistent SQLite storage. Run the executable with the `migrate` argument against that database before serving, then run it without arguments. Keep the same working directory or specify an absolute `ZIDREN_DB` path. Never put the database or secrets under `public/`.
+Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. Backend applications use persistent SQLite by default. Keep the same working directory or specify an absolute `ZIDREN_DB` path. You can also [store authentication and application data together](docs/orm.md#unified-storage) on PostgreSQL, MySQL or MariaDB. Run the executable with the `migrate` argument before serving, then run it without arguments. Never put the database or secrets under `public/`.
 
 - [Component syntax, routing and client state](docs/components.md)
+- [Shared state, resources, typed server calls, validation and middleware](docs/launch.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
 - [Built-in authentication, social providers and Rust server API](docs/auth.md)
 - [Organizations, roles, email invitations and teams](docs/organizations.md)

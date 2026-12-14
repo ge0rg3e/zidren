@@ -329,11 +329,11 @@ Each `AuditEvent` has an organization-local `id`, a UTC timestamp (`created_at`)
 
 An invitation entry means the local inbox or mail queue accepted the message. SMTP delivery can still fail. The log covers built-in organization changes only. Switching organizations, signing in and custom application writes do not create events.
 
-> **Storage** The 100-event limit applies to reads. SQLite keeps earlier rows, including historical email addresses and team names, until you remove them or delete the organization. Plan retention for this data. Run the new binary's `migrate` command before serving an existing production database. Earlier actions are not backfilled.
+> **Storage** The 100-event limit applies to reads. The identity store keeps earlier rows, including historical email addresses and team names, until you remove them or delete the organization. Plan retention for this data. Run the new binary's `migrate` command before serving an existing production database. Earlier actions are not backfilled.
 
 ## Protect application data
 
-Include the organization ID shown when the form was rendered. In your own Rust action, pass it to `ctx.with_organization` along with the minimum role. Zidren checks the live session, current selection and membership under the same SQLite write lock as the closure. A form from a tab showing a previous organization fails the check. Returning an error rolls back the transaction.
+Include the organization ID shown when the form was rendered. In your own Rust action, pass it to `ctx.with_organization` along with the minimum role. Zidren checks the live session, current selection and membership in the same transaction as the closure. A form from a tab showing a previous organization fails the check. Returning an error rolls back the transaction.
 
 ```rust
 use zidren_actions::{Context, Result, organizations::Role};
@@ -349,4 +349,4 @@ pub fn add_project(ctx: &mut Context, expected_id: &str, name: &str) -> Result<(
 }
 ```
 
-Create the `projects` table in an application migration. Filter reads, updates and deletes by the authorized organization ID too. The transaction covers Zidren's local SQLite database. Queries through a separate ORM connection need their own tenant filters and transaction handling.
+Create the `projects` table in an application migration. Filter reads, updates and deletes by the authorized organization ID too. The transaction covers the configured [identity store](orm.md#unified-storage). Closures now receive `&zidren_actions::identity::Transaction<'_>`. If you annotated a SQLite transaction explicitly, remove that annotation and use the inferred type. Use static SQL with numbered parameters (`?1`, `?2`) and portable integer, text or binary values. Keep SQL simple. The remote adapter supports the framework's statement subset and does not translate arbitrary SQLite syntax. Queries through a separate ORM connection need their own tenant filters and transaction handling.

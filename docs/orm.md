@@ -36,7 +36,29 @@ zidren dev
 
 The pool uses up to eight connections per server process and a ten-second acquisition timeout. Remote connections verify the certificate and hostname using [PostgreSQL VerifyFull](https://docs.rs/sqlx/0.9.1/sqlx/postgres/enum.PgSslMode.html#variant.VerifyFull) or [MySQL and MariaDB VerifyIdentity](https://docs.rs/sqlx/0.9.1/sqlx/mysql/enum.MySqlSslMode.html#variant.VerifyIdentity). For a private certificate authority, append `?ssl-ca=/path/to/ca.pem` with the server-local path URL-encoded. Plaintext requires explicit `?sslmode=disable` on loopback.
 
-**Storage boundary.** Authentication, sessions, Studio tasks and existing `ctx.db` calls continue using local SQLite at `ZIDREN_DB` or `.zidren/app.sqlite3`. Keep that file persistent. When storing private records remotely, use a consistent identity store across deployments. Independent SQLite databases can assign the same numeric user ID to different people. Operations on `ctx.db` and `ctx.orm` do not share transactions.
+## Unified storage
+
+| Environment | Application models | Accounts, sessions and organizations |
+| --- | --- | --- |
+| Both variables unset | SQLite | SQLite |
+| Only `ZIDREN_DATABASE_URL` set | Remote | SQLite |
+| Remote URL and `ZIDREN_AUTH_STORAGE=orm` | Remote | Same remote database |
+
+To try the third option, open `examples/auth` in PowerShell with a fresh PostgreSQL, MySQL or MariaDB database. Use the same environment for migrations and serving.
+
+```powershell
+$env:ZIDREN_DATABASE_URL = $env:ACCOUNTS_DATABASE_URL
+$env:ZIDREN_AUTH_STORAGE = "orm"
+zidren db check
+zidren db migrate
+zidren dev
+```
+
+In this mode, the server stores passwords as hashes, sessions, one-time challenges, passkeys, encrypted second factors, teams, invitations and audit events in the selected database. Supply the same `ZIDREN_2FA_KEY` to every instance, including development if you enable authenticators. Identity writes serialize on a shared guard row. Keep transactions short. Account IDs and tenant IDs must refer to the same identity store on every instance.
+
+Use `ctx.orm` for application data and `database/orm` for SQL. The server rejects local application migrations in unified mode. The `ctx.db` handle is a read-only in-memory connection for parameter conversion in this mode. Applications using SQLite directly, including Studio, should keep the default storage until their queries and migrations are ported. Set `ZIDREN_AUTH_STORAGE=sqlite` or unset it to keep local identities at `ZIDREN_DB` or `.zidren/app.sqlite3`. Remove both variables for SQLite everywhere.
+
+**Existing accounts** need a separate data migration. Changing modes creates tables without copying data. Back up the old store, preserve user IDs and verify account ownership before connecting an existing application database. Reusing an ID for a different account could expose private records.
 
 ## Define a model
 
@@ -92,12 +114,44 @@ let page = ctx.orm.model::<Book>()
 
 Try [the second page](http://127.0.0.1:3006/api/books?page=2&per_page=1&sort=-title) in the books API. The example accepts `id`, `-id`, `title` or `-title` as sort keys and limits page sizes to 100. Pass either page parameter to request pagination metadata. Omitting both keeps the full list. Map incoming sort values to known columns in your handler.
 
+## Relations, aggregates and transactions
+
+For models with integer IDs, load a collection with one additional query. Each parent receives a vector of matching children. Use unique parent IDs and scope the parent query to the authorized user.
+
+```rust
+let projects = ctx.orm.model::<Project>()
+    .filter("owner_id", ctx.require_user()?.id)
+    .with_many::<Task>("project_id", |p| p.id, |t| t.project_id)?;
+```
+
+An inner join returns base model rows, one per match. For example, `ctx.orm.model::<Task>().join::<Project>("project_id", "id").all()?` selects tasks with an existing project. Filters and sorting apply to the base model. Use joins for reads only.
+
+`filter_in("id", [1, 2])` binds each value. An empty set matches no rows. Use `count()?` to count results and `sum("minutes")?`, `min("minutes")?` or `max("minutes")?` for integer aggregates. These return `Option<i64>` with `None` for an empty result.
+
+```rust
+let user = ctx.require_user()?.id;
+ctx.orm.transaction(|tx| {
+    let updated = tx.model::<Project>().filter("owner_id", user)
+        .filter("id", project_id).set("archived", true).update()?;
+    if updated != 1 {
+        return Err(zidren_actions::Error::Forbidden);
+    }
+    tx.model::<Task>().filter("project_id", project_id)
+        .set("archived", true).update()?;
+    Ok(())
+})?;
+```
+
+Returning an error rolls back both operations. Use `tx.model` throughout the closure. A query through `ctx.orm` takes a separate connection.
+
 ## Migrations
 
 Run `zidren make migration create_books --orm` to create a numbered SQL file in `database/orm/`. Use portable SQL at the top level. Place driver-specific SQL under `database/orm/postgres/`, `mysql/`, `mariadb/` or `sqlite/` within that directory. The active driver combines its own files with shared files in numeric order. Give each selected migration a unique positive number. Create a new migration to change an applied schema.
 
-Development applies SQLite migrations automatically. Use `zidren db migrate` for remote databases. It applies local migrations in `database/migrations/` to SQLite and ORM migrations to the selected database. These are separate operations. Production builds embed the SQL. Run the standalone executable with `db-check` to test connectivity and `migrate` to apply migrations, then start it without arguments.
+Development applies SQLite migrations automatically. Use `zidren db migrate` for remote databases. It creates identity tables in the selected identity store before running application migrations. Local migrations in `database/migrations/` target SQLite and ORM migrations target the selected driver. These are separate operations. Production builds embed the SQL. Run the standalone executable with `db-check` to test connectivity and `migrate` to apply migrations, then start it without arguments.
 
 ## Verify the drivers
+
+For identity tests, set `ZIDREN_ORM_TEST_URL` to a disposable database, set `ZIDREN_AUTH_STORAGE=orm` and run `cargo test -p zidren-actions remote_identity -- --ignored`. Build `examples/auth` and run `python tests/remote_auth.py` from the repository root with Playwright and Chromium installed. This exercises a virtual passkey, second factors and persistence across restarts. These tests leave test accounts in the database.
 
 After running `zidren db migrate` inside `examples/orm`, run `python tests/orm.py` from the repository root. This uses a temporary SQLite file. Set `ZIDREN_ORM_DEMO_TEST_URL` to run the example against a dedicated empty server database. For the Rust CRUD suite, use a separate empty database in `ZIDREN_ORM_TEST_URL` and run `cargo test --release -p zidren-actions remote_models_and_migrations -- --ignored`. Both remote tests create persistent test tables.

@@ -101,7 +101,7 @@ In production, run the new binary's `migrate` command, set `ZIDREN_HTTPS=1` and 
 
 Run `zidren dev` in [examples/auth](../examples/auth). Create a password account and open **Two-factor authentication**. Enter the current password, scan the QR code in an authenticator app and confirm a six-digit code. Save the eight recovery codes immediately. Wait for a new code before signing in again.
 
-On loopback, development generates an encryption key in `.zidren/2fa.key` when the app declares `auth.begin_two_factor`. Keep that file private and out of version control. In production, store 32 random bytes as 64 lowercase hex characters in the server secret `ZIDREN_2FA_KEY`. Use the same key on every instance and across restarts. Back it up separately from the database. Run the new binary's `migrate` command before serving requests. Without a configured key, production leaves setup disabled on a fresh database and refuses startup if enrolled accounts already exist.
+With local SQLite on loopback, development generates an encryption key in `.zidren/2fa.key` when the app declares `auth.begin_two_factor`. Keep that file private and out of version control. In production or with remote identity storage, store 32 random bytes as 64 lowercase hex characters in the server secret `ZIDREN_2FA_KEY`. Use the same key on every instance and across restarts. Back it up separately from the database. Run the new binary's `migrate` command before serving requests. Without a configured key, production leaves setup disabled on a fresh database and refuses startup if enrolled accounts already exist.
 
 Update all sign-in forms before enabling enrollment. The built-in `auth.sign_in_email` form and optional JSON sign-in endpoint accept a `code` field alongside `email` and `password`. Use a text input so the field also accepts recovery codes. Password-only calls cannot sign in an enrolled account. The Rust equivalent is `ctx.auth_mut().sign_in_email_with_code(&email, &password, &code)?`.
 
@@ -165,7 +165,7 @@ The current session comes first. Each entry has a public `id`, a `current` flag,
 
 Both actions keep the current session. Use `auth.sign_out` to end it. An expired, unknown, current or unrelated target returns the same validation error. A revoked session loses access on its next request. Already rendered pages may still show their previous content.
 
-Run the new executable's `migrate` command before serving an existing production database. Sessions created before migration appear as **Unknown device**. Development applies the migration automatically.
+Run the new executable's `migrate` command before serving an existing production database. Sessions created before migration appear as **Unknown device**. Development applies local SQLite migrations automatically. Run `zidren db migrate` for remote storage.
 
 ## Change a password
 
@@ -268,7 +268,7 @@ The `auth` binding works with the JSON endpoints disabled. If enabled, `GET /_zi
 
 ## Deployment and tests
 
-Use `ZIDREN_HTTPS=1` behind a trusted TLS proxy, set `ZIDREN_AUTH_URL` to your public HTTPS origin and preserve its Host header. Restrict direct access to the application port. Redact callback query strings, cookies, CSRF headers and request bodies from logs. Apply request limits at the edge for authentication endpoints. Keep the SQLite database on persistent private storage.
+Use `ZIDREN_HTTPS=1` behind a trusted TLS proxy, set `ZIDREN_AUTH_URL` to your public HTTPS origin and preserve its Host header. Restrict direct access to the application port. Redact callback query strings, cookies, CSRF headers and request bodies from logs. Apply request limits at the edge for authentication endpoints. Keep the identity database on persistent private storage. See [unified storage](orm.md#unified-storage) to use PostgreSQL, MySQL or MariaDB for accounts and sessions.
 
 Build the Studio and accounts examples with `zidren build` in each directory, then run these checks from the repository root.
 
