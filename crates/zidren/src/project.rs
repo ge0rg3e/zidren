@@ -173,6 +173,7 @@ pub fn load(root: &Path) -> Result<Site> {
         )
     }
     let mut css = BTreeMap::new();
+    let mut uploads = BTreeMap::new();
     let mut auth = BTreeMap::new();
     let mut organizations = BTreeMap::new();
     let mut audit_logs = BTreeSet::new();
@@ -219,6 +220,9 @@ pub fn load(root: &Path) -> Result<Site> {
         }
         if unit.reads_invoices {
             invoice_lists.insert(name.clone());
+        }
+        if !unit.uploads.is_empty() {
+            uploads.insert(name.clone(), unit.uploads);
         }
         if let Some(actions) = unit.auth {
             auth.insert(name.clone(), actions);
@@ -298,6 +302,12 @@ pub fn load(root: &Path) -> Result<Site> {
                 }
                 if invoice_lists.contains(*name) {
                     site.invoice_routes.insert(path.clone());
+                }
+                if let Some(actions) = uploads.get(*name) {
+                    site.upload_routes
+                        .entry(path.clone())
+                        .or_default()
+                        .extend(actions.iter().cloned());
                 }
                 if let Some(actions) = auth.get(*name) {
                     site.auth_routes

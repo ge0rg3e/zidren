@@ -44,6 +44,79 @@ function patch(parent, incoming) {
 }
 
 // The release compiler removes unused provider branches.
+const enableUploads = true;
+
+function previewFile(input) {
+  const zone = input.closest("[data-dropzone]");
+  if (!zone) return;
+  const file = input.files[0];
+  const label = zone.querySelector("[data-filename]");
+  if (label) label.textContent = Array.from(input.files, f => f.name).join(", ");
+  const image = zone.querySelector("img[data-preview]");
+  if (!image) return;
+  if (image.src.startsWith("blob:")) URL.revokeObjectURL(image.src);
+  image.hidden = true;
+  image.removeAttribute("src");
+  if (file && file.size <= 8388608 && /^image\/(png|jpeg|webp)$/.test(file.type)) {
+    const url = URL.createObjectURL(file);
+    image.onload = image.onerror = event => {
+      URL.revokeObjectURL(url);
+      image.hidden = event.type !== "load";
+    };
+    image.src = url;
+  }
+}
+
+if (enableUploads) {
+  document.addEventListener("change", event => {
+    if (event.target.matches("input[type=file]")) previewFile(event.target);
+  });
+  document.addEventListener("reset", event => queueMicrotask(() => {
+    event.target.querySelectorAll("input[type=file]").forEach(previewFile);
+  }));
+  for (const type of ["dragover", "dragleave", "drop"]) {
+    document.addEventListener(type, event => {
+      const zone = event.target.closest("[data-dropzone]");
+      const input = zone?.querySelector("input[type=file]:enabled");
+      if (!input || !input.form?.matches("form[data-zidren-action]")) return;
+      event.preventDefault();
+      zone.toggleAttribute("data-dragging", type === "dragover");
+      if (type !== "drop" || !event.dataTransfer.files.length) return;
+      const selection = new DataTransfer();
+      for (const file of event.dataTransfer.files) {
+        selection.items.add(file);
+        if (!input.multiple) break;
+      }
+      input.files = selection.files;
+      for (const name of ["input", "change"]) input.dispatchEvent(new Event(name, {bubbles:true}));
+    });
+  }
+}
+
+function sendUpload(form, destination, body) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const progress = form.querySelector("progress[data-progress]");
+    xhr.open("POST", destination);
+    xhr.setRequestHeader("X-Zidren-Action", "1");
+    xhr.timeout = 120000;
+    xhr.onerror = xhr.onabort = xhr.ontimeout = () => reject(0);
+    xhr.onload = () => resolve({
+      status: xhr.status, ok: xhr.status === 200, json: () => JSON.parse(xhr.responseText)
+    });
+    if (progress) {
+      progress.max = 100;
+      progress.value = 0;
+      progress.hidden = false;
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable) progress.value = 100 * event.loaded / event.total;
+      };
+      xhr.onloadend = () => { progress.hidden = true; };
+    }
+    xhr.send(body);
+  });
+}
+
 const enableStripe = true;
 const enablePasskeys = true;
 async function passkeyResponse(options) {
@@ -68,8 +141,14 @@ document.addEventListener("submit", event => {
   event.preventDefault();
   if (pending.has(form)) return;
   const destination = location.href;
-  const body = new URLSearchParams(new FormData(form, event.submitter));
-  const snapshot = new URLSearchParams(new FormData(form)).toString();
+  const multipart = enableUploads && form.enctype === "multipart/form-data";
+  const fields = new FormData(form, event.submitter);
+  const body = multipart ? fields : new URLSearchParams(fields);
+  const snapshot = () => new URLSearchParams(new FormData(form)).toString();
+  const original = multipart ? null : snapshot();
+  let edited = false;
+  const markEdited = () => { edited = true; };
+  if (multipart) form.addEventListener("input", markEdited);
   pending.add(form);
   form.setAttribute("aria-busy", "true");
   queue = (queue || Promise.resolve()).then(async () => {
@@ -82,7 +161,7 @@ document.addEventListener("submit", event => {
     const login = enablePasskeys && body.get("_action") === "auth.sign_in_passkey";
     const code = login && body.get("code");
     if (login) body.delete("code");
-    let response = await post(body);
+    let response = await (multipart ? sendUpload(form, destination, body) : post(body));
     if (response.status !== 200 && response.status !== 422) throw response.status;
     let page = await response.json();
     if (enablePasskeys && response.ok && page.passkey) {
@@ -116,11 +195,12 @@ document.addEventListener("submit", event => {
       replacePage(next);
       window.scrollTo(0, 0);
     } else {
-      if (response.ok && new URLSearchParams(new FormData(form)).toString() === snapshot) {
+      if (response.ok && (multipart ? !edited : snapshot() === original)) {
         HTMLFormElement.prototype.reset.call(form);
       }
       patch(document.body, next);
     }
+    if (enableUploads) document.querySelectorAll("[data-dropzone] input[type=file]").forEach(previewFile);
     mount(program, reset);
     if (active?.isConnected && active !== document.activeElement) active.focus({preventScroll:true});
   }).catch(status => {
@@ -129,10 +209,12 @@ document.addEventListener("submit", event => {
     alert.setAttribute("data-zidren-error", "");
     alert.textContent = enablePasskeys && status === "unsupported" ? "Passkeys require a modern browser on HTTPS or localhost." :
       enablePasskeys && status === "passkey" ? "Passkey request cancelled or unavailable. Try again." :
+      enableUploads && status === 413 ? "Upload exceeds the 8 MiB limit." :
       status === 403 ? "Access denied. Check your session." :
       "Could not confirm the change. Check your connection and try again.";
     form.before(alert);
   }).finally(() => {
+    if (multipart) form.removeEventListener("input", markEdited);
     pending.delete(form);
     form.removeAttribute("aria-busy");
   });

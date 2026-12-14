@@ -12,6 +12,10 @@ axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_urlencoded = "0.7"
+multer = "3.1"
+futures-util = {version = "0.3", default-features = false}
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "avif"] }
+rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto"] }
 rusqlite = {version = "0.37", features = ["bundled"]}
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "mysql", "sqlite-bundled", "derive", "migrate"] }
 url = "2"

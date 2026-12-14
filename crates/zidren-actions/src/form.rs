@@ -3,7 +3,35 @@ use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 
 #[derive(Debug)]
-pub struct Form(BTreeMap<String, Vec<String>>);
+pub struct Form(BTreeMap<String, Vec<String>>, BTreeMap<String, Vec<Upload>>);
+
+pub const MAX_FILE: usize = 8 * 1024 * 1024;
+pub(super) const MAX_BODY: usize = MAX_FILE + 64 * 1024;
+
+pub struct Upload {
+    pub(crate) name: String,
+    pub(crate) bytes: axum::body::Bytes,
+}
+
+impl std::fmt::Debug for Upload {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Upload")
+            .field("size", &self.bytes.len())
+            .finish()
+    }
+}
+
+impl Upload {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+    pub fn size(&self) -> usize {
+        self.bytes.len()
+    }
+}
 
 pub enum Rule<'a> {
     Required,
@@ -22,6 +50,94 @@ impl Form {
         for (name, value) in fields {
             input.entry(name).or_default().push(value);
         }
+        Self::from_parts(input, BTreeMap::new())
+    }
+
+    pub fn file(&self, field: &str) -> Result<&Upload> {
+        match self.files(field) {
+            [file] => Ok(file),
+            _ => Err(invalid("Choose one file.")),
+        }
+    }
+
+    pub fn files(&self, field: &str) -> &[Upload] {
+        self.1.get(field).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    pub(super) async fn multipart(
+        body: axum::body::Bytes,
+        boundary: String,
+    ) -> std::result::Result<(String, String, Self), axum::http::StatusCode> {
+        use axum::http::StatusCode;
+        if boundary.is_empty() || boundary.len() > 70 {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        let stream = futures_util::stream::once(async { Ok::<_, std::io::Error>(body) });
+        let mut parts = multer::Multipart::new(stream, boundary);
+        let mut input = BTreeMap::<String, Vec<String>>::new();
+        let mut files = BTreeMap::<String, Vec<Upload>>::new();
+        let (mut text_size, mut file_size, mut count) = (0, 0, 0);
+        while let Some(field) = parts
+            .next_field()
+            .await
+            .map_err(|_| StatusCode::BAD_REQUEST)?
+        {
+            count += 1;
+            let name = field.name().ok_or(StatusCode::BAD_REQUEST)?.to_owned();
+            if name.is_empty() || name.len() > 128 || count > 128 {
+                return Err(StatusCode::BAD_REQUEST);
+            }
+            let filename = field.file_name().map(str::to_owned);
+            let bytes = field.bytes().await.map_err(|_| StatusCode::BAD_REQUEST)?;
+            if let Some(filename) = filename {
+                if name.starts_with('_') || input.contains_key(&name) {
+                    return Err(StatusCode::BAD_REQUEST);
+                }
+                if filename.is_empty() && bytes.is_empty() {
+                    continue;
+                }
+                file_size += bytes.len();
+                if file_size > MAX_FILE {
+                    return Err(StatusCode::PAYLOAD_TOO_LARGE);
+                }
+                let filename = filename
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .ok_or(StatusCode::BAD_REQUEST)?
+                    .trim();
+                if filename.is_empty()
+                    || filename.len() > 200
+                    || filename.chars().any(char::is_control)
+                    || matches!(filename, "." | "..")
+                {
+                    return Err(StatusCode::BAD_REQUEST);
+                }
+                files.entry(name).or_default().push(Upload {
+                    name: filename.into(),
+                    bytes,
+                });
+            } else {
+                text_size += name.len() + bytes.len();
+                if text_size > 64 * 1024 {
+                    return Err(StatusCode::PAYLOAD_TOO_LARGE);
+                }
+                if files.contains_key(&name) {
+                    return Err(StatusCode::BAD_REQUEST);
+                }
+                input.entry(name).or_default().push(
+                    std::str::from_utf8(&bytes)
+                        .map_err(|_| StatusCode::BAD_REQUEST)?
+                        .into(),
+                );
+            }
+        }
+        Self::from_parts(input, files).ok_or(StatusCode::BAD_REQUEST)
+    }
+
+    fn from_parts(
+        mut input: BTreeMap<String, Vec<String>>,
+        files: BTreeMap<String, Vec<Upload>>,
+    ) -> Option<(String, String, Self)> {
         let mut take = |key| match input.remove(key)?.as_slice() {
             [one] => Some(one.clone()),
             _ => None,
@@ -31,7 +147,7 @@ impl Form {
         if action.starts_with("auth.") && input.values().any(|values| values.len() != 1) {
             return None;
         }
-        Some((csrf, action, Self(input)))
+        Some((csrf, action, Self(input, files)))
     }
 
     pub fn all(&self, field: &str) -> &[String] {
@@ -101,6 +217,25 @@ impl Form {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn multipart_files_stay_binary_and_field_types_are_unambiguous() {
+        let parse = |extra: &str| {
+            let body = format!(
+                "--z\r\nContent-Disposition: form-data; name=\"_csrf\"\r\n\r\nc\r\n--z\r\nContent-Disposition: form-data; name=\"_action\"\r\n\r\nsave\r\n--z\r\nContent-Disposition: form-data; name=\"files\"; filename=\"../a.txt\"\r\n\r\nx\0y\r\n--z\r\nContent-Disposition: form-data; name=\"{extra}\"\r\n\r\nb\r\n--z--\r\n"
+            );
+            Form::multipart(body.into(), "z".into())
+        };
+        let (_, _, form) = parse("note").await.unwrap();
+        assert_eq!(form.file("files").unwrap().name(), "a.txt");
+        assert_eq!(form.file("files").unwrap().bytes(), b"x\0y");
+        assert_eq!(form.get("note").unwrap(), Some("b"));
+        assert!(parse("files").await.is_err());
+        assert!(parse("_csrf").await.is_err());
+        let (_, _, form) = parse("files\"; filename=\"b.txt").await.unwrap();
+        assert_eq!(form.files("files").len(), 2);
+        assert!(form.file("files").is_err());
+    }
+
     #[test]
     fn repeated_values_are_explicit_and_reserved_fields_stay_unique() {
         let (_, _, form) = Form::decode(b"_csrf=c&_action=save&tag=A&tag=B&age=x").unwrap();

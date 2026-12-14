@@ -8,7 +8,9 @@ pub use audit::Event as AuditEvent;
 pub use auth_api::{Auth, AuthMut, Session};
 mod db;
 mod form;
-pub use form::{Form, Rule};
+mod storage;
+pub use form::{Form, Rule, Upload};
+pub use storage::{ImageFormat, Storage, StoredFile};
 pub mod identity;
 mod mail;
 mod middleware;
@@ -31,8 +33,7 @@ mod two_factor;
 pub use auth::{Context, User};
 use axum::{
     Router,
-    body::Bytes,
-    extract::{DefaultBodyLimit, rejection::BytesRejection},
+    body::{Body, Bytes, to_bytes},
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::any,
@@ -112,6 +113,19 @@ fn digest(s: &str) -> String {
     format!("{:x}", Sha256::digest(s.as_bytes()))
 }
 
+enum Payload {
+    Raw(Bytes),
+    Multipart(String, String, Form),
+}
+impl Payload {
+    fn raw(&self) -> Result<&[u8]> {
+        match self {
+            Self::Raw(bytes) => Ok(bytes),
+            Self::Multipart(..) => Err(Error::Forbidden),
+        }
+    }
+}
+
 struct App {
     middleware: Option<Middleware>,
     limits: middleware::Limits,
@@ -136,7 +150,7 @@ impl App {
         uri: &Uri,
         headers: &HeaderMap,
         method: &Method,
-        body: &[u8],
+        body: Payload,
         dev: bool,
         peer: std::net::IpAddr,
     ) -> Result<Response> {
@@ -157,7 +171,7 @@ impl App {
         if let Some(route) = path.strip_prefix("/_zidren/auth/") {
             if let Some(endpoint) = self.auth_api.endpoint(route) {
                 return Ok(
-                    endpoint.respond(method, headers, body, self.secure, |write| {
+                    endpoint.respond(method, headers, body.raw()?, self.secure, |write| {
                         self.context(Params::new(), uri, headers, write)
                     }),
                 );
@@ -199,12 +213,26 @@ impl App {
             }
             Ok(ctx)
         };
+        if let Some(id) = path.strip_prefix("/_zidren/files/") {
+            if method != Method::GET && method != Method::HEAD {
+                return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
+            }
+            storage::validate(id)?;
+            let ctx = start("/_zidren/files/:id", Params::new(), false)?;
+            return Ok(finish(
+                storage::download(&ctx, id, method)?,
+                &ctx,
+                self.secure,
+            ));
+        }
         if let Some((route, params)) = &matched
             && let Some(api) = self.apis.get(*route)
         {
-            return Ok(api.respond(method, headers, body, self.secure, |write| {
-                start(route, params.clone(), write)
-            }));
+            return Ok(
+                api.respond(method, headers, body.raw()?, self.secure, |write| {
+                    start(route, params.clone(), write)
+                }),
+            );
         }
         let post = method == Method::POST;
         if !post && method != Method::GET && method != Method::HEAD {
@@ -240,15 +268,41 @@ impl App {
             if action.is_none() && auth.is_none_or(|allowed| allowed.is_empty()) {
                 return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
             }
-            if !headers
-                .get(header::CONTENT_TYPE)
-                .and_then(|s| s.to_str().ok())
-                .is_some_and(|v| v.split(';').next() == Some("application/x-www-form-urlencoded"))
-            {
-                return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
-            }
-            let Some((csrf, action_name, form)) = Form::decode(body) else {
-                return Ok(StatusCode::BAD_REQUEST.into_response());
+            let (csrf, action_name, form) = match body {
+                Payload::Multipart(csrf, name, form) => {
+                    if !site
+                        .upload_routes
+                        .get(route)
+                        .is_some_and(|allowed| allowed.contains(&name))
+                        || ctx.user.is_none()
+                        || ctx.is_guest()?
+                    {
+                        return Err(Error::Forbidden);
+                    }
+                    (csrf, name, form)
+                }
+                Payload::Raw(body) => {
+                    if !headers
+                        .get(header::CONTENT_TYPE)
+                        .and_then(|s| s.to_str().ok())
+                        .is_some_and(|v| {
+                            v.split(';').next() == Some("application/x-www-form-urlencoded")
+                        })
+                    {
+                        return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
+                    }
+                    let Some(decoded) = Form::decode(&body) else {
+                        return Ok(StatusCode::BAD_REQUEST.into_response());
+                    };
+                    if site
+                        .upload_routes
+                        .get(route)
+                        .is_some_and(|allowed| allowed.contains(&decoded.1))
+                    {
+                        return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
+                    }
+                    decoded
+                }
             };
             if csrf != ctx.csrf() {
                 return Err(Error::Forbidden);
@@ -638,13 +692,15 @@ pub async fn serve_app(
         site,
     });
     let limit = Arc::new(tokio::sync::Semaphore::new(8));
+    let uploads = Arc::new(tokio::sync::Semaphore::new(4));
     let handle = move |axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<
         std::net::SocketAddr,
     >,
                        uri: Uri,
                        method: Method,
                        headers: HeaderMap,
-                       body: std::result::Result<Bytes, BytesRejection>| {
+                       body: Body| {
+        let uploads = uploads.clone();
         let app = Arc::clone(&app);
         let limit = limit.clone();
         async move {
@@ -655,25 +711,68 @@ pub async fn serve_app(
                 Ok(s) => s,
                 Err(e) => return zidren_server::compile_failure(&e, dev),
             };
-            let body = match body {
-                Ok(bytes) => bytes,
-                Err(e)
-                    if decode(uri.path()).is_some_and(|path| {
-                        !site.assets.contains_key(&path)
-                            && resolve(&site.routes, &path)
-                                .is_some_and(|(route, _)| app.apis.contains_key(route))
-                    }) =>
+            let route =
+                decode(uri.path()).and_then(|path| resolve(&site.routes, &path).map(|(r, _)| r));
+            let content = headers
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default();
+            let multipart = method == Method::POST
+                && content
+                    .split(';')
+                    .next()
+                    .is_some_and(|m| m.trim().eq_ignore_ascii_case("multipart/form-data"))
+                && route.is_some_and(|r| {
+                    site.upload_routes.contains_key(r)
+                        && app.routes.get(r).is_some_and(|(_, a)| a.is_some())
+                        && !app.apis.contains_key(r)
+                });
+            let _slot;
+            let body = if multipart {
+                if !auth_api::same_origin(&headers, app.secure)
+                    || !headers.contains_key(header::COOKIE)
                 {
-                    return api::error(e.status(), "Cannot read body. Maximum size is 64 KiB.");
+                    return StatusCode::FORBIDDEN.into_response();
                 }
-                Err(e) => return e.into_response(),
+                let Ok(boundary) = multer::parse_boundary(content) else {
+                    return StatusCode::BAD_REQUEST.into_response();
+                };
+                let Ok(slot) = uploads.try_acquire_owned() else {
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                };
+                _slot = slot;
+                let bytes = match tokio::time::timeout(
+                    std::time::Duration::from_secs(60),
+                    to_bytes(body, form::MAX_BODY),
+                )
+                .await
+                {
+                    Err(_) => return StatusCode::REQUEST_TIMEOUT.into_response(),
+                    Ok(Err(_)) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+                    Ok(Ok(bytes)) => bytes,
+                };
+                match Form::multipart(bytes, boundary).await {
+                    Ok((csrf, name, form)) => Payload::Multipart(csrf, name, form),
+                    Err(status) => return status.into_response(),
+                }
+            } else {
+                match to_bytes(body, 64 * 1024).await {
+                    Ok(bytes) => Payload::Raw(bytes),
+                    Err(_) if route.is_some_and(|r| app.apis.contains_key(r)) => {
+                        return api::error(
+                            StatusCode::PAYLOAD_TOO_LARGE,
+                            "Cannot read body. Maximum size is 64 KiB.",
+                        );
+                    }
+                    Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+                }
             };
             let Ok(permit) = limit.try_acquire_owned() else {
                 return StatusCode::SERVICE_UNAVAILABLE.into_response();
             };
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                match app.handle(&site, &uri, &headers, &method, &body, dev, peer.ip()) {
+                match app.handle(&site, &uri, &headers, &method, body, dev, peer.ip()) {
                     Ok(response) => response,
                     Err(Error::RateLimited) => StatusCode::TOO_MANY_REQUESTS.into_response(),
                     Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
@@ -686,9 +785,7 @@ pub async fn serve_app(
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
     };
-    let router = Router::new()
-        .fallback(any(handle))
-        .layer(DefaultBodyLimit::max(64 * 1024));
+    let router = Router::new().fallback(any(handle));
     println!("Zidren listening on http://{}", listener.local_addr()?);
     axum::serve(
         listener,

@@ -356,3 +356,22 @@ fn layout_scripts_are_explicit_static_and_case_insensitive() {
         );
     }
 }
+
+#[test]
+fn multipart_actions_are_explicit() {
+    for attr in ["multipart", r#"enctype="multipart/form-data""#] {
+        let source = format!(
+            "<form action={{actions.save}} {attr}><input type=\"file\" /></form><form action={{actions.delete}}></form>"
+        );
+        let unit = compile("page.zidren", &source, &Signatures::new()).unwrap();
+        assert_eq!(unit.uploads.into_iter().collect::<Vec<_>>(), ["save"]);
+    }
+    assert!(
+        error("<form action={auth.sign_in_email} multipart></form>")
+            .contains("custom server action")
+    );
+    assert!(
+        error(r#"<form action={actions.save} multipart enctype="text/plain"></form>"#)
+            .contains("multipart alone")
+    );
+}

@@ -177,6 +177,7 @@ fn diagnostic(file: &str, source: &str, offset: usize, message: String) -> anyho
 pub struct Unit {
     /// None for static templates, an empty set for read-only authentication.
     pub auth: Option<BTreeSet<String>>,
+    pub uploads: BTreeSet<String>,
     /// None for unrelated templates, Some(true) for the full directory.
     pub reads_organizations: Option<bool>,
     pub reads_organization_audit: bool,
@@ -265,6 +266,7 @@ pub fn compile_with_contracts(
         return Err(p.error("Unexpected closing tag or misplaced block"));
     }
     Ok(Unit {
+        uploads: p.uploads,
         auth: (p.reads_auth.any.get() || !p.auth_actions.is_empty()).then_some(p.auth_actions),
         reads_organizations: p.reads_auth.organizations.get(),
         reads_organization_audit: p.reads_auth.organization_audit.get(),
@@ -312,6 +314,7 @@ enum RequestKind {
 struct Parser<'s> {
     reads_auth: AuthReads,
     auth_actions: BTreeSet<String>,
+    uploads: BTreeSet<String>,
     render: Option<zidren_runtime::RenderMode>,
     file: &'s str,
     src: &'s str,
@@ -336,6 +339,7 @@ impl<'s> Parser<'s> {
         Self {
             reads_auth: AuthReads::default(),
             auth_actions: BTreeSet::new(),
+            uploads: BTreeSet::new(),
             render: None,
             file,
             src,
@@ -1496,8 +1500,32 @@ impl<'s> Parser<'s> {
             let (_, Expr::Field(_, name)) = attrs.remove(idx) else {
                 unreachable!()
             };
-            if name.starts_with("auth.") || name.starts_with("stripe.") {
+            let builtin = name.starts_with("auth.") || name.starts_with("stripe.");
+            if builtin {
                 self.auth_actions.insert(name.clone());
+            }
+            if let Some(i) = attrs.iter().position(|(key, _)| key == "multipart") {
+                if !matches!(attrs[i].1, Expr::Lit(Value::Bool(true)))
+                    || attrs
+                        .iter()
+                        .any(|(key, _)| key.eq_ignore_ascii_case("enctype"))
+                {
+                    return Err(self.error("Use multipart alone on an upload form"));
+                }
+                attrs[i] = (
+                    "enctype".into(),
+                    Expr::Lit(Value::Text("multipart/form-data".into())),
+                );
+            }
+            let multipart = attrs.iter().any(|(key, value)| {
+                key.eq_ignore_ascii_case("enctype")
+                    && matches!(value, Expr::Lit(Value::Text(s)) if s.eq_ignore_ascii_case("multipart/form-data"))
+            });
+            if multipart {
+                if builtin {
+                    return Err(self.error("Multipart uploads require a custom server action"));
+                }
+                self.uploads.insert(name.clone());
             }
             attrs.push(("method".into(), Expr::Lit(Value::Text("post".into()))));
             attrs.push((

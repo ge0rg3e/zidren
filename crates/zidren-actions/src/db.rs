@@ -172,6 +172,15 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
             session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
             path TEXT NOT NULL, message TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS zidren_files(
+            file_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL,
+            folder TEXT NOT NULL, file_name TEXT NOT NULL,
+            mime TEXT NOT NULL, size_bytes INTEGER NOT NULL, created INTEGER NOT NULL,
+            backend TEXT NOT NULL, checksum TEXT NOT NULL,
+            share_hash TEXT, share_until INTEGER,
+            FOREIGN KEY(user_id) REFERENCES zidren_users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS zidren_files_owner ON zidren_files(user_id,folder,created);
         CREATE TABLE IF NOT EXISTS zidren_stripe_events(
             event_id TEXT PRIMARY KEY, claim TEXT NOT NULL, started INTEGER NOT NULL, completed INTEGER NOT NULL
         );

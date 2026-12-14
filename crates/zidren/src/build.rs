@@ -216,6 +216,18 @@ version="2"
             include_str!("../../zidren-actions/src/form.rs"),
         )?;
         write(
+            &dir.join("zidren-actions/src/storage/images.rs"),
+            include_str!("../../zidren-actions/src/storage/images.rs"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/storage/backend.rs"),
+            include_str!("../../zidren-actions/src/storage/backend.rs"),
+        )?;
+        write(
+            &dir.join("zidren-actions/src/storage.rs"),
+            include_str!("../../zidren-actions/src/storage.rs"),
+        )?;
+        write(
             &dir.join("zidren-actions/src/ownership.rs"),
             include_str!("../../zidren-actions/src/ownership.rs"),
         )?;
@@ -538,6 +550,14 @@ if dev || migrate{
             }
             if site.invoice_routes.contains(route) {
                 writeln!(src, "site.invoice_routes.insert({route:?}.into());")?;
+            }
+            if let Some(actions) = site.upload_routes.get(route) {
+                for action in actions {
+                    writeln!(
+                        src,
+                        "site.upload_routes.entry({route:?}.into()).or_default().insert({action:?}.into());"
+                    )?;
+                }
             }
             if let Some(actions) = site.auth_routes.get(route) {
                 let names = actions

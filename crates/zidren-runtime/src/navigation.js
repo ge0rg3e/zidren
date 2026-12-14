@@ -111,7 +111,7 @@ async function visit(url, back = false, actions = queue, preserveScroll = false)
 
 function localRoute(url) {
   return url.origin === location.origin && /^https?:$/.test(url.protocol) &&
-    !url.username && !url.password && !/\.[^/]+$/.test(url.pathname);
+    !url.pathname.startsWith("/_zidren/files/") && !url.username && !url.password && !/\.[^/]+$/.test(url.pathname);
 }
 
 document.addEventListener("click", event => {

@@ -176,6 +176,16 @@ fn bindings(site: &Site) -> String {
 pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Result<()> {
     let bindings = bindings(site);
     let actions = include_str!("../../zidren-runtime/src/actions.js");
+    let without_uploads;
+    let actions = if site.upload_routes.is_empty() {
+        without_uploads = actions.replace(
+            "const enableUploads = true;",
+            "const enableUploads = false;",
+        );
+        &without_uploads
+    } else {
+        actions
+    };
     let without_stripe;
     let actions = if site.auth_routes.values().any(|names| {
         names.contains("stripe.checkout")
@@ -286,6 +296,23 @@ pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prune_unused_uploads_from_release_runtime() {
+        let actions = include_str!("../../zidren-runtime/src/actions.js").replace(
+            "const enableUploads = true;",
+            "const enableUploads = false;",
+        );
+        let output = javascript(&actions, true).unwrap();
+        for marker in [
+            "XMLHttpRequest",
+            "data-dropzone",
+            "createObjectURL",
+            "data-progress",
+        ] {
+            assert!(!output.contains(marker), "retained {marker}");
+        }
+    }
+
     #[test]
     fn prune_unused_event_filters_from_release_runtime() {
         let output = javascript(
