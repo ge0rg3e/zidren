@@ -156,6 +156,21 @@ fn call_hint(project: &Project, initializer: &str) -> Option<(String, String)> {
     Some((format!("call({signature})"), format!("call({names})")))
 }
 
+fn http_methods(add: &mut impl FnMut(&str, u8, &str), endpoint: bool, declaration: bool) {
+    for verb in ["get", "post", "put", "patch", "delete"] {
+        if declaration && verb != "get" {
+            continue;
+        }
+        let args = match (endpoint, matches!(verb, "get" | "delete")) {
+            (true, true) => "options?",
+            (true, false) => "body?, options?",
+            (false, true) => "url, options?",
+            (false, false) => "url, body?, options?",
+        };
+        add(verb, 2, &format!("{verb}({args})"));
+    }
+}
+
 fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'_>]) -> Json {
     let mut items = vec![];
     let prefix = &doc.text[..at];
@@ -169,7 +184,22 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
     let initializer = receiver
         .and_then(|symbol| symbol.detail.split_once('='))
         .map(|(_, value)| value.trim_start());
-    if prefix.ends_with('.')
+    let direct = prefix
+        .strip_suffix(").")
+        .and_then(|before| before.rsplit_once("http("))
+        .filter(|(left, url)| {
+            !left.ends_with(ident)
+                && !url.contains('\n')
+                && (url.trim().is_empty()
+                    || (url.trim().starts_with('"') && url.trim().ends_with('"')))
+        });
+    if let Some((before, url)) = direct {
+        http_methods(
+            &mut add,
+            !url.trim().is_empty(),
+            before.trim_end().ends_with('='),
+        );
+    } else if prefix.ends_with('.')
         && (prefix.contains("server(") || prefix.contains("resource("))
         && let Some(fields) = zidren_compiler::response_fields(
             &doc.uri,
@@ -194,14 +224,7 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             add(field, 10, "Request state");
         }
         if value.starts_with("http(") {
-            for verb in ["get", "post", "put", "patch", "delete"] {
-                let signature = if matches!(verb, "get" | "delete") {
-                    format!("{verb}(url, options?)")
-                } else {
-                    format!("{verb}(url, body?, options?)")
-                };
-                add(verb, 2, &signature);
-            }
+            http_methods(&mut add, !value.starts_with("http()"), false);
         } else if value.starts_with("resource(") {
             add(
                 "load",
