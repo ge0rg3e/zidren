@@ -61,6 +61,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 | Directory | Local page | Try it |
 | --- | --- | --- |
 | [Accounts](examples/auth) | [Sign in](http://127.0.0.1:3007/) | Register and sign in using only built-in Zidren forms |
+| [Task scheduling](examples/scheduler) | [Scheduler](http://127.0.0.1:3019/) | [Schedule recurring jobs](docs/scheduler.md) and watch the next run and job count change |
 | [Background jobs](examples/jobs) | [Text analyzer](http://127.0.0.1:3018/) | [Queue a task](docs/jobs.md), simulate automatic retries and follow progress in place |
 | [Storage](examples/storage) | [File library](http://127.0.0.1:3017/) | [Upload files](docs/storage.md), resize images and revoke temporary links |
 | [Stripe billing](examples/billing) | [Billing demo](http://localhost:3016/) | [Configure Checkout and subscriptions](docs/payments.md) and handle signed webhook receipts |
@@ -113,6 +114,7 @@ Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `d
 - [Load reactive data and call typed Rust functions](docs/requests.md#choose-a-request-binding)
 - [Shared state, resources, typed server calls, validation and middleware](docs/launch.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
+- [Recurring jobs, timing rules and worker coordination](docs/scheduler.md)
 - [Background jobs, delayed execution, workers and retries](docs/jobs.md)
 - [Private storage, file uploads, image processing and temporary links](docs/storage.md)
 - [Stripe payments, trials, organization billing and plan limits](docs/payments.md)

@@ -2,6 +2,8 @@
 
 Use `ctx.jobs()` to queue work that can finish after a response. An application worker runs your Rust handler and saves its result. Jobs survive restarts and use the identity database.
 
+For recurring tasks, [define a schedule](scheduler.md) using intervals or UTC calendar times.
+
 ## Try the demo
 
 From the framework checkout, run the [text analyzer](https://github.com/zidren-lab/zidren/tree/main/examples/jobs).
