@@ -11,6 +11,8 @@ The editor starts the server automatically. You can edit a component without run
 
 Inside `{#each items as item, i}`, completion suggests both `item` and `i`. Hover over either name or use **Go to Definition** to find its declaration. These names leave scope at `{:else}` or `{/each}`.
 
+Type `http("api").` in a declaration to complete `get`. In an event handler the editor also suggests `post`, `put`, `patch` and `delete`. For a named client such as `let api = http("api/preview")`, type `api.` to see methods and request state. The VS Code snippet `zhttp` creates a client.
+
 Type `people.` after declaring a resource named `people` to see its fields and methods. Inside `{#await}`, use **Go to Definition** on a result or error to locate its branch. The VS Code snippets `zresource` and `zawait` insert a reactive GET and a response block.
 
 With `let quote = server("/api/estimate")`, type `quote.` in a click handler. If the local Rust function takes `seats: i64`, selecting `call` inserts `call(seats)`. Declare the `seats` binding first. Hover over `call` to see the expected argument names and types.

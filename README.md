@@ -105,7 +105,8 @@ The generators preserve existing files. Edit the new SQL migration before starti
 Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. Backend applications use persistent SQLite by default. Keep the same working directory or specify an absolute `ZIDREN_DB` path. You can also [store authentication and application data together](docs/orm.md#unified-storage) on PostgreSQL, MySQL or MariaDB. Run the executable with the `migrate` argument before serving, then run it without arguments. Never put the database or secrets under `public/`.
 
 - [Component syntax, routing and client state](docs/components.md)
-- [Make GET and POST requests from a component](docs/requests.md)
+- [Call local and external JSON APIs with `http()`](docs/requests.md#http-client)
+- [Load reactive data and call typed Rust functions](docs/requests.md#choose-a-request-binding)
 - [Shared state, resources, typed server calls, validation and middleware](docs/launch.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
 - [Built-in authentication, social providers and Rust server API](docs/auth.md)
@@ -133,7 +134,7 @@ Run `python tests/lsp.py` to exercise the installed CLI over stdio. Build the Ca
 
 After installing the current CLI, run `python tests/smoke.py` to verify scaffolding, live compilation, recovery and standalone rendering. Build the Studio example with `zidren build` from `examples/studio`, then run `python tests/studio.py` from the repository root to verify migrations, form validation, account isolation and persistence in a temporary directory.
 
-Run `python tests/requests.py` to check reactive URLs, cancellation and scoped await branches in development. Build `examples/launch` and run `python tests/launch.py` against the optimized executable with a disposable SQLite database.
+Run `python tests/http_client.py --release` for HTTP methods, external CORS, timeouts and CSRF. Run `python tests/requests.py` to check reactive URLs, cancellation and scoped await branches in development. Build `examples/launch` and run `python tests/launch.py` against the optimized executable with a disposable SQLite database.
 
 Run `python tests/api.py` against the Studio build to verify JSON requests, validation, access controls and changes shared with page actions.
 

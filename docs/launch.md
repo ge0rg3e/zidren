@@ -2,6 +2,12 @@
 
 Run `zidren dev` in [examples/launch](../examples/launch) and open [the planner](http://127.0.0.1:3015/). Set the seat count to eight, request a quote and follow the summary link. The quote is computed by Rust. The seat count is shared by the picker and the summary in the same tab.
 
+## HTTP playground
+
+Open [the HTTP playground](http://127.0.0.1:3015/http). The page calls `http("api/preview").get()` on mount. Edit the title and try POST, PUT and PATCH. Clear the title to see a 422 validation error. DELETE previews a removal. The example stores no changes.
+
+Compare the [client](../examples/launch/app/routes/http/page.zidren) with the [Rust handlers](../examples/launch/app/routes/api/preview/api.rs). See [HTTP requests](requests.md#http-client) for external URLs, headers, query options and timeouts.
+
 ## Mutable lists
 
 In a reactive loop, use the item itself or a direct field such as `(member.id)` as the key. Each key must be a unique string or safe integer. The [release checklist](../examples/playground/app/routes/list/page.zidren) uses unique task names. Reversing the list moves the existing rows, including their checkbox state.

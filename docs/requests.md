@@ -1,16 +1,185 @@
 # Requests and server functions
 
-Use `resource()` to fetch JSON when a page opens. Use `server()` to send named arguments to Rust when a user clicks a button. Both run in hybrid and client pages. Zidren generates the browser code and bundles the Rust handler into your application.
+Call a JSON API with `http("api").get()`. The path resolves to `/api` even on nested pages. For automatic loading and caching, use `resource()`. For a Rust function with checked arguments, use `server()`. All three work in hybrid and client pages.
+
+## HTTP client
+
+For a single endpoint, put the URL in `http()` and the method after it.
+
+```zidren
+<script>
+  let users = http("api").get()
+</script>
+
+{#await users}
+  <p>Loading...</p>
+{:then rows}
+  {#each rows as user}
+    <p>{user.name}</p>
+  {:else}
+    <p>No users yet.</p>
+  {/each}
+{:catch problem}
+  <p role="alert">{problem.status} {problem.message}</p>
+{/await}
+```
+
+This example expects `GET /api` to return a JSON array such as `[{"name":"Ada"}]`. In Launch, change the URL to `"api/people"` to try it against the directory endpoint.
+
+## Try all five methods
+
+Run `zidren dev` in `examples/launch` and open [the HTTP playground](http://127.0.0.1:3015/http). Try all five methods, then clear the title and click **PATCH** to see a validation error. The endpoint previews changes without saving them.
+
+To run this example in your own project, put the client in `app/routes/page.zidren` and the server in `app/routes/api/preview/api.rs`. Restart `zidren dev` after adding the Rust handler.
+
+**Client**
+
+```zidren
+<script>
+  let api = http("api/preview").get()
+  let mut title = "A new release"
+</script>
+
+<input bind:value={title} />
+<button onclick={() => api.get()}>Read</button>
+<button onclick={() => api.post({ title })}>Create</button>
+<button onclick={() => api.put({ title })}>Replace</button>
+<button onclick={() => api.patch({ title })}>Update</button>
+<button onclick={() => api.delete()}>Delete</button>
+
+{#await api}
+  <p>Sending...</p>
+{:then result}
+  <p>{api.status} {result.title}</p>
+{:catch error}
+  <p role="alert">{error.status} {error.message}</p>
+{/await}
+```
+
+**Server**
+
+```rust
+use serde::Deserialize;
+use zidren_actions::{Context, Data, Result, invalid, json};
+
+#[derive(Deserialize)]
+pub struct Draft {
+    title: String,
+}
+
+fn preview(method: &str, draft: Draft) -> Result<Data> {
+    let title = draft.title.trim();
+    if title.is_empty() || title.chars().count() > 80 {
+        return Err(invalid("Enter a title with 1 to 80 characters."));
+    }
+    Ok(json!({ "method": method, "title": title }))
+}
+
+pub fn get(_: &Context) -> Result<Data> {
+    Ok(json!({ "method": "GET", "title": "Launch day" }))
+}
+
+pub fn post(_: &Context, draft: Draft) -> Result<Data> {
+    preview("POST", draft)
+}
+
+pub fn put(_: &Context, draft: Draft) -> Result<Data> {
+    preview("PUT", draft)
+}
+
+pub fn patch(_: &Context, draft: Draft) -> Result<Data> {
+    preview("PATCH", draft)
+}
+
+pub fn delete(_: &Context) -> Result<Data> {
+    Ok(json!({ "method": "DELETE", "title": "Draft removed" }))
+}
+```
+
+The declaration above sends one GET when the component mounts. The **Read** button repeats it. To wait for a click, declare `let api = http("api/preview")` without `.get()`. Only GET runs automatically. Put writes in event handlers.
+
+Each call updates `api.loading`, `api.data`, `api.status` and `api.error`. A new request cancels a pending GET. A pending write ignores further calls on that client. Use separate clients for independent requests.
+
+## Direct calls and base URLs
+
+When you do not need to display the response, call a method directly in a handler.
+
+```zidren
+<script>
+  let title = "Launch day"
+  fn save() { http("api/preview").post({ title }) }
+</script>
+
+<button onclick={save}>Save</button>
+<button onclick={() => http("/api/preview").delete()}>Delete</button>
+```
+
+For multiple endpoints, choose a base URL such as `let api = http("/api")` and call `api.get("/people")`. With `let api = http()` supply a local path starting with `/` or an absolute HTTPS URL to each method. Omit the URL argument when you already supplied the full endpoint to `http`.
+
+| Method | Behavior |
+| --- | --- |
+| `api.get(url, options)` | Read JSON |
+| `api.post(url, body, options)` | Send a new JSON object |
+| `api.put(url, body, options)` | Replace a record |
+| `api.patch(url, body, options)` | Update selected fields |
+| `api.delete(url, options)` | Delete without a request body |
+
+Omit `options` for the defaults. A missing body defaults to `{}`. Write `{ title }` to send a binding under its own name or `{ name: title.trim(), published: true }` to compute fields. A 204 or 205 response succeeds with empty data. Other successful responses must contain JSON.
+
+## External APIs
+
+Use a fixed HTTPS base URL for a service. Replace the example origin with your own API. With `let api = http()` you can also pass a full URL directly, as in `api.get("https://api.example.com/posts")`.
+
+```zidren
+<script>
+  let posts = http("https://api.example.com/v1")
+  let id = 42
+  let mut term = ""
+  fn search() {
+    posts.get("/posts", {
+      params: { q: term, limit: 10 },
+      headers: { "Accept": "application/json" },
+      timeout: 5000
+    })
+  }
+  fn publish() {
+    posts.patch("/posts/{id}", { published: true }, { timeout: 5000 })
+  }
+</script>
+
+<input type="search" bind:value={term} />
+<button onclick={search}>Search</button>
+<button onclick={publish}>Publish</button>
+<p aria-live="polite">{posts.status} {posts.error}</p>
+```
+
+For a single external GET you can also declare `let posts = http("https://api.example.com/v1/posts").get()`.
+
+| Option | Example | Behavior |
+| --- | --- | --- |
+| `params` | `{ q: term, tag: ["rust", "web"] }` | Appends encoded query parameters, repeating the key for each list item |
+| `headers` | `{ "Accept": "application/json" }` | Adds request headers. Zidren manages Content-Type and its own CSRF headers |
+| `timeout` | `5000` | Stops waiting for the API response after five seconds |
+
+Zidren encodes each URL placeholder and query parameter. The timeout is a positive number of milliseconds for the API fetch. A network failure, timeout or blocked cross-origin response has status zero. Timing out does not undo a write already received by a server.
+
+Relative URLs use the application's session and automatic CSRF protection for writes. Absolute URLs use browser CORS, omit cookies and send no automatic Zidren credentials or referrer. Redirects fail. HTTP is accepted for loopback development only. The external service must allow your origin, methods and headers. See [MDN on cross-origin requests](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch#making_cross-origin_requests).
+
+Template code and custom headers are visible to the browser. Keep private API keys in Rust. For services that require a secret or do not allow browser access, expose a dedicated local handler that calls a fixed upstream endpoint.
+
+## Choose a request binding
 
 | Task | Use |
 | --- | --- |
 | Render data in the initial response or without browser scripts | A [Rust loader](full-stack.md#read-and-write-data) and `data` |
-| Fetch or refresh JSON in the browser | `resource("/api/estimate", 60)` |
+| Load once when a component mounts | `http("api/people").get()` |
+| Send JSON on a click | `http("api/preview").patch({ title })` in the handler |
+| Repeat a GET when a search term changes and reuse cached results | `resource("/api/estimate", 60)` |
 | Call Rust from a click handler and display its result | `server("/api/estimate")` and `.call(seats)` |
 | Submit form fields, show errors or redirect | A [form action](full-stack.md#field-validation) |
 | Define PUT, PATCH or DELETE endpoints | [JSON API routes](full-stack.md#json-api-routes) |
 
-Declare both request bindings with `let`. Use a local application path starting with a single slash. Keep the path fixed for `server()`. A `resource()` URL can include declared bindings in braces. External URLs, fragments and paths under `/_zidren/` are rejected.
+Declare `resource()` and `server()` bindings with `let`. Use a local application path starting with a single slash. Keep the path fixed for `server()`. A `resource()` URL can include declared bindings in braces. These two bindings reject external URLs, fragments and paths under `/_zidren/`. Use `http()` for external APIs.
 
 ## Request a quote
 
