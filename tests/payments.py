@@ -14,7 +14,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from playwright.sync_api import expect, sync_playwright
@@ -65,7 +65,16 @@ class Provider(BaseHTTPRequestHandler):
         elif path.path == "/v1/checkout/sessions":
             assert fields["customer"] == ["cus_demo"] and fields["line_items[0][quantity]"] == ["1"]
             assert fields["success_url"] == fields["cancel_url"] == [RETURN]
-            data = {"id": "cs_demo", "url": CHECKOUT}
+            data = {"id": "cs_demo", "url": CHECKOUT, "amount_total": 1500, "customer": "cus_demo",
+                    "livemode": False, "currency": "ron", "mode": fields["mode"][0]}
+        elif path.path.startswith("/v1/checkout/sessions/"):
+            assert self.command == "GET" and fields == {"expand[]": ["line_items"]}
+            sid = path.path.rsplit("/", 1)[1]
+            data = {"id": sid, "customer": "cus_demo", "amount_total": 1500, "currency": "ron",
+                    "mode": "payment", "livemode": False, "status": "complete", "payment_status": "paid",
+                    "payment_intent": sid.replace("cs_", "pi_"),
+                    "line_items": {"has_more": False, "data": [{"price": {"id": self.server.pack_price},
+                                  "currency": "ron", "amount_total": 1500, "quantity": 1}]}}
         elif path.path == "/v1/billing_portal/sessions":
             expected = {"customer": ["cus_demo"], "return_url": [RETURN]}
             if "flow_data[type]" in fields:
@@ -243,11 +252,13 @@ def check(page, base, remote, db):
     assert request.post(url, data={}).status == 400
     assert request.get(url).status == 405
 
-    def send(event="evt_demo", age=0, change=False, live=False, kind="checkout.session.completed"):
+    def send(event="evt_demo", age=0, change=False, live=False, kind="checkout.session.completed", **overrides):
         timestamp = str(int(time.time()) - age)
         raw = json.dumps({"id": event, "livemode": live, "type": kind,
                           "data": {"object": {"customer": "cus_demo", "id": "cs_demo",
-                                              "payment_status": "paid"}}}, indent=2).encode()
+                                              "payment_status": "paid", "mode": "payment",
+                                              "currency": "ron", "amount_total": 1500,
+                                              "payment_intent": "pi_demo", **overrides}}}, indent=2).encode()
         digest = hmac.new(SECRET.encode(), timestamp.encode() + b"." + raw, hashlib.sha256).hexdigest()
         response = request.post(url, data=raw + (b" " if change else b""), headers={
             "Content-Type": "application/json", "Stripe-Signature": f"t={timestamp},v1=00,v1={digest}"})
@@ -259,9 +270,21 @@ def check(page, base, remote, db):
     assert send(live=True).status == 403
     with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("SELECT COUNT(*) FROM zidren_stripe_events").fetchone() == (0,)
+        def balance():
+            return conn.execute("SELECT balance FROM zidren_credit_balances WHERE customer_id='cus_demo' AND live=0").fetchone()
+
+        assert balance() is None
+        assert conn.execute("SELECT credits, amount, currency FROM zidren_credit_orders").fetchall() == [(2, 1500, "ron")]
+        for override in [{"amount_total": 1}, {"currency": "usd"}, {"customer": "cus_other"}]:
+            assert send(**override).status == 500
+        remote.pack_price = "price_wrong"
+        assert send().status == 500
+        remote.pack_price = "price_pack"
+        assert balance() is None
         conn.execute("CREATE TRIGGER fail BEFORE INSERT ON billing_receipts BEGIN SELECT RAISE(FAIL,'busy'); END")
         conn.commit()
         assert send().status == 500
+        assert balance() == (2,)  # The app handler failed after the credit transaction committed.
         conn.execute("DROP TRIGGER fail")
         conn.commit()
         assert send().json() == {"received": True}
@@ -275,8 +298,50 @@ def check(page, base, remote, db):
         conn.execute("UPDATE zidren_stripe_events SET started=0 WHERE event_id='evt_busy'")
         conn.commit()
         assert send("evt_busy").status == 200
+        assert send("evt_delayed", kind="checkout.session.async_payment_succeeded").status == 200
+        assert balance() == (2,)
     page.goto(base)
     expect(page.get_by_text("Confirmed checkouts: 1")).to_be_visible()
+    expect(page.get_by_text("Credit balance: 2")).to_be_visible()
+    operation = page.locator('[name="operation"]').input_value()
+    page.evaluate("window.original = document")
+    page.get_by_role("button", name="Use one credit").click()
+    expect(page.get_by_text("Credit balance: 1")).to_be_visible()
+    assert page.evaluate("window.original === document")
+    debit = {"_action": "use_credit", "_csrf": csrf, "operation": operation}
+    replay = request.post(base, form=debit)
+    assert replay.ok
+    with closing(sqlite3.connect(db)) as conn:
+        assert balance() == (1,)
+    cookies = "; ".join(c["name"] + "=" + c["value"] for c in page.context.cookies(base))
+
+    def spend(n):
+        payload = urlencode({**debit, "operation": str(n) * 64}).encode()
+        try:
+            with urlopen(Request(base, data=payload, headers={"Cookie": cookies, "Origin": base}), timeout=30) as result:
+                return result.status
+        except HTTPError as error:
+            return error.code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = sorted(pool.map(spend, [1, 2]))
+    assert results == [200, 422], results
+    with closing(sqlite3.connect(db)) as conn:
+        assert balance() == (0,)
+        assert conn.execute("SELECT COUNT(*) FROM zidren_credit_debits").fetchone() == (2,)
+        assert send("evt_partial", kind="charge.refunded", refunded=False).status == 200
+        assert balance() == (0,)
+        for event in ["evt_refund_1", "evt_refund_2"]:
+            assert send(event, kind="charge.refunded", refunded=True).status == 200
+            assert balance() == (-2,)
+        conn.execute("""INSERT INTO zidren_credit_orders(session_id,live,customer_id,price_id,amount,currency,credits)
+            VALUES('cs_other',0,'cus_demo','price_pack',1500,'ron',2)""")
+        conn.commit()
+        other = {"id":"cs_other", "payment_intent":"pi_other"}
+        assert send("evt_pending", payment_status="unpaid", **other).status == 200
+        assert send("evt_early", kind="charge.refunded", refunded=True, **other).status == 200
+        assert send("evt_later", kind="checkout.session.async_payment_succeeded", **other).status == 200
+        assert balance() == (-2,)
     kind = "customer.subscription.updated"
     remote.price = "price_basic"
     assert send("evt_plan", kind=kind).status == 200
@@ -338,6 +403,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Provider) as remote:
         remote.calls, remote.active, remote.pending = [], False, False
         remote.status, remote.price, remote.unavailable = "active", "price_pro", False
+        remote.pack_price = "price_pack"
         remote.invoice_id = "in_demo"
         remote.slow = False
         remote.trial_end = int(time.time()) + 3600
@@ -350,7 +416,7 @@ if __name__ == "__main__":
             os.environ.pop(setting, None)
         os.environ.update(STRIPE_SECRET_KEY=KEY, STRIPE_WEBHOOK_SECRET=SECRET, ZIDREN_DB=str(db),
                           ZIDREN_STRIPE_TEST_PORT=str(remote.server_port), ZIDREN_STRIPE_RETURN_URL=RETURN,
-                          ZIDREN_STRIPE_TRIALS="pro=14,basic=7", ZIDREN_PLAN_LIMITS="pro.projects=1",
+                          ZIDREN_STRIPE_CREDITS="pack=2", ZIDREN_STRIPE_TRIALS="pro=14,basic=7", ZIDREN_PLAN_LIMITS="pro.projects=1",
                           ZIDREN_STRIPE_PLANS="pro:subscription:price_pro,pack:payment:price_pack,basic:subscription:price_basic")
         subprocess.run(["zidren", "db", "migrate"], cwd=root, check=True)
         binary = root / ".zidren/dev/target/debug" / ("zidren-app.exe" if os.name == "nt" else "zidren-app")

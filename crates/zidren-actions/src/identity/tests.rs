@@ -111,6 +111,26 @@ async fn remote_identity() {
             a.identity().execute(
                 "INSERT INTO zidren_stripe_snapshots(customer_id,live,revision,payload,synced)
                  VALUES(?1,0,?2,'[]',unixepoch())", (&customer,&id)).unwrap();
+            let intent=format!("pi_{id}");
+            a.identity().execute(
+                "INSERT INTO zidren_credit_orders(session_id,live,customer_id,price_id,amount,currency,credits,intent_id)
+                 VALUES(?1,0,?2,'price_P',200,'ron',8,?3)",(&id,&org_customer,&intent)).unwrap();
+            a.identity().execute(
+                "INSERT INTO zidren_credit_balances(customer_id,live,balance) VALUES(?1,0,8)", [&org_customer]).unwrap();
+            let wallet=b.payments().organization(&org).unwrap();
+            assert_eq!(b.payments().credits().unwrap(),0);
+            assert_eq!(wallet.credits().unwrap(),8);
+            assert!(wallet.spend_credits(3,"export-01").unwrap());
+            assert!(!wallet.spend_credits(3,"export-01").unwrap());
+            assert!(wallet.spend_credits(4,"export-01").is_err());
+            assert!(wallet.spend_credits(6,"export-02").is_err());
+            assert_eq!(a.payments().organization(&org).unwrap().credits().unwrap(),5);
+            let refund:crate::StripeEvent=serde_json::from_value(crate::json!({
+                "id":format!("evt_refund_{id}"),"type":"charge.refunded","livemode":false,
+                "data":{"object":{"customer":org_customer,"payment_intent":intent,"refunded":true}}
+            })).unwrap();
+            refund.dispatch(&a,|_,_|Ok(crate::json!({}))).unwrap();
+            assert_eq!(wallet.credits().unwrap(),-3);
             for ctx in [&a,&b] {
                 assert!(!ctx.payments().has_plan("pro").unwrap());
                 ctx.payments().organization(&org).unwrap().require_plan("pro").unwrap();
