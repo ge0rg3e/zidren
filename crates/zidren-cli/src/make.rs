@@ -139,9 +139,9 @@ pub fn schedule(plan: &mut Schedule) -> Result<()> {
         Make::Jobs => write(
             root,
             &root.join("app/jobs.rs"),
-            r#"use zidren_actions::{Context, Data, Job, Result, invalid, json};
+            r#"use zidren_actions::{HttpContext, Data, Job, Result, invalid, json};
 
-pub fn handle(_ctx: &Context, job: &Job) -> Result<Data> {
+pub fn handle(_ctx: &HttpContext, job: &Job) -> Result<Data> {
     match job.name.as_str() {
         "count_words" => {
             let text = job.payload["text"].as_str().ok_or_else(|| invalid("Missing text."))?;
@@ -173,9 +173,9 @@ pub fn handle(_ctx: &Context, job: &Job) -> Result<Data> {
             write(
                 root,
                 &dir.join("api.rs"),
-                r#"use zidren_actions::{Context, Data, Result, json};
+                r#"use zidren_actions::{HttpContext, Data, Result, json};
 
-pub fn get(ctx: &Context) -> Result<Data> {
+pub fn get(ctx: &HttpContext) -> Result<Data> {
     Ok(json!({"ok": true, "params": ctx.params}))
 }
 "#,
@@ -195,13 +195,13 @@ pub fn get(ctx: &Context) -> Result<Data> {
             write(
                 root,
                 &dir.join("server.rs"),
-                r#"use zidren_actions::{Context, Data, Error, Form, Result, json};
+                r#"use zidren_actions::{HttpContext, Data, Error, Form, Result, json};
 
-pub fn load(_ctx: &Context) -> Result<Data> {
+pub fn load(_ctx: &HttpContext) -> Result<Data> {
     Ok(json!({"title": "New page"}))
 }
 
-pub fn action(_ctx: &mut Context, _name: &str, _form: &Form) -> Result<()> {
+pub fn action(_ctx: &mut HttpContext, _name: &str, _form: &Form) -> Result<()> {
     Err(Error::Forbidden)
 }
 "#,

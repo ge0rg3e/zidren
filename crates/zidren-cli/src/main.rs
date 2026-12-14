@@ -260,6 +260,10 @@ async fn main() -> Result<()> {
                 zidren::has_backend(&root)?,
                 "Use auth in a template or add server.rs or api.rs under app/routes first"
             );
+            ensure!(
+                zidren::state_driver(&root, &load(&root)?)? == zidren::StateDriver::Database,
+                "This app runs without a database. Set state = \"database\" in zidren.toml to enable database commands."
+            );
             let path = zidren::backend(&root, Mode::Dev)?;
             let arg = match command {
                 Database::Migrate => "migrate",

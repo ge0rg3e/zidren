@@ -515,3 +515,52 @@ fn commands_reject_invalid_calls_before_invoking_cargo() {
         }
     }
 }
+
+#[test]
+fn http_apps_use_memory_until_persistence_is_requested() {
+    use zidren::{StateDriver::*, state_driver};
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    write(root, "zidren.toml", "name='HTTP'");
+    assert!(run(root, &["make", "api", "api/count"]).status.success());
+    let driver = || state_driver(root, &zidren::load(root).unwrap());
+    assert_eq!(driver().unwrap(), Memory);
+    let output = run(root, &["db", "migrate"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("without a database"));
+    assert!(!root.join(".zidren").exists());
+    write(
+        root,
+        "app/routes/api/count/api.rs",
+        "pub fn get(_: &Context) {}",
+    );
+    assert_eq!(driver().unwrap(), Database);
+    write(root, "zidren.toml", "name='HTTP'\nstate='redis'");
+    assert_eq!(driver().unwrap(), Redis);
+    write(
+        root,
+        "app/routes/api/count/api.rs",
+        "pub fn webhook(_: &Context) {}",
+    );
+    assert!(driver().is_err());
+    write(
+        root,
+        "app/routes/api/count/api.rs",
+        "pub fn get(_: &HttpContext) {}",
+    );
+    write(
+        root,
+        "app/routes/page.zidren",
+        "{#if auth.signed_in}Account{/if}",
+    );
+    assert!(driver().is_err());
+    write(root, "zidren.toml", "name='HTTP'");
+    assert_eq!(driver().unwrap(), Database);
+    write(root, "app/routes/page.zidren", "<p>Ready</p>");
+    write(root, "database/orm/001_demo.sql", "SELECT 1;");
+    assert_eq!(driver().unwrap(), Database);
+    write(root, "zidren.toml", "name='HTTP'\nstate='memory'");
+    assert!(driver().is_err());
+    write(root, "zidren.toml", "name='HTTP'\nstate='invalid'");
+    assert!(zidren::config(root).is_err());
+}
