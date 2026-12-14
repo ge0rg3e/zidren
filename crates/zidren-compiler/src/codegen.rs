@@ -70,7 +70,13 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
         "{{#[inline(never)] fn block()->Vec<Op>{{\nlet mut ops=Vec::with_capacity({});\n",
         ops.len()
     );
-    for op in ops {
+    // Large, syntax-highlighted documentation pages can have thousands of
+    // constructors. Bound each stack frame, keeping whitespace state across chunks.
+    const CHUNK: usize = 128;
+    for (index, op) in ops.iter().enumerate() {
+        if ops.len() > CHUNK && index.is_multiple_of(CHUNK) {
+            result.push_str("{#[inline(never)] fn append(ops: &mut Vec<Op>){\n");
+        }
         let code = match op {
             Op::Slot(name, fallback) => {
                 format!("Op::Slot({},{})", string(name), block(fallback, preserve))
@@ -206,8 +212,29 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
         };
         result.push_str("ops.push(");
         result.push_str(&code);
-        result.push_str(");\n")
+        result.push_str(");\n");
+        if ops.len() > CHUNK && ((index + 1).is_multiple_of(CHUNK) || index + 1 == ops.len()) {
+            result.push_str("} append(&mut ops);}\n");
+        }
     }
     result.push_str("ops\n} block()}");
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_templates_keep_preformatted_text_across_chunk_boundaries() {
+        let mut ops = (0..127).map(|_| Op::Html("a".into())).collect::<Vec<_>>();
+        ops.push(Op::Html("<pre>".into()));
+        ops.push(Op::Html("\n  ".into()));
+        ops.push(Op::Html("</pre>".into()));
+        let generated = emit(&ops);
+        assert_eq!(generated.matches("fn append(").count(), 2);
+        assert_eq!(generated.matches("ops.push(").count(), ops.len());
+        assert!(generated.contains(r#"Op::Html("\n  ".into())"#));
+        syn::parse_str::<syn::Expr>(&generated).unwrap();
+    }
 }
