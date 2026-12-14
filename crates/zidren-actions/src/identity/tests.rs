@@ -33,6 +33,29 @@ async fn remote_identity() {
         b.register(&member, password).unwrap();
         let mut a = start(Some(&a.token));
         assert_eq!(a.require_user().unwrap().email, user);
+        let customer = format!("cus_{id}");
+        let account = a.require_user().unwrap().id;
+        a.identity()
+            .execute(
+                "INSERT INTO zidren_stripe_customers(user_id,live,request_key,customer_id)
+             VALUES(?1,0,?2,?3)",
+                (account, &id, &customer),
+            )
+            .unwrap();
+        let event: crate::StripeEvent = serde_json::from_value(crate::json!({
+            "id":format!("evt_{id}"),"type":"invoice.paid","livemode":false,
+            "data":{"object":{"customer":customer}}
+        }))
+        .unwrap();
+        let result = event
+            .clone()
+            .dispatch(&a, |ctx, event| Ok(crate::json!(event.user_id(ctx)?)))
+            .unwrap();
+        assert_eq!(result, account);
+        let duplicate = event
+            .dispatch(&a, |_, _| panic!("duplicate event ran twice"))
+            .unwrap();
+        assert_eq!(duplicate["duplicate"], true);
         assert!(a.auth().get_session().unwrap().unwrap().has_password);
         assert_eq!(a.auth().list_sessions().unwrap().len(), 1);
         assert!(a.auth().list_passkeys().unwrap().is_empty());
