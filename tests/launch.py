@@ -65,6 +65,42 @@ def check(page, base):
     assert not errors, errors
 
 
+def check_people(page, base):
+    errors, requests = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: requests.append(r.url) if "/api/people?" in r.url else None)
+    page.goto(base + "/people")
+    page.evaluate("window.original = document")
+    names = page.locator("article strong")
+    expect(names).to_have_text(["Ada Kim", "Leon Rossi", "Mira Chen", "Noah Silva"])
+    search = page.get_by_role("searchbox")
+    search.fill("Eng")
+    expect(page.get_by_role("status")).to_be_visible()
+    search.fill("Engineering")
+    expect(names).to_have_text(["Leon Rossi", "Noah Silva"])
+    assert requests == [base + "/api/people?q=", base + "/api/people?q=Engineering"], requests
+    search.fill("a & b=#?/+")
+    expect(page.get_by_text("No matching people.")).to_be_visible()
+    assert requests[-1].endswith("q=a%20%26%20b%3D%23%3F%2F%2B"), requests
+    search.fill("Engineering")
+    expect(names).to_have_count(2)
+    assert len(requests) == 3
+    search.fill("a" * 41)
+    expect(page.get_by_role("alert")).to_have_text("Use up to 40 characters.")
+    expect(names).to_have_count(0)
+    search.fill("Ada")
+    expect(names).to_have_text(["Ada Kim"])
+    page.route("**/api/people?q=Mira", lambda route: route.fulfill(
+        status=503, json={"error": "Temporarily unavailable"}), times=1)
+    search.fill("Mira")
+    expect(page.get_by_role("alert")).to_have_text("Temporarily unavailable")
+    page.get_by_text("Retry").click()
+    expect(names).to_have_text(["Mira Chen"])
+    expect(page.get_by_role("alert")).to_have_count(0)
+    assert page.evaluate("window.original === document")
+    assert not errors, errors
+
+
 if __name__ == "__main__":
     binary = Path("examples/launch/dist", "zidren-app.exe" if os.name == "nt" else "zidren-app").resolve()
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
@@ -74,5 +110,6 @@ if __name__ == "__main__":
         with serve([binary], tmp) as port:
             browser = pw.chromium.launch()
             check(browser.new_page(), f"http://127.0.0.1:{port}")
+            check_people(browser.new_page(), f"http://127.0.0.1:{port}")
             browser.close()
-    print("Middleware, forms, shared state and typed requests passed.")
+    print("Middleware, forms, shared state, typed requests and live search passed.")

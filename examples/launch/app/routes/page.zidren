@@ -55,6 +55,7 @@
     <output>{form.success}</output>
   </form>
   <a href="/summary">View seat summary</a>
+  <a href="/people">Search the team</a>
 </main>
 <style>
   :global(body) { margin:0; background:#faf9f6; color:#201e1a; font:16px/1.5 system-ui,sans-serif }
@@ -71,4 +72,5 @@
   .link { background:transparent; color:#a4350c }
   output { display:block; margin-top:14px; font-weight:600; overflow-wrap:anywhere }
   p { color:#66635e }
+  a { display:inline-block; margin:18px 22px 0 0; color:#a4350c }
 </style>
