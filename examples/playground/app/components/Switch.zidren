@@ -1,10 +1,11 @@
 <script>
   prop label
   prop name
+  prop checked = false
 </script>
 <label>
   {label}
-  <input type="checkbox" role="switch" name={name} />
+  <input type="checkbox" role="switch" {name} {checked} />
 </label>
 <style>
   label { display:flex; align-items:center; gap:16px; justify-content:space-between; padding:8px 0; cursor:pointer }

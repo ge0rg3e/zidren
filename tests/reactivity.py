@@ -8,6 +8,23 @@ from playwright.sync_api import expect, sync_playwright
 from smoke import serve
 
 
+def check_fields(page, port):
+    page.goto(f"http://127.0.0.1:{port}/ui")
+    weekly, mentions, launch = page.get_by_role("switch").all()
+    expect(weekly).to_be_checked()
+    expect(mentions).not_to_be_checked()
+    expect(launch).not_to_be_checked()
+    weekly.uncheck()
+    team = page.locator('input[name="team"]')
+    expect(team).to_have_attribute("placeholder", "Workspace")
+    team.fill("Acme")
+    page.get_by_label("Field label").fill("Company")
+    expect(team).to_have_attribute("placeholder", "Company")
+    expect(page.get_by_label("Company")).to_have_value("Acme")
+    expect(page.get_by_label("Project", exact=True)).to_have_attribute("placeholder", "Launch site")
+    expect(weekly).not_to_be_checked()
+
+
 def check_plans(page, port):
     page.goto(f"http://127.0.0.1:{port}/pricing")
     first, second = page.locator("article").all()
@@ -95,9 +112,10 @@ def main():
             assert page.evaluate("window.hiddenWrites") == 0
         with serve([release.resolve()], release.parent) as port:
             check_plans(page, port)
+            check_fields(page, port)
         assert not errors, errors
         browser.close()
-    print("Independent plans, batched updates and one lookup for 500 rows passed.")
+    print("Independent plans, reactive prop defaults, batched updates and one lookup for 500 rows passed.")
 
 
 if __name__ == "__main__":
