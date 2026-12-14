@@ -78,6 +78,10 @@ const BUILTINS: &[(&str, &str)] = &[
     ),
     ("bind:checked", "Bind a checkbox to a mutable boolean."),
     (
+        "bind:group",
+        "Bind radio buttons to one value or checkboxes to a list.",
+    ),
+    (
         "zidren:head",
         "Set title, description and markdown in the document head.",
     ),
@@ -243,6 +247,7 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             }
             if name == "input" {
                 add("checked", 10, "Bind a checkbox");
+                add("group", 10, "Bind radio buttons or checkboxes");
             }
         } else if tag.ends_with("class:") {
             for symbol in symbols.iter().filter(|s| s.kind != 12) {
@@ -270,6 +275,9 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             };
             for attr in attrs {
                 add(attr, 10, "Attribute");
+            }
+            if name == "input" {
+                add("bind:group", 10, "Bind radio buttons or checkboxes");
             }
         }
     } else {

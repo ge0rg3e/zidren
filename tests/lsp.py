@@ -35,6 +35,7 @@ def main(root):
     source += '\r\n{#each ["A"] as title}\r\n<Card {title} />\r\n{/each}'
     source += '\r\n<Toggle label="Alerts" bind:checked />'
     source += '\r\n<Card title="Slots"><zidren:fragment slot="actions">Save</zidren:fragment></Card>'
+    source += '\r\n<input type="radio" value={true} bind:group={checked} />'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -74,6 +75,8 @@ def main(root):
         request(29, "completion", line=20, char=len('<Toggle label="Alerts" bind:checked ')),
         request(30, "hover", line=20, char=3),
         request(31, "completion", line=21, char=len('<Card title="Slots"><zidren:fragment ')),
+        request(32, "completion", line=22, char=len('<input type="radio" value={true} bind:')),
+        request(33, "hover", line=22, char=len('<input type="radio" value={true} bind:gr')),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source.replace('slot="actions"', 'slot="typo"')), change(5, source),
@@ -99,6 +102,8 @@ def main(root):
     assert "Card(subtitle = title, title)" in replies[1]["result"]["contents"]["value"], replies
     assert "slots: actions" in replies[1]["result"]["contents"]["value"]
     assert [item["label"] for item in replies[31]["result"]] == ["slot"]
+    assert "group" in {item["label"] for item in replies[32]["result"]}
+    assert "checkboxes" in replies[33]["result"]["contents"]["value"]
     assert replies[2]["result"]["uri"].endswith("/ui/Card.zidren")
     props = {item["label"]: item["detail"] for item in replies[3]["result"]}
     assert props == {"title": "Required component prop", "subtitle": "Optional component prop (default: title)"}
