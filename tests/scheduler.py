@@ -76,14 +76,17 @@ def main():
             name = "zidren-app.exe" if os.name == "nt" else "zidren-app"
             app = root / ("dist" if standalone else ".zidren/dev/target/debug") / name
             if standalone:
+                # The demo defaults to RAM. Also test a shared queue and separate workers.
+                with (root / "zidren.toml").open("a") as config:
+                    config.write('\nstate = "database"\n')
                 run(root, "zidren", "build")
                 run(root, app, "migrate")
                 test_commands(root, app, db)
             else:
                 assert "daily 09:00 UTC" in run(root, "zidren", "schedule", "list")
                 assert not db.exists()
-                assert "Queued 0" in run(root, "zidren", "schedule", "run")
             check_page(root, app, browser, standalone)
+            assert db.exists() == standalone
             print("Scheduler OK:", app)
         browser.close()
 

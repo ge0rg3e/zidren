@@ -1,6 +1,6 @@
-use zidren_actions::{Context, Data, Job, Result, invalid, json};
+use zidren_actions::{Data, HttpContext, Job, Result, invalid, json};
 
-pub fn handle(ctx: &Context, job: &Job) -> Result<Data> {
+pub fn handle(ctx: &HttpContext, job: &Job) -> Result<Data> {
     match job.name.as_str() {
         "heartbeat" => {
             // Keep the running state visible for one poll.

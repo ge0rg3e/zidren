@@ -1,0 +1,35 @@
+<script>
+  let state = resource("/api/state", { poll: 1000 })
+</script>
+<link rel="stylesheet" href="/state.css" />
+<main>
+  <header><b>Z</b> Zidren <span>/</span> State</header>
+  <h1>Cache playground</h1>
+  <p>Run a job to cache a sample for 20 seconds. The scheduler adds a new one every 30 seconds.</p>
+  <section>
+    <div class="top"><code>demo:last</code><strong>{data.driver}</strong></div>
+    {#await state}
+      <p>Checking the cache...</p>
+    {:then result}
+      <div class="sample">
+        {#if result.id == ""}
+          <h2>Cache is empty</h2>
+          <p>Queue a sample or wait for the scheduler.</p>
+        {:else}
+          <h2>Sample <code>{result.id}</code></h2>
+          <p>{result.source} job</p>
+        {/if}
+      </div>
+      <div class="next">Next scheduled job <output>{result.next}</output></div>
+    {:catch problem}
+      <p role="alert">{problem.message}</p>
+    {/await}
+    <div class="buttons">
+      <form action={actions.sample}><button>Queue sample</button></form>
+      <form action={actions.clear}><button class="clear">Clear cache</button></form>
+    </div>
+    {#if form.success != ""}<small role="status">{form.success}</small>{/if}
+    {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+  </section>
+  <footer>This demo shares one key across all visitors. Change <code>state</code> in <code>zidren.toml</code> and rebuild to switch storage.</footer>
+</main>

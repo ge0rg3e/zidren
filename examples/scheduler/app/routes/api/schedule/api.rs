@@ -1,4 +1,4 @@
-use zidren_actions::{Context, Data, Result, json};
+use zidren_actions::{Data, HttpContext, Result, json};
 
 fn clock(unix: i64) -> String {
     format!(
@@ -9,7 +9,7 @@ fn clock(unix: i64) -> String {
     )
 }
 
-pub fn get(ctx: &Context) -> Result<Data> {
+pub fn get(ctx: &HttpContext) -> Result<Data> {
     // Only the three fixed, public demo schedules are visible here.
     let mut rows = Vec::new();
     for (key, name, interval) in [
