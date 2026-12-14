@@ -454,8 +454,29 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                 add("bind:open", 10, "Bind the expanded state");
                 add("ontoggle", 10, "Handle changes to the expanded state");
             } else if name == "form" {
+                add("multipart", 10, "Upload files to a server action");
                 add("onreset", 10, "Handle a form reset");
                 add("onsubmit", 10, "Handle form submission");
+            } else if name == "progress" {
+                add("data-progress", 10, "Show multipart upload progress");
+            } else if name == "img" {
+                add(
+                    "data-preview",
+                    10,
+                    "Preview the selected image inside a drop zone",
+                );
+            } else if matches!(name, "label" | "div" | "section") {
+                add(
+                    "data-dropzone",
+                    10,
+                    "Accept files dropped onto a file input container",
+                );
+            } else if name == "span" {
+                add(
+                    "data-filename",
+                    10,
+                    "Display selected filenames in a drop zone",
+                );
             }
         }
     } else {
