@@ -35,6 +35,14 @@
     "prefix": "zelseif",
     "body": ["{#if $1}", "  $2", "{:else if $3}", "  $4", "{:else}", "  $5", "{/if}"]
   },
+  "Reactive request": {
+    "prefix": "zresource",
+    "body": "let ${1:users} = resource(\"/api/${1:users}?q={$2}\", { debounce: 250, cache: 60 })"
+  },
+  "Await a request": {
+    "prefix": "zawait",
+    "body": ["{#await ${1:users}}", "  <p>Loading...</p>", "{:then ${2:result}}", "  $3", "{:catch ${4:error}}", "  <p role=\"alert\">{$4.message}</p>", "{/await}"]
+  },
   "Loop": {
     "prefix": "zeach",
     "body": ["{#each $1 as $2}", "  {$2}", "{/each}"]

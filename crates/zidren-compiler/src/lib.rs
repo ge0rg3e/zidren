@@ -196,6 +196,7 @@ pub struct LoopBinding<'a> {
     pub name: &'a str,
     pub start: usize,
     pub is_index: bool,
+    pub await_branch: Option<&'static str>,
     end: usize,
 }
 
@@ -682,6 +683,7 @@ impl<'s> Parser<'s> {
                             name,
                             start,
                             is_index: false,
+                            await_branch: None,
                             end: self.src.len() + 1,
                         });
                         if let Some(index) = index {
@@ -689,6 +691,7 @@ impl<'s> Parser<'s> {
                                 name: index,
                                 start: start + bindings.len() - index.len(),
                                 is_index: true,
+                                await_branch: None,
                                 end: self.src.len() + 1,
                             });
                         }
@@ -763,6 +766,7 @@ impl<'s> Parser<'s> {
                         name,
                         start: start + raw.len() - raw.trim_start().len(),
                         is_index: false,
+                        await_branch: Some(branch),
                         end: self.src.len() + 1,
                     });
                 }

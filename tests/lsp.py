@@ -40,6 +40,9 @@ def main(root):
     source += '\r\n<input type="checkbox" bind:indeterminate={checked} />'
     source += '\r\n<input onkeydown:Enter|ctrl|preventDefault={() => checked = false} />'
     source += '\r\n<form onsubmit|preventDefault={() => checked = true}></form>'
+    source = source.replace("</script>", 'let people = resource("/api/people?q={name}")</script>')
+    source += '\r\n{#await people}{:then rows}{rows.len()}{:catch issue}{issue.message}{/await}'
+    source += '\r\n{people.loading}'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -88,6 +91,9 @@ def main(root):
         request(38, "completion", line=25, char=len('<input onkeydown:')),
         request(39, "completion", line=25, char=len('<input onkeydown:Enter|ctrl|')),
         request(40, "completion", line=26, char=len('<form onsubmit|')),
+        request(41, "definition", line=27, char=len("{#await people}{:then rows}{ro")),
+        request(42, "completion", line=27, char=len("{#await people}{:then rows}{rows.len()}{:catch issue}{issue.")),
+        request(43, "completion", line=28, char=len("{people.")),
         change(2, "{auth.session.has_password}"),
         request(11, "completion", line=0, char=len("{auth.session.")),
         change(3, "🎯ă{oops}"), change(4, source.replace('slot="actions"', 'slot="typo"')), change(5, source),
@@ -128,7 +134,11 @@ def main(root):
     assert props == {"title": "Required component prop", "subtitle": "Optional component prop (default: title)"}
     assert [item["label"] for item in replies[24]["result"]] == ["subtitle"]
     assert replies[25]["result"]["range"]["start"] == {"line": 17, "character": len('{#each ["A"] as ')}
-    assert [s["name"] for s in replies[4]["result"]] == ["checked", "name"]
+    assert [s["name"] for s in replies[4]["result"]] == ["checked", "name", "people"]
+    assert replies[41]["result"]["range"]["start"] == {"line": 27, "character": len("{#await people}{:then ")}
+    assert {item["label"] for item in replies[42]["result"]} == {"message", "status"}
+    assert {item["label"] for item in replies[43]["result"]} == {
+        "loading", "status", "data", "error", "load", "refresh", "invalidate"}
     assert {item["label"] for item in replies[26]["result"]} == {"label", "checked", "bind:checked"}
     assert [item["label"] for item in replies[27]["result"]] == ["checked"]
     assert replies[28]["result"]["range"]["start"] == {"line": 0, "character": len("<script>let mut ")}

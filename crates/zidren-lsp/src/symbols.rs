@@ -143,7 +143,38 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
     let mut add = |name: &str, kind: u8, detail: &str| {
         items.push(json!({"label":name,"kind":kind,"detail":detail}));
     };
-    if prefix.ends_with("params.") {
+    let receiver = prefix.strip_suffix('.').and_then(|expr| {
+        let name = expr.rsplit(|c| !ident(c)).next()?;
+        symbols.iter().find(|symbol| symbol.name == name)
+    });
+    let initializer = receiver
+        .and_then(|symbol| symbol.detail.split_once('='))
+        .map(|(_, value)| value.trim_start());
+    if receiver.is_some_and(|symbol| symbol.detail == "Request error") {
+        add("message", 10, "Request error message");
+        add("status", 10, "HTTP status or zero for a network failure");
+    } else if let Some(value) = initializer
+        && (value.starts_with("resource(") || value.starts_with("server("))
+    {
+        for field in ["loading", "status", "data", "error"] {
+            add(field, 10, "Request state");
+        }
+        if value.starts_with("resource(") {
+            add(
+                "load",
+                2,
+                "Load the current URL using a fresh cached result if available",
+            );
+            add("refresh", 2, "Fetch the current URL again");
+            add(
+                "invalidate",
+                2,
+                "Cancel pending work and clear the current result",
+            );
+        } else {
+            add("call", 2, "Call Rust with named bindings");
+        }
+    } else if prefix.ends_with("params.") {
         for segment in document_path_parts(doc) {
             if let Some(param) = segment.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
                 add(param, 10, "Route parameter");
@@ -384,14 +415,15 @@ pub(super) fn answer(server: &Server, method: &str, params: &Json) -> Option<Jso
     }
     let at = offset(text, &params["position"])?;
     let file = path.to_string_lossy().replace('\\', "/");
-    if text[..at].contains("{#each ") {
+    if text[..at].contains("{#each ") || text[..at].contains("{#await ") {
         for binding in zidren_compiler::loop_bindings_at(&file, text, &project.signatures, at) {
             symbols.push(Symbol {
                 name: binding.name,
-                detail: if binding.is_index {
-                    "Zero-based row index"
-                } else {
-                    "Current list item"
+                detail: match binding.await_branch {
+                    Some("then") => "Successful JSON response",
+                    Some("catch") => "Request error",
+                    _ if binding.is_index => "Zero-based row index",
+                    _ => "Current list item",
                 },
                 start: binding.start,
                 kind: 13,
