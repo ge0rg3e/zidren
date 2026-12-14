@@ -10,6 +10,11 @@
     mentions = weekly
     launch = weekly
   }
+  fn reset_alerts() {
+    weekly = true
+    mentions = false
+    launch = false
+  }
 </script>
 <main>
   <a href="/">← All examples</a>
@@ -17,29 +22,31 @@
   <p>Copy editable components into your project with <code>zidren ui add Switch Field Panel</code>.</p>
   <div class="grid">
     <Panel title="Notifications">
+      <output slot="status" class="badge" class:enabled={all}>
+        {#if all}All enabled{:else if weekly || mentions || launch}Custom alerts{:else}All muted{/if}
+      </output>
       <Switch name="weekly" label="Weekly summary" bind:checked={weekly} />
       <Switch name="mentions" label="Project mentions" bind:checked={mentions} />
       <Switch name="launch" label="Release alerts" bind:checked={launch} />
-      <div class="summary">
-        <output>
-          {#if all}All enabled{:else if weekly || mentions || launch}Custom alerts{:else}All muted{/if}
-        </output>
+      <zidren:fragment slot="actions">
+        <button class="reset" disabled={weekly && !mentions && !launch} onclick={reset_alerts}>Reset alerts</button>
         <button onclick={toggle_all}>{#if all}Mute all{:else}Enable all{/if}</button>
-      </div>
+      </zidren:fragment>
     </Panel>
     <Panel title="Dismissible alert">
       <Alert title="Preview mode">Dismiss this message to test local state. Refresh to bring it back.</Alert>
     </Panel>
-    <Panel title="Field defaults">
+    <Panel>
+      <span slot="title">Field defaults</span>
       <div class="fields">
         <label>Field label <input bind:value={label} maxlength="32" /></label>
         <Field name="team" {label} bind:value={team} />
         <Field name="project" label="Project" placeholder="Launch site" />
       </div>
-      <div class="summary">
+      <zidren:fragment slot="actions">
         <output>{#if team.trim().is_empty()}Enter a name above{:else}Hello, {team}!{/if}</output>
         <button disabled={team.is_empty()} onclick={() => team = ""}>Clear name</button>
-      </div>
+      </zidren:fragment>
     </Panel>
     <Panel title="Disclosure">
       <Disclosure title="Where is the source?">Inside app/components. Save a file to see the changes.</Disclosure>
@@ -55,7 +62,9 @@
   .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin:36px 0 }
   p { color:#65655e }
   .fields { display:grid; gap:16px; overflow-wrap:anywhere }
-  .summary { border-top:1px solid #e4e4df; margin-top:20px; padding-top:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:14px }
+  .badge { background:#f4f4f1; font-size:12px; font-weight:600; padding:4px 10px; border-radius:20px }
+  .enabled { color:#236342; background:#e2f5e9 }
+  .reset { background:transparent; padding-left:0 }
   output { color:#595955; overflow-wrap:anywhere }
   button { flex:none; background:#efefeb; color:#181818; font:inherit; font-weight:600; padding:8px 12px; border:0; border-radius:8px; cursor:pointer }
   button:hover { background:#deded9 }

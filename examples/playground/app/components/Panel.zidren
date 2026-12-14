@@ -1,11 +1,19 @@
 <script>
-  prop title
+  prop title = "Overview"
 </script>
 <section>
-  <h2>{title}</h2>
+  <header>
+    <h2><slot name="title">{title}</slot></h2>
+    <slot name="status" />
+  </header>
   <slot />
+  <footer><slot name="actions" /></footer>
 </section>
 <style>
   section { background:var(--z-panel,#fff); color:var(--z-text,#181818); border:1px solid var(--z-border,#deded8); border-radius:16px; padding:24px }
-  h2 { font-size:19px; line-height:1.3; letter-spacing:-.03em; margin:0 0 16px }
+  header, footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px }
+  header { margin-bottom:16px }
+  h2 { font-size:19px; line-height:1.3; letter-spacing:-.03em; margin:0 }
+  footer { border-top:1px solid var(--z-border,#e4e4df); margin-top:20px; padding-top:16px; font-size:14px }
+  footer:empty { display:none }
 </style>

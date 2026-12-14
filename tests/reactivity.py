@@ -10,6 +10,13 @@ from smoke import serve
 
 def check_fields(page, port):
     page.goto(f"http://127.0.0.1:{port}/ui")
+    expect(page.locator("section header h2")).to_have_text(
+        ["Notifications", "Dismissible alert", "Field defaults", "Disclosure"])
+    expect(page.locator("section footer:visible")).to_have_count(2)
+    expect(page.locator("section footer > button")).to_have_count(3)
+    expect(page.locator("section [slot], section slot")).to_have_count(0)
+    reset = page.get_by_role("button", name="Reset alerts")
+    expect(reset).to_be_disabled()
     weekly, mentions, launch = page.get_by_role("switch").all()
     expect(weekly).to_be_checked()
     expect(mentions).not_to_be_checked()
@@ -19,6 +26,7 @@ def check_fields(page, port):
     page.get_by_role("button", name="Enable all").click()
     for switch in (weekly, mentions, launch):
         expect(switch).to_be_checked()
+    expect(page.locator("section header output")).to_have_text("All enabled", use_inner_text=True)
     page.get_by_role("button", name="Mute all").click()
     for switch in (weekly, mentions, launch):
         expect(switch).not_to_be_checked()
@@ -38,6 +46,10 @@ def check_fields(page, port):
     expect(clear).to_be_disabled()
     expect(mentions).to_be_checked()
     expect(weekly).not_to_be_checked()
+    reset.click()
+    expect(reset).to_be_disabled()
+    expect(weekly).to_be_checked()
+    expect(mentions).not_to_be_checked()
 
 
 def check_plans(page, port):
