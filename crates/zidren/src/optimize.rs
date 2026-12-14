@@ -176,6 +176,18 @@ fn bindings(site: &Site) -> String {
 pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Result<()> {
     let bindings = bindings(site);
     let actions = include_str!("../../zidren-runtime/src/actions.js");
+    let without_stripe;
+    let actions = if site
+        .auth_routes
+        .values()
+        .any(|names| names.contains("stripe.checkout") || names.contains("stripe.portal"))
+    {
+        actions
+    } else {
+        without_stripe =
+            actions.replace("const enableStripe = true;", "const enableStripe = false;");
+        &without_stripe
+    };
     let stripped;
     let actions = if site.auth_routes.values().any(|names| {
         names.contains("auth.register_passkey") || names.contains("auth.sign_in_passkey")

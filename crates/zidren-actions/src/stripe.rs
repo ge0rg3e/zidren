@@ -318,6 +318,107 @@ impl<'a> Stripe<'a> {
     }
 }
 
+fn configured(name: &str) -> Result<String> {
+    std::env::var(name).map_err(|_| Error::Internal(format!("Missing {name}.")))
+}
+
+fn plan(settings: &str, name: &str) -> Result<(StripeMode, String)> {
+    let invalid = || Error::Internal("Invalid ZIDREN_STRIPE_PLANS.".into());
+    let mut plans = std::collections::BTreeMap::new();
+    for spec in settings.split(',').map(str::trim) {
+        let mut parts = spec.split(':');
+        let Some(alias) = parts.next() else {
+            return Err(invalid());
+        };
+        if alias.is_empty()
+            || !alias
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        {
+            return Err(invalid());
+        }
+        let mode = match parts.next() {
+            Some("payment") => StripeMode::Payment,
+            Some("subscription") => StripeMode::Subscription,
+            _ => return Err(invalid()),
+        };
+        let price = parts.next().ok_or_else(invalid)?;
+        valid_id(price, "price").map_err(|_| invalid())?;
+        if parts.next().is_some() || plans.insert(alias, (mode, price)).is_some() {
+            return Err(invalid());
+        }
+    }
+    plans
+        .get(name)
+        .map(|(mode, id)| (*mode, id.to_string()))
+        .ok_or_else(|| super::invalid("Unknown payment plan."))
+}
+
+impl Stripe<'_> {
+    /// Start hosted checkout using only a server-configured plan alias.
+    pub fn checkout_plan(&self, name: &str) -> Result<CheckoutSession> {
+        let (mode, price) = plan(&configured("ZIDREN_STRIPE_PLANS")?, name)?;
+        let back = configured("ZIDREN_STRIPE_RETURN_URL")?;
+        let success = std::env::var("ZIDREN_STRIPE_SUCCESS_URL").unwrap_or_else(|_| back.clone());
+        if matches!(mode, StripeMode::Subscription)
+            && self
+                .subscriptions()?
+                .iter()
+                .any(|s| !matches!(s.status.as_str(), "canceled" | "incomplete_expired"))
+        {
+            return Err(super::invalid(
+                "Manage your existing subscription in the billing portal.",
+            ));
+        }
+        self.checkout(&price, mode, 1, &success, &back)
+    }
+
+    pub fn billing_portal(&self) -> Result<PortalSession> {
+        self.portal(&configured("ZIDREN_STRIPE_RETURN_URL")?)
+    }
+}
+
+pub(super) fn submit(ctx: &Context, action: &str, form: &super::Form) -> Result<Option<String>> {
+    let user = ctx.require_user()?;
+    let field = |name| {
+        form.get(name)?
+            .ok_or_else(|| super::invalid("Missing payment field."))
+    };
+    let attempt = field("_attempt")?;
+    if attempt.len() != 64 || !attempt.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err(super::invalid("Invalid payment attempt."));
+    }
+    let target = match action {
+        "stripe.checkout" => field("plan")?,
+        "stripe.portal" => "",
+        "stripe.cancel" | "stripe.restore" => field("subscription")?,
+        _ => return Err(Error::Forbidden),
+    };
+    ctx.limit(&format!("billing:{action}:{}", user.id))?;
+    let stripe = ctx
+        .stripe()
+        .idempotency_key(&super::digest(&format!("{attempt}:{action}:{target}")))?;
+    let (url, host) = match action {
+        "stripe.checkout" => (stripe.checkout_plan(target)?.url, "checkout.stripe.com"),
+        "stripe.portal" => (stripe.billing_portal()?.url, "billing.stripe.com"),
+        "stripe.cancel" => {
+            stripe.cancel_subscription(target, true)?;
+            return Ok(None);
+        }
+        "stripe.restore" => {
+            stripe.restore_subscription(target)?;
+            return Ok(None);
+        }
+        _ => return Err(Error::Forbidden),
+    };
+    let parsed =
+        url::Url::parse(&url).map_err(|_| Error::Internal("Invalid Stripe URL.".into()))?;
+    if parsed.scheme() != "https" || parsed.host_str() != Some(host) || parsed.port().is_some() {
+        return Err(Error::Internal("Unexpected Stripe destination.".into()));
+    }
+    Ok(Some(parsed.into()))
+}
+
 fn valid_id(value: &str, prefix: &str) -> Result<()> {
     if !value.starts_with(&format!("{prefix}_"))
         || value.len() <= prefix.len() + 1
@@ -512,6 +613,22 @@ mod tests {
         assert!(verify_signature(body, &format!("t={},v1=00", timestamp - 301), secret).is_err());
         let changed = String::from_utf8_lossy(body).replace("evt_test", "evt_other");
         assert!(verify_signature(changed.as_bytes(), &signature, secret).is_err());
+    }
+
+    #[test]
+    fn plans_are_explicit_and_unambiguous() {
+        let settings = "pro:subscription:price_P, pack:payment:price_X";
+        assert!(matches!(
+            plan(settings, "pro"),
+            Ok((StripeMode::Subscription, _))
+        ));
+        assert!(matches!(
+            plan(settings, "pack"),
+            Ok((StripeMode::Payment, _))
+        ));
+        assert!(plan(settings, "price_P").is_err());
+        assert!(plan("x:payment:price_A,x:payment:price_B", "x").is_err());
+        assert!(plan("x:payment:bad", "x").is_err());
     }
 
     #[test]

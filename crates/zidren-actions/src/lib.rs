@@ -250,7 +250,25 @@ impl App {
             if csrf != ctx.csrf() {
                 return Err(Error::Forbidden);
             }
-            let result = if action_name.starts_with("auth.") {
+            let result = if action_name.starts_with("stripe.") {
+                if !auth.is_some_and(|allowed| allowed.contains(&action_name))
+                    || !auth_api::same_origin(headers, self.secure)
+                {
+                    return Err(Error::Forbidden);
+                }
+                match stripe::submit(&ctx, &action_name, &form) {
+                    Ok(Some(url)) => {
+                        let response = if headers.get("x-zidren-action").is_some_and(|v| v == "1") {
+                            api::json_response(StatusCode::OK, json!({"stripe_url":url}))
+                        } else {
+                            (StatusCode::SEE_OTHER, [(header::LOCATION, url)]).into_response()
+                        };
+                        return Ok(finish(response, &ctx, self.secure));
+                    }
+                    Ok(None) => Ok(()),
+                    Err(e) => Err(e),
+                }
+            } else if action_name.starts_with("auth.") {
                 if !auth.is_some_and(|allowed| allowed.contains(&action_name))
                     || !auth_api::same_origin(headers, self.secure)
                 {
@@ -382,10 +400,13 @@ impl App {
                 );
             }
             let message = validation_error.as_deref().unwrap_or_default();
+            let mut form = json!({"error":message,"errors":field_errors,"csrf":ctx.csrf(),"success":ctx.notice});
+            if auth.is_some_and(|actions| actions.iter().any(|name| name.starts_with("stripe."))) {
+                form["payment_attempt"] = json!(auth::random_token());
+            }
             data.insert(
                 "form".into(),
-                Value::try_from(json!({"error":message,"errors":field_errors,"csrf":ctx.csrf(),"success":ctx.notice}))
-                    .map_err(Error::Internal)?,
+                Value::try_from(form).map_err(Error::Internal)?,
             );
             let mut r = if enhanced {
                 let fragment = site

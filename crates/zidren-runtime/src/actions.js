@@ -43,7 +43,8 @@ function patch(parent, incoming) {
   }
 }
 
-// The release compiler removes this branch from apps without passkey forms.
+// The release compiler removes unused provider branches.
+const enableStripe = true;
 const enablePasskeys = true;
 async function passkeyResponse(options) {
   const api = globalThis.PublicKeyCredential;
@@ -97,6 +98,11 @@ document.addEventListener("submit", event => {
       page = await response.json();
     }
     const { program, reset, redirect } = page;
+    if (enableStripe && response.ok && page.stripe_url) {
+      const url = new URL(page.stripe_url);
+      if (!["https://checkout.stripe.com", "https://billing.stripe.com"].includes(url.origin)) throw 0;
+      return location.assign(url.href);
+    }
     if (response.ok && redirect) {
       const url = new URL(redirect, location.origin);
       if (url.origin !== location.origin) throw 0;

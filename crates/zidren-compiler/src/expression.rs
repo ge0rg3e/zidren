@@ -15,18 +15,27 @@ pub fn parse(
     let expr = syn::parse_str(input)?;
     if form_action
         && let E::Field(field) = &expr
-        && matches!(&*field.base, E::Path(base) if base.path.is_ident("auth"))
-        && !known.contains("auth")
+        && let E::Path(base) = &*field.base
+        && let Some(provider) = base.path.get_ident()
+        && !known.contains(&provider.to_string())
         && let syn::Member::Named(key) = &field.member
     {
         let name = key.to_string();
-        if !super::AUTH_ACTIONS.contains(&name.as_str()) {
-            bail!("Unknown authentication action 'auth.{name}'")
+        match provider.to_string().as_str() {
+            "auth" if !super::AUTH_ACTIONS.contains(&name.as_str()) => {
+                bail!("Unknown authentication action 'auth.{name}'")
+            }
+            "stripe" if !super::STRIPE_ACTIONS.contains(&name.as_str()) => {
+                bail!("Unknown Stripe action 'stripe.{name}'")
+            }
+            "auth" | "stripe" => {
+                return Ok(Expr::Field(
+                    Box::new(Expr::Var("actions".into())),
+                    format!("{provider}.{name}"),
+                ));
+            }
+            _ => {}
         }
-        return Ok(Expr::Field(
-            Box::new(Expr::Var("actions".into())),
-            format!("auth.{name}"),
-        ));
     }
     lower(expr, known, auth)
 }

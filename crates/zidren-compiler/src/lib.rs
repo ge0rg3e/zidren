@@ -52,6 +52,8 @@ pub const TEXT_METHODS: &[(&str, usize, &str)] = &[
     ("ends_with", 1, "ends_with(text) → bool"),
 ];
 
+pub const STRIPE_ACTIONS: &[&str] = &["checkout", "portal", "cancel", "restore"];
+
 pub const AUTH_ACTIONS: &[&str] = &[
     "create_organization",
     "rename_organization",
@@ -1474,7 +1476,7 @@ impl<'s> Parser<'s> {
             let (_, Expr::Field(_, name)) = attrs.remove(idx) else {
                 unreachable!()
             };
-            if name.starts_with("auth.") {
+            if name.starts_with("auth.") || name.starts_with("stripe.") {
                 self.auth_actions.insert(name.clone());
             }
             attrs.push(("method".into(), Expr::Lit(Value::Text("post".into()))));
@@ -1585,6 +1587,16 @@ impl<'s> Parser<'s> {
                         "csrf".into(),
                     )));
                     out.push(Op::Html("\">".into()));
+                    if action.starts_with("stripe.") {
+                        out.push(Op::Html(
+                            r#"<input type="hidden" name="_attempt" value=""#.into(),
+                        ));
+                        out.push(Op::Print(Expr::Field(
+                            Box::new(Expr::Var("form".into())),
+                            "payment_attempt".into(),
+                        )));
+                        out.push(Op::Html("\">".into()));
+                    }
                 }
                 out.extend(body);
             }

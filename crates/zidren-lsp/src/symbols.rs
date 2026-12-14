@@ -297,6 +297,15 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         ] {
             add(field, 10, "Current session (guard with auth.signed_in)");
         }
+    } else if prefix.ends_with("stripe.")
+        && prefix
+            .trim_end_matches("stripe.")
+            .trim_end()
+            .ends_with("action={")
+    {
+        for field in zidren_compiler::STRIPE_ACTIONS {
+            add(field, 3, "Stripe billing form action");
+        }
     } else if prefix.ends_with("auth.") {
         if prefix
             .trim_end_matches("auth.")
