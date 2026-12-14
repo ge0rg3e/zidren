@@ -124,13 +124,50 @@ In the calling page, `{label}` is shorthand for `label={label}`. The same syntax
 
 Changing the label updates the first placeholder in hybrid and client modes. The second keeps its explicit value. In server mode both fields render with their initial values.
 
-Zidren evaluates a default only when the caller omits that prop. A default can read earlier props and bindings in the component. Explicit values such as `false`, `0` and `""` override the default. A bare boolean prop like `<Switch name="weekly" label="Weekly summary" checked />` passes `true`. Props are read-only.
+Zidren evaluates a default only when the caller omits that prop. A default can read earlier props and bindings in the component. Explicit values such as `false`, `0` and `""` override the default. A bare boolean prop like `<Switch name="weekly" label="Weekly summary" checked />` passes `true`. Props are read-only by default.
 
 Try the [Playground demo](../examples/playground/app/routes/ui/page.zidren) at `/ui`. In VS Code, type `zprop` to insert a prop with a default.
 
+### Two-way component bindings
+
+Declare `prop mut` for a value the component can change. For example, save this as `app/components/NameField.zidren`.
+
+```zidren
+<script>
+  prop mut value = ""
+</script>
+
+<label>Team name <input bind:value /></label>
+```
+
+In the page, use `bind:value={team}` to share one variable. Typing updates the greeting. Clicking Clear resets the input immediately.
+
+```zidren
+<script>
+  let mut team = "Studio"
+</script>
+
+<NameField bind:value={team} />
+<p>Hello, {team}!</p>
+<button disabled={team.is_empty()} onclick={() => team = ""}>Clear</button>
+```
+
+| How you call the component | Where edits go |
+| --- | --- |
+| `<NameField bind:value={team} />` | Both the caller and the component read and write `team`. |
+| `<NameField bind:value />` | Shorthand for `bind:value={value}` when the caller has a mutable variable named `value`. |
+| `<NameField value={team} />` | Each instance starts with a copy of `team` and keeps its edits locally. Later changes to `team` leave the draft alone. |
+| `<NameField />` | The instance starts with its own default. A declaration without a default requires a value or binding. |
+
+Bind to a single `let mut` or `prop mut` name. A wrapper component can forward the binding through multiple levels. Regular `prop` values still follow changes from the caller in one direction. Use only one spelling per prop on a component.
+
+The same shorthand works on form controls, including `<input type="checkbox" bind:checked />`. Server rendering supplies initial values. Live updates require hybrid or client rendering. Binding a value does not save it to a database.
+
+Run `zidren ui add Field Switch` for [Field](../examples/playground/app/components/Field.zidren) and [Switch](../examples/playground/app/components/Switch.zidren) with two-way bindings. The command preserves existing files. If you already copied the components, update their declarations and inputs using the linked examples. VS Code offers `zbind` for a mutable prop.
+
 ## Template language
 
-- An optional leading `<script>` accepts one `let name = expression`, `prop name` or `prop name = expression` per line. A trailing semicolon is optional. Line comments start with `//`.
+- An optional leading `<script>` accepts one `let` or `prop` declaration per line. Both support `mut`. A trailing semicolon is optional. Line comments start with `//`.
 - Expressions support double-quoted strings, signed integers, booleans, arrays, local names, `params.name`, parentheses, arithmetic, comparisons, boolean operators and string concatenation. A condition requires a boolean. Iterate arrays with `{#each items as item}`.
 - Interpolation escapes text and attributes. Use `href="/people/{name}"` for interpolation and `hidden={false}` for boolean attributes. Encode URL components separately when composing links. Use trusted templates and styles.
 - Close tags explicitly except HTML void elements. Use `&lt;` to show a literal opening angle bracket in text.
