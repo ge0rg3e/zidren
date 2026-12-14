@@ -40,7 +40,8 @@ def check(port, browser):
     page.get_by_label("Email").fill(email)
     page.get_by_label("Password").fill(password)
     page.get_by_text("Register").click()
-    expect(page.locator("p")).to_have_text(email)
+    identity = page.get_by_role("banner").get_by_text(email, exact=True)
+    expect(identity).to_be_visible()
     assert csrf != page.locator('[name="_csrf"]').input_value()
     assert password not in page.content()
     assert "zidren_session" not in page.evaluate("document.cookie")
@@ -55,11 +56,11 @@ def check(port, browser):
     expect(page.get_by_role("alert")).to_have_text("Invalid email or password.")
     page.get_by_label("Password").fill(password)
     page.get_by_role("button", name="Sign in").click()
-    expect(page.locator("p")).to_have_text(email)
+    expect(identity).to_be_visible()
     assert email not in native.request("auth.sign_out", 303)
     assert page.evaluate("window.original === document")
     page.reload()
-    expect(page.locator("p")).to_have_text(email)
+    expect(identity).to_be_visible()
     assert not errors, errors
 
 
