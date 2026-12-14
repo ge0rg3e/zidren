@@ -38,9 +38,11 @@ class Provider(BaseHTTPRequestHandler):
         assert (self.command == "POST") == bool(key)
         assert not self.headers.get("cookie") and not self.headers.get("X-Zidren-CSRF")
         self.server.calls.append((self.command, path.path, fields, key))
-        item = {"id": "sub_demo", "customer": "cus_demo", "status": "active",
+        item = {"id": "sub_demo", "customer": "cus_demo", "status": self.server.status,
+                "trial_end": self.server.trial_end,
                 "cancel_at_period_end": self.server.pending,
-                "items": {"data": [{"price": {"id": "price_pro"}, "quantity": 1}]}}
+                "items": {"data": [{"id": "si_demo", "price": {"id": self.server.price},
+                                    "quantity": 3, "current_period_end": int(time.time()) + 7200}]}}
         if path.path == "/v1/customers":
             assert fields == {"metadata[user_id]": ["1"]}
             data = {"id": "cus_demo"}
@@ -49,9 +51,22 @@ class Provider(BaseHTTPRequestHandler):
             assert fields["success_url"] == fields["cancel_url"] == [RETURN]
             data = {"id": "cs_demo", "url": CHECKOUT}
         elif path.path == "/v1/billing_portal/sessions":
-            assert fields == {"customer": ["cus_demo"], "return_url": [RETURN]}
+            expected = {"customer": ["cus_demo"], "return_url": [RETURN]}
+            if "flow_data[type]" in fields:
+                expected.update({
+                    "flow_data[type]": ["subscription_update_confirm"],
+                    "flow_data[subscription_update_confirm][subscription]": ["sub_demo"],
+                    "flow_data[subscription_update_confirm][items][0][id]": ["si_demo"],
+                    "flow_data[subscription_update_confirm][items][0][quantity]": ["3"],
+                    "flow_data[subscription_update_confirm][items][0][price]": [
+                        "price_basic" if self.server.price == "price_pro" else "price_pro"],
+                })
+            assert fields == expected
             data = {"id": "bps_demo", "url": PORTAL}
         elif path.path == "/v1/subscriptions":
+            if self.server.unavailable:
+                self.send_error(503)
+                return
             assert not body and fields["customer"] == ["cus_demo"]
             data = {"data": [item] if self.server.active else [], "has_more": False}
         elif path.path == "/v1/subscriptions/sub_demo":
@@ -82,6 +97,8 @@ def check(page, base, remote, db):
     expect(page.get_by_text("No subscriptions yet.")).to_be_visible()
     assert not remote.calls
     request = page.request
+    pro = base + "/api/pro"
+    assert request.get(pro).status == 403
     csrf = page.locator('[name="_csrf"]').first.input_value()
     attempt = page.locator('[name="_attempt"]').first.input_value()
     form = {"_action": "stripe.checkout", "_csrf": csrf, "_attempt": attempt, "plan": "pack"}
@@ -101,11 +118,33 @@ def check(page, base, remote, db):
     assert remote.calls[-1][2]["mode"] == ["subscription"]
     assert remote.calls[-1][2]["line_items[0][price]"] == ["price_pro"]
     assert remote.calls[-1][3] != remote.calls[1][3]
+    assert "subscription_data[trial_period_days]" not in remote.calls[1][2]
+    trial = remote.calls[-1]
+    assert trial[2]["subscription_data[trial_period_days]"] == ["14"]
+    assert abs(int(trial[2]["expires_at"][0]) - time.time() - 3600) < 60
+    retry = {**form, "plan": "pro", "_attempt": "a" * 64}
+    assert request.post(base, form=retry, max_redirects=0).status == 303
+    assert remote.calls[-1] == trial
+    assert request.post(base, form={**retry, "plan": "basic"}, max_redirects=0).status == 422
     remote.active = True
     page.goto(base)
     page.evaluate("window.original = document")
     page.get_by_role("button", name="Subscribe to Pro").click()
     expect(page.get_by_role("alert")).to_contain_text("existing subscription")
+    expect(page.get_by_text("Pro workspace")).to_be_visible()
+    count = len(remote.calls)
+    assert request.get(pro).json() == {"used": 0, "limit": 1}
+    assert len(remote.calls) == count
+    create = page.get_by_role("button", name="Create project")
+    create.click()
+    expect(page.get_by_text("Projects created: 1")).to_be_visible()
+    create.click()
+    expect(page.get_by_role("alert")).to_contain_text("Project limit reached")
+    assert request.get(pro).status == 422
+    switch = {**form, "_action": "stripe.change_plan", "subscription": "sub_demo", "plan": "basic"}
+    for invalid in ["pro", "pack", "price_other"]:
+        assert request.post(base, form={**switch, "plan": invalid}, max_redirects=0).status == 422
+    assert request.post(base, form={**switch, "subscription": "sub_other"}).status == 403
     for action in ["stripe.cancel", "stripe.restore"]:
         response = request.post(base, form={**form, "_action": action, "subscription": "sub_other"})
         assert response.status == 403
@@ -113,10 +152,15 @@ def check(page, base, remote, db):
     keep = page.get_by_role("button", name="Keep subscription")
     expect(keep).to_be_visible()
     assert remote.pending
+    assert request.post(base, form=switch, max_redirects=0).status == 422
     keep.click()
     expect(page.get_by_role("button", name="Cancel at period end")).to_be_visible()
     assert not remote.pending and page.evaluate("window.original === document")
     assert all(value not in page.content() for value in (KEY, SECRET, "cus_demo"))
+    page.get_by_role("button", name="Switch to Basic").click()
+    page.wait_for_url(PORTAL)
+    assert remote.calls[-1][2]["flow_data[type]"] == ["subscription_update_confirm"]
+    page.goto(base)
     page.get_by_role("button", name="Open billing portal").click()
     page.wait_for_url(PORTAL)
     assert sum(path == "/v1/customers" for _, path, _, _ in remote.calls) == 1
@@ -125,9 +169,9 @@ def check(page, base, remote, db):
     assert request.post(url, data={}).status == 400
     assert request.get(url).status == 405
 
-    def send(event="evt_demo", age=0, change=False, live=False):
+    def send(event="evt_demo", age=0, change=False, live=False, kind="checkout.session.completed"):
         timestamp = str(int(time.time()) - age)
-        raw = json.dumps({"id": event, "livemode": live, "type": "checkout.session.completed",
+        raw = json.dumps({"id": event, "livemode": live, "type": kind,
                           "data": {"object": {"customer": "cus_demo", "id": "cs_demo",
                                               "payment_status": "paid"}}}, indent=2).encode()
         digest = hmac.new(SECRET.encode(), timestamp.encode() + b"." + raw, hashlib.sha256).hexdigest()
@@ -159,11 +203,51 @@ def check(page, base, remote, db):
         assert send("evt_busy").status == 200
     page.goto(base)
     expect(page.get_by_text("Confirmed checkouts: 1")).to_be_visible()
+    kind = "customer.subscription.updated"
+    remote.price = "price_basic"
+    assert send("evt_plan", kind=kind).status == 200
+    count = len(remote.calls)
+    assert request.get(pro).status == 403
+    assert send("evt_plan", kind=kind).json()["duplicate"]
+    assert len(remote.calls) == count
+    assert request.post(base, form={"_action": "create_project", "_csrf": csrf}).status == 403
+    page.goto(base)
+    expect(page.get_by_text("Basic plan active")).to_be_visible()
+    expect(page.get_by_text("Pro workspace")).to_have_count(0)
+    page.get_by_role("button", name="Switch to Pro").click()
+    page.wait_for_url(PORTAL)
+    remote.status, remote.price = "trialing", "price_pro"
+    assert send("evt_trial", kind=kind).status == 200
+    assert request.get(pro).status == 422  # Active trial, quota already consumed
+    remote.trial_end = int(time.time()) - 1
+    assert send("evt_expired", kind=kind).status == 200
+    assert request.get(pro).status == 403
+    remote.status = "active"
+    assert send("evt_paid", kind="invoice.paid").status == 200
+    assert request.get(pro).status == 422
+    remote.unavailable = True
+    assert send("evt_failed", kind="invoice.payment_failed").status == 500
+    assert request.get(pro).status == 500
+    remote.unavailable, remote.status = False, "past_due"
+    assert send("evt_failed", kind="invoice.payment_failed").status == 200
+    assert send("evt_late", kind="invoice.paid").status == 200
+    assert request.get(pro).status == 403
+    with closing(sqlite3.connect(db)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM billing_projects").fetchone() == (1,)
+        conn.execute("UPDATE zidren_stripe_snapshots SET synced=unixepoch()-3601")
+        conn.commit()
+        remote.status = "active"
+        count = len(remote.calls)
+        assert request.get(pro).status == 422
+        assert len(remote.calls) == count + 1
+        assert conn.execute("SELECT COUNT(*) FROM zidren_stripe_trials").fetchone() == (1,)
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Provider) as remote:
         remote.calls, remote.active, remote.pending = [], False, False
+        remote.status, remote.price, remote.unavailable = "active", "price_pro", False
+        remote.trial_end = int(time.time()) + 3600
         threading.Thread(target=remote.serve_forever, daemon=True).start()
         root = Path(tmp)
         db = root / "test.sqlite3"
@@ -173,7 +257,8 @@ if __name__ == "__main__":
             os.environ.pop(setting, None)
         os.environ.update(STRIPE_SECRET_KEY=KEY, STRIPE_WEBHOOK_SECRET=SECRET, ZIDREN_DB=str(db),
                           ZIDREN_STRIPE_TEST_PORT=str(remote.server_port), ZIDREN_STRIPE_RETURN_URL=RETURN,
-                          ZIDREN_STRIPE_PLANS="pro:subscription:price_pro,pack:payment:price_pack")
+                          ZIDREN_STRIPE_TRIALS="pro=14,basic=7", ZIDREN_PLAN_LIMITS="pro.projects=1",
+                          ZIDREN_STRIPE_PLANS="pro:subscription:price_pro,pack:payment:price_pack,basic:subscription:price_basic")
         subprocess.run(["zidren", "db", "migrate"], cwd=root, check=True)
         binary = root / ".zidren/dev/target/debug" / ("zidren-app.exe" if os.name == "nt" else "zidren-app")
         with serve([binary], root) as port, sync_playwright() as pw:

@@ -98,6 +98,24 @@ async fn remote_identity() {
         assert!(b.require_role(Role::Admin).is_err());
         assert!(b.stripe().organization(&org).is_err());
         assert!(b.payments().organization(&org).is_ok());
+        if std::env::var("STRIPE_SECRET_KEY").as_deref() == Ok("sk_test_zidren_local")
+            && std::env::var("ZIDREN_STRIPE_PLANS").as_deref() == Ok("pro:subscription:price_P")
+        {
+            let payload = crate::json!([{
+                "id":"sub_demo","status":"active","cancel_at_period_end":false,
+                "items":{"data":[{"price":{"id":"price_P"},"current_period_end":4102444800_i64}]}
+            }]).to_string();
+            a.identity().execute(
+                "INSERT INTO zidren_stripe_snapshots(customer_id,live,revision,payload,synced)
+                 VALUES(?1,0,?2,?3,unixepoch())", (&org_customer,&id,&payload)).unwrap();
+            a.identity().execute(
+                "INSERT INTO zidren_stripe_snapshots(customer_id,live,revision,payload,synced)
+                 VALUES(?1,0,?2,'[]',unixepoch())", (&customer,&id)).unwrap();
+            for ctx in [&a,&b] {
+                assert!(!ctx.payments().has_plan("pro").unwrap());
+                ctx.payments().organization(&org).unwrap().require_plan("pro").unwrap();
+            }
+        }
         let directory = a.auth().organization_directory().unwrap().unwrap();
         assert_eq!(directory.teams[0].members.len(), 1);
         assert_eq!(a.auth().list_organizations().unwrap().len(), 1);
