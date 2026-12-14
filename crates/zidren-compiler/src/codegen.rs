@@ -7,6 +7,9 @@ fn string(s: &str) -> String {
 }
 fn expr(e: &Expr) -> String {
     match e {
+        Expr::Await(source, branch) => {
+            format!("Expr::Await(Box::new({}),{branch:?})", expr(source))
+        }
         Expr::Invoke(name, args) => {
             format!("Expr::Invoke({},vec![{}])", string(name), bindings(args))
         }

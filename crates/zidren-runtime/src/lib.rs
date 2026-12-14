@@ -70,6 +70,7 @@ pub enum Value {
 
 #[derive(Debug, Clone)]
 pub enum Expr {
+    Await(Box<Expr>, &'static str),
     Invoke(String, Bindings),
     Lit(Value),
     Var(String),
@@ -297,6 +298,17 @@ impl Expr {
     fn evaluate(&self, env: &Env, request: Request<'_>) -> Result<Value> {
         Ok(match self {
             Self::Lit(v) => v.clone(),
+            Self::Await(source, branch) => {
+                // Initial HTML can only contain the pending state of a GET.
+                let pending = *branch == "pending"
+                    && matches!(source.evaluate(env, request)?,
+                    Value::Object(obj) if obj.get("loading") == Some(&Value::Bool(true)));
+                Value::List(if pending {
+                    vec![Value::Bool(true)]
+                } else {
+                    vec![]
+                })
+            }
             Self::Invoke(..) => return Err("Requests require an event".into()),
             Self::Var(k) => env
                 .get(k)
@@ -796,7 +808,14 @@ impl Frame<'_, '_> {
                 }
                 Op::DefaultProp(k, _) if self.supplied(scope, k) => continue,
                 Op::DefaultProp(k, e) | Op::Let(k, e) | Op::State(k, e) => {
-                    let value = e.evaluate(&scope.values, request)?;
+                    let value = if self.client.prototype
+                        && !matches!(op, Op::State(..))
+                        && e.reactive(scope)
+                    {
+                        Value::Text(String::new())
+                    } else {
+                        e.evaluate(&scope.values, request)?
+                    };
                     if matches!(op, Op::State(..)) && mode != RenderMode::Server {
                         scope
                             .refs
@@ -961,15 +980,29 @@ impl Frame<'_, '_> {
                     body,
                     empty,
                 } => {
-                    let Value::List(items) = list.evaluate(&scope.values, request)? else {
+                    // A nested reactive list has no item until the enclosing
+                    // template mounts. Only its client instruction is needed.
+                    let reactive = list.reactive(scope);
+                    let items = if reactive && self.client.prototype {
+                        Vec::new()
+                    } else if let Value::List(items) = list.evaluate(&scope.values, request)? {
+                        items
+                    } else {
                         return Err("Expected list in {#each}".into());
                     };
-                    if list.reactive(scope) {
-                        if let Some((_, expr)) = key
-                            && !matches!(expr, Expr::Var(k) if k == name)
-                        {
-                            return Err("Use the item itself as the key in a reactive list".into());
-                        }
+                    if reactive {
+                        let row_key = match key {
+                            None => serde_json::json!(false),
+                            Some((_, Expr::Var(k))) if k == name => serde_json::json!(true),
+                            Some((_, Expr::Field(base, field))) if matches!(base.as_ref(), Expr::Var(k) if k == name) =>
+                            {
+                                serde_json::json!(field)
+                            }
+                            _ => return Err(
+                                "Use the item or a field of the item as the key in a reactive list"
+                                    .into(),
+                            ),
+                        };
                         let source = list.instruction(scope, request)?;
                         let first = items.first().cloned().unwrap_or(Value::Text(String::new()));
                         let mut local = scope.clone();
@@ -993,7 +1026,7 @@ impl Frame<'_, '_> {
                         self.client.target(serde_json::json!([
                             "each",
                             source,
-                            [item_id, index_id, key.is_some(), row.html, fallback.html]
+                            [item_id, index_id, row_key, row.html, fallback.html]
                         ]));
                         markup.html.push_str("<template");
                         self.client.close_tag(&mut markup.html);
@@ -1085,7 +1118,14 @@ impl Frame<'_, '_> {
                                     .clone()
                             }
                             Prop::Read(e) | Prop::Initial(e) => {
-                                let value = e.evaluate(&scope.values, request)?;
+                                let value = if self.client.prototype
+                                    && matches!(prop, Prop::Read(_))
+                                    && e.reactive(scope)
+                                {
+                                    Value::Text(String::new())
+                                } else {
+                                    e.evaluate(&scope.values, request)?
+                                };
                                 if matches!(prop, Prop::Read(_)) && e.reactive(scope) {
                                     props_scope.refs.insert(
                                         key.clone(),

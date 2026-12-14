@@ -632,6 +632,22 @@ impl<'s> Parser<'s> {
                 if let Some(test) = raw.strip_prefix("#if ") {
                     let cond = parse(self, test)?;
                     out.push(self.conditional(cond, depth, root)?);
+                } else if let Some(name) = raw.strip_prefix("#await ") {
+                    let name = name.trim();
+                    if !self.requests.contains_key(name) {
+                        return Err(self.error("Expected a resource or server binding in {#await}"));
+                    }
+                    out.push(self.await_branch(name, "pending", depth, root)?);
+                    if !self.take("{:then") {
+                        return Err(self.error("Expected {:then value} in {#await}"));
+                    }
+                    out.push(self.await_branch(name, "then", depth, root)?);
+                    if self.take("{:catch") {
+                        out.push(self.await_branch(name, "catch", depth, root)?);
+                    }
+                    if !self.take("{/await}") {
+                        return Err(self.error("Expected {/await}"));
+                    }
                 } else if let Some(s) = raw.strip_prefix("#each ") {
                     // Skip separators inside quoted strings in the list or key.
                     let Some((list, binding)) = each_binding(s) else {
@@ -721,6 +737,52 @@ impl<'s> Parser<'s> {
         }
         Ok(out)
     }
+    // A branch is a zero-or-one row list. Reuse scoped list templates so
+    // expressions and handlers only run while the branch is mounted.
+    fn await_branch(
+        &mut self,
+        request: &str,
+        branch: &'static str,
+        depth: usize,
+        root: bool,
+    ) -> Result<Op> {
+        let mut declaration = None;
+        let mut name = "$await";
+        if branch != "pending" {
+            let start = self.pos;
+            let raw = self.braced()?;
+            if !raw.is_empty() && !raw.starts_with(char::is_whitespace) {
+                return Err(self.error("Expected a space before the await binding"));
+            }
+            if !raw.trim().is_empty() {
+                name = raw.trim();
+                self.bind(name)?;
+                if let Some(locals) = &mut self.loop_bindings {
+                    declaration = Some(locals.len());
+                    locals.push(LoopBinding {
+                        name,
+                        start: start + raw.len() - raw.trim_start().len(),
+                        is_index: false,
+                        end: self.src.len() + 1,
+                    });
+                }
+            }
+        }
+        let body = self.nodes(depth + 1, root)?;
+        if let Some(index) = declaration {
+            self.loop_bindings.as_mut().unwrap()[index].end = self.pos;
+        }
+        self.known.remove(name);
+        Ok(Op::Each {
+            list: Expr::Await(Box::new(Expr::Var(request.into())), branch),
+            name: name.into(),
+            index: None,
+            key: None,
+            body,
+            empty: vec![],
+        })
+    }
+
     fn conditional(&mut self, test: Expr, depth: usize, root: bool) -> Result<Op> {
         let yes = self.nodes(depth + 1, root)?;
         let mut branches = Vec::new();

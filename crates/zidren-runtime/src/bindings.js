@@ -115,6 +115,12 @@ function evaluator(program, get) {
   function read([op, a, b]) {
     switch (op) {
       case "lit": return a;
+      case "await": {
+        const response = read(a);
+        if (response.loading) return b === "pending" ? [true] : [];
+        if (response.error) return b === "catch" ? [{message:response.error, status:response.status}] : [];
+        return b === "then" && response.status ? [response.data] : [];
+      }
       case "field": {
         const obj = read(a);
         return obj && Object.hasOwn(obj,b) ? obj[b] : "";
@@ -444,8 +450,8 @@ function mount(program, reset = false, navigation = false) {
       if (!Array.isArray(values)) throw TypeError("Expected a list in {#each}");
       const order = new Map();
       for (let i = 0; i < values.length; i++) {
-        const id = keyed ? values[i] : i;
-        if (keyed && !["string", "number"].includes(typeof id)) throw TypeError("Expected string or integer key");
+        const id = typeof keyed === "string" ? values[i]?.[keyed] : keyed ? values[i] : i;
+        if (keyed && typeof id !== "string" && !Number.isSafeInteger(id)) throw TypeError("Expected string or integer key");
         if (order.has(id)) throw Error("Duplicate key in {#each}");
         order.set(id, i);
       }

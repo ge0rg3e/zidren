@@ -182,7 +182,7 @@ impl Expr {
         match self {
             Self::Var(k) => scope.refs.contains_key(k),
             Self::Bin(_, a, b) => a.reactive(scope) || b.reactive(scope),
-            Self::Not(a) | Self::Field(a, _) => a.reactive(scope),
+            Self::Not(a) | Self::Await(a, _) | Self::Field(a, _) => a.reactive(scope),
             Self::Classes(base, flags) => {
                 base.reactive(scope) || flags.iter().any(|(_, test)| test.reactive(scope))
             }
@@ -199,6 +199,7 @@ impl Expr {
         Ok(match self {
             Self::Var(k) if scope.refs.contains_key(k) => json!(["ref", scope.refs[k]]),
             Self::Field(base, key) if base.reactive(scope) => json!(["field", lower(base)?, key]),
+            Self::Await(source, branch) => json!(["await", lower(source)?, branch]),
             Self::Invoke(op, args) => {
                 let mut fields = Vec::new();
                 for (key, value) in args {
