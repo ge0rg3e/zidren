@@ -110,7 +110,7 @@ Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `d
 - [Load reactive data and call typed Rust functions](docs/requests.md#choose-a-request-binding)
 - [Shared state, resources, typed server calls, validation and middleware](docs/launch.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
-- [Stripe payments, subscription management and webhooks](docs/payments.md)
+- [Stripe payments, trials, organization billing and plan limits](docs/payments.md)
 - [Built-in authentication, social providers and Rust server API](docs/auth.md)
 - [Organizations, roles, email invitations and teams](docs/organizations.md)
 - [Zidren ORM and remote databases](docs/orm.md)

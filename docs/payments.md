@@ -6,7 +6,7 @@ Use `stripe.checkout` and `stripe.portal` in a Zidren page or `ctx.stripe()` in 
 
 Open `examples/billing` in the framework repository. The demo uses SQLite and listens on [localhost port 3016](http://localhost:3016/). Run `zidren dev` and create an account. Without a secret key, the page displays setup instructions.
 
-In a Stripe sandbox, create a recurring Price for Pro and a one-time Price for the credit pack. Enable the [customer portal](https://docs.stripe.com/customer-management) and choose which plan changes customers may make. Run the [Stripe CLI](https://docs.stripe.com/webhooks) in another terminal for local webhook delivery.
+In a Stripe sandbox, create recurring Prices for Pro and Basic and a one-time Price for the credit pack. Enable the [customer portal](https://docs.stripe.com/customer-management) and choose which plan changes customers may make. Run the [Stripe CLI](https://docs.stripe.com/webhooks) in another terminal for local webhook delivery.
 
 ```shellscript
 stripe listen --forward-to localhost:3016/webhooks/stripe
@@ -17,12 +17,14 @@ Set these **server process** environment variables before starting Zidren. Repla
 ```powershell
 $env:STRIPE_SECRET_KEY = "sk_test_REPLACE_ME"
 $env:STRIPE_WEBHOOK_SECRET = "whsec_REPLACE_ME"
-$env:ZIDREN_STRIPE_PLANS = "pro:subscription:price_PRO,pack:payment:price_PACK"
+$env:ZIDREN_STRIPE_PLANS = "pro:subscription:price_PRO,basic:subscription:price_BASIC,pack:payment:price_PACK"
+$env:ZIDREN_STRIPE_TRIALS = "pro=14"
+$env:ZIDREN_PLAN_LIMITS = "pro.projects=10"
 $env:ZIDREN_STRIPE_RETURN_URL = "http://localhost:3016/"
 zidren dev
 ```
 
-Choose **Buy a credit pack**, complete hosted Checkout in test mode and return to the page. After Stripe delivers a paid event, reload to see the confirmed checkout count. Choose **Subscribe to Pro** to try scheduled cancellation, restoration and the portal.
+Choose **Buy a credit pack**, complete hosted Checkout in test mode and return to the page. After Stripe delivers a paid event, reload to see the confirmed checkout count. Choose **Subscribe to Pro** to try a trial, scheduled cancellation and restoration. Create a project in the Pro workspace. Visit `/api/pro` to check the remaining capacity. The endpoint returns 403 without Pro and 422 at the project limit. Switch to Basic through the portal to check that access ends when the change becomes effective.
 
 ## Configure plans
 
@@ -30,7 +32,7 @@ Each comma-separated entry in `ZIDREN_STRIPE_PLANS` follows `alias:mode:price_id
 
 `ZIDREN_STRIPE_RETURN_URL` is the destination after leaving Checkout or the portal. Optionally set `ZIDREN_STRIPE_SUCCESS_URL` to a separate destination after Checkout succeeds. Use absolute HTTPS URLs. Loopback HTTP works for local development. Built-in forms support the standard `checkout.stripe.com` and `billing.stripe.com` hosted pages.
 
-Keep credentials in server configuration. Use the same Stripe account and mode for prices, portal settings, API keys and webhook signing secrets. Use separate databases for separate Stripe accounts. Before upgrading a deployed app, run the rebuilt executable with `migrate` to add the customer mapping and event tables. They follow Zidren's identity storage setting.
+Keep credentials in server configuration. Use the same Stripe account and mode for prices, portal settings, API keys and webhook signing secrets. Use separate databases for separate Stripe accounts. Before upgrading a deployed app, run the rebuilt executable with `migrate` to add the customer, subscription snapshot, trial and event tables. They follow Zidren's identity storage setting.
 
 ## Checkout and portal
 
@@ -78,6 +80,78 @@ Use the list in `app/routes/billing/page.zidren`. Both actions verify subscripti
 {/each}
 ```
 
+## Plan access and limits
+
+Use `payments.has_plan("pro")` for the current personal account. `payments.plans` is a list of active aliases. Both work inside components. Signed-out users and guests see an empty list. A route that only checks plans can read the local snapshot without loading the complete subscription history into the page.
+
+```zidren
+{#if payments.has_plan("pro")}
+  <a href="/projects">Open projects</a>
+{:else}
+  <a href="/billing">See plans</a>
+{/if}
+```
+
+Protect the data in the Rust handler as well. A user can send a request directly even when the button is hidden.
+
+```rust
+use zidren_actions::{Context, Data, Result, json};
+
+pub fn get(ctx: &Context) -> Result<Data> {
+    let payments = ctx.payments();
+    payments.require_plan("pro")?;
+    Ok(json!({"projects": payments.limit("projects")?}))
+}
+```
+
+`ctx.payments().plans()?` returns sorted aliases. `has_plan("pro")?` returns a boolean. `require_plan("pro")?` denies missing access with HTTP 403. Only configured recurring prices on current `active` or unexpired `trialing` subscriptions grant access. Each recurring price needs a unique alias. A scheduled cancellation keeps access until the effective cancellation or period end. Missing period dates, expired periods, past-due invoices reflected in `past_due` status and one-time purchases grant no access.
+
+Set `ZIDREN_PLAN_LIMITS="basic.projects=1,pro.projects=10"`. The highest matching limit wins. `limit("projects")?` returns `None` for a missing rule. Zero is a valid limit.
+
+```rust
+let used = 9; // Read actual usage from your database.
+ctx.payments().check_limit("projects", used)?;
+```
+
+`check_limit` checks room for one more item. Missing rules return HTTP 403 and reaching a limit returns HTTP 422. It does not reserve a slot. For concurrent writes, enforce the count in the same transaction or conditional write as the insertion. The demo uses a single SQLite statement in `app/routes/server.rs`.
+
+## Trials and plan changes
+
+`ZIDREN_STRIPE_TRIALS="pro=14"` offers a 14-day trial on a first subscription through `checkout_plan` and `stripe.checkout`. Configure 1 to 730 days per recurring alias. Customers with subscription history, including a canceled subscription, go to regular Checkout. Always let the customer review the terms. The low-level `checkout` method has no automatic trial.
+
+Pending trials share one attempt per Stripe customer and mode. Retrying the same plan reuses its Stripe idempotency key. A different trial stays blocked while the first is pending. An abandoned session expires after an hour. Allow five more minutes before starting another trial. The trial is scoped to the Stripe customer, so apply your own account abuse controls.
+
+For upgrades and downgrades, enable subscription updates for the target prices in your Stripe portal. Insert this form inside the subscription loop and choose a different recurring alias.
+
+```zidren
+<form action={stripe.change_plan}>
+  <input type="hidden" name="subscription" value={sub.id} />
+  <input type="hidden" name="plan" value="basic" />
+  <button>Review Basic</button>
+</form>
+```
+
+`ctx.stripe().change_plan(id, "basic")?` opens the same [Stripe confirmation flow](https://docs.stripe.com/customer-management/portal-deep-links) and returns a portal session. Zidren checks ownership, requires one active or trialing subscription item with a quantity and preserves that quantity. Restore any scheduled cancellation first. Stripe shows the cost before confirmation. Access changes after synchronization.
+
+## Organization billing
+
+Personal billing remains separate when the user switches organizations. Built-in forms and template helpers always use the personal account. Select the active organization explicitly in Rust using the ID of the organization that owns the requested resource.
+
+```rust
+let access = ctx.payments().organization(&organization_id)?;
+access.require_plan("pro")?;
+access.check_limit("projects", used)?;
+```
+
+Current members can use the organization's plan. Only its owner can manage the organization's separate Stripe customer, including after an ownership transfer.
+
+```rust
+let billing = ctx.stripe().organization(&organization_id)?;
+let portal = billing.billing_portal()?;
+```
+
+Use `billing.checkout_plan("pro")?` or `billing.change_plan(id, "basic")?` in the corresponding owner actions. Webhooks can resolve the organization with `event.organization_id(ctx)?`.
+
 ## Rust API
 
 Use `ctx.stripe()` inside an authenticated handler. For a JSON endpoint, save this example in `app/routes/api/checkout/api.rs`. The caller supplies one unique attempt ID per purchase and reuses it on a retry. Apply access checks and rate limits appropriate for your endpoint.
@@ -98,6 +172,8 @@ pub fn call(ctx: &Context, attempt: String) -> Result<CheckoutSession> {
 | `subscriptions()` | Fetch all pages of subscriptions from Stripe |
 | `cancel_subscription(id, true)` | Schedule cancellation at period end |
 | `cancel_subscription(id, false)` | Cancel immediately. Require explicit confirmation in your app |
+| `change_plan(id, "basic")` | Review a change to another configured recurring price |
+| `organization(id)?` | Manage billing for the active organization as its owner |
 | `restore_subscription(id)` | Clear a scheduled cancellation |
 
 For custom Checkout calls, import `StripeMode` from `zidren_actions`. Read prices, quantities and redirect destinations from trusted server data. Each POST uses an [idempotency key](https://docs.stripe.com/api/idempotent_requests). Built-in forms reuse the attempt on resubmission of the same form. In Rust, `idempotency_key` lets you reuse the key across requests. A fresh call without an explicit key starts a fresh attempt.
@@ -145,4 +221,10 @@ Successful deliveries are deduplicated by event ID across the identity database.
 
 > A redirect alone cannot establish payment. Before granting access, verify the purchased items, amount, currency, customer and payment state against your order. See [Stripe's fulfillment guide](https://docs.stripe.com/checkout/fulfillment). The demo records receipts only.
 
-For recurring access, handle `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed` according to your access policy. Reconcile with the latest subscription state when events arrive out of order. Zidren reads subscriptions directly from Stripe and leaves product entitlements to your app.
+## Subscription synchronization
+
+Register `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `invoice.paid`, `invoice.payment_failed` and `customer.deleted`. Also register `checkout.session.async_payment_succeeded` for delayed purchases.
+
+For mapped customers, Zidren refreshes the local snapshot before your handler on subscription events, completed subscription Checkout and the two invoice events. It reads current Stripe state because [events can arrive out of order](https://docs.stripe.com/webhooks#event-ordering). Customer deletion removes the mapping and snapshot. Only the server stores the snapshot.
+
+`stripe.subscriptions` and `ctx.stripe().subscriptions()?` refresh from Stripe. Plan checks use the local snapshot for up to an hour, then refresh on demand. A missed webhook can delay a change until the next refresh. Expired periods and trial dates are checked on each read. A failed refresh invalidates the snapshot, so a later check must refresh successfully before granting access. Retry failed webhook deliveries. An already open page reflects changes on its next server render.
