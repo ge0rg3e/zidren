@@ -20,6 +20,19 @@ def main(root):
     card.write_text('<script>prop title\nprop subtitle = title</script><div>{subtitle}<slot name="actions"/></div>')
     (card.parent / "Toggle.zidren").write_text(
         "<script>prop mut checked = false\nprop label</script><input type=\"checkbox\" bind:checked />")
+    api = root / "app/routes/api/quote/api.rs"
+    api.parent.mkdir(parents=True)
+    api.write_text("""#[derive(serde::Serialize)]
+pub struct Quote { total: i64, currency: String }
+pub fn call(_: &Context, seats: i64) -> Result<Quote> { todo!() }
+""")
+    quote = """<script>
+  let seats = 3
+  let price = server("/api/quote")
+</script>
+<button onclick={() => price.call(seats)}>Quote</button>
+{price.data.total}
+{#await price}{:then result}{result.currency}{/await}"""
     page.write_text("<p>Saved text</p>")
     uri = page.as_uri()
     if os.name == "nt":
@@ -100,6 +113,13 @@ def main(root):
         {"method": "textDocument/didOpen", "params": {"textDocument": {
             "uri": card.as_uri(), "version": 1, "text": "<script>prop other</script>"}}},
         {"method": "textDocument/didClose", "params": {"textDocument": {"uri": card.as_uri()}}},
+        change(6, quote),
+        request(44, "completion", line=5, char=len("{price.data.")),
+        request(45, "completion", line=6, char=len("{#await price}{:then result}{result.")),
+        request(46, "completion", line=4, char=len("<button onclick={() => price.")),
+        change(7, quote.replace("seats = 3", 'seats = "three"')),
+        change(8, quote.replace("price.data.total", "price.data.unknown")),
+        change(9, quote),
         {"method": "textDocument/didClose", "params": {"textDocument": {"uri": uri}}},
         {"method": "unknown", "id": 7}, {"method": "shutdown", "id": 8}, {"method": "exit"}
     ]
@@ -182,7 +202,15 @@ def main(root):
     assert {"has_password", "two_factor_enabled"} <= {entry["label"] for entry in replies[11]["result"]}
     assert {"mail_enabled", "mail_preview", "sessions"} <= fields and not fields & actions
     assert replies[7]["error"]["code"] == -32601 and replies[8]["result"] is None
-    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 1, 0, 1, 0, 0], diagnostics
+    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0], diagnostics
+    for request_id in (44, 45):
+        assert {it["label"]: it["detail"] for it in replies[request_id]["result"]} == {
+            "total": "integer", "currency": "String"}
+    assert "call" in {it["label"] for it in replies[46]["result"]}
+    mismatch = diagnostics[8]["diagnostics"][0]
+    assert "expects integer" in mismatch["message"]
+    assert mismatch["range"]["start"] == {"line": 4, "character": 23}
+    assert "Unknown response field 'unknown'" in diagnostics[9]["diagnostics"][0]["message"]
     error = diagnostics[2]["diagnostics"][0]
     assert error["range"]["start"] == {"line": 0, "character": 4}, error
     assert "oops" in error["message"] and diagnostics[2]["version"] == 3

@@ -10,7 +10,10 @@ use std::{
 };
 use url::Url;
 use walkdir::WalkDir;
-use zidren_compiler::{Diagnostic, Signatures, SlotIndex, compile, signature, validate_slots};
+use zidren_compiler::{
+    Contracts, Diagnostic, Signatures, SlotIndex, compile, compile_with_contracts, signature,
+    validate_slots,
+};
 
 struct Document {
     uri: String,
@@ -22,6 +25,7 @@ struct Document {
 #[derive(Default)]
 struct Project {
     signatures: Signatures,
+    contracts: Contracts,
     slots: SlotIndex,
     components: BTreeMap<String, PathBuf>,
 }
@@ -85,7 +89,7 @@ fn diagnostics(path: &Path, doc: &Document, project: &Project) -> Json {
         .unwrap_or(path)
         .to_string_lossy()
         .replace('\\', "/");
-    let error = match compile(&file, text, &project.signatures)
+    let error = match compile_with_contracts(&file, text, &project.signatures, &project.contracts)
         .and_then(|unit| validate_slots(&file, text, &unit.slot_uses, &project.slots))
     {
         Ok(()) => return json!([]),
@@ -145,6 +149,26 @@ impl Server {
         for (name, text) in slot_sources {
             if let Ok(unit) = compile(&name, &text, &project.signatures) {
                 project.slots.insert(name, unit.slots);
+            }
+        }
+        let routes = root.join("app/routes");
+        for entry in WalkDir::new(&routes)
+            .follow_root_links(false)
+            .into_iter()
+            .filter_map(Result::ok)
+        {
+            let path = entry.path();
+            if !entry.file_type().is_file() || !path.ends_with("api.rs") {
+                continue;
+            }
+            if let Ok(source) = fs::read_to_string(path)
+                && let Some(parent) = path.parent()
+                && let Ok(dir) = parent.strip_prefix(&routes)
+            {
+                let route = format!("/{}", dir.to_string_lossy().replace('\\', "/"));
+                // Rust diagnostics belong to the Rust editor. A half-written
+                // handler must not break completion for other routes.
+                let _ = project.contracts.insert(&route, &source);
             }
         }
         self.projects.insert(root.to_owned(), project);

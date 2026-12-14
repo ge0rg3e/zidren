@@ -150,7 +150,20 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
     let initializer = receiver
         .and_then(|symbol| symbol.detail.split_once('='))
         .map(|(_, value)| value.trim_start());
-    if receiver.is_some_and(|symbol| symbol.detail == "Request error") {
+    if prefix.ends_with('.')
+        && prefix.contains("server(")
+        && let Some(fields) = zidren_compiler::response_fields(
+            &doc.uri,
+            &doc.text,
+            &project.signatures,
+            &project.contracts,
+            at,
+        )
+    {
+        for (name, detail) in fields {
+            add(&name, 10, &detail);
+        }
+    } else if receiver.is_some_and(|symbol| symbol.detail == "Request error") {
         add("message", 10, "Request error message");
         add("status", 10, "HTTP status or zero for a network failure");
     } else if let Some(value) = initializer
