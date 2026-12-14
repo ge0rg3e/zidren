@@ -24,6 +24,7 @@ pub use passkeys::PasskeyInfo;
 mod recovery;
 mod sessions;
 mod stripe;
+pub use stripe::invoices::{Invoice, InvoicePage};
 pub use stripe::payments::Payments;
 mod two_factor;
 pub use auth::{Context, User};
