@@ -71,6 +71,7 @@
         {/each}
         <form action={stripe.portal}><button>Open billing portal</button></form>
       </section>
+      <a href="/invoices">Invoice history</a>
       <p>Confirmed checkouts: {data.receipts}</p>
     {:else}
       <p>Configure Stripe on the server to try checkout. See docs/payments.md.</p>

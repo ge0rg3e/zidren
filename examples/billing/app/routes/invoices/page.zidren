@@ -1,0 +1,38 @@
+<link rel="stylesheet" href="/billing.css" />
+<main>
+  <header><strong>Zidren / Billing</strong><a href="/">Back to billing</a></header>
+  <h1>Invoice history</h1>
+  {#if auth.signed_in}
+    <p>Recent invoices for {auth.session.user.email}</p>
+    {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+    <section>
+      {#each stripe.invoices as invoice (invoice.id)}
+        <article>
+          <div>
+            <strong>{invoice.number}</strong>
+            <span>{invoice.formatted_total}</span>
+            <span class="status">{invoice.status}</span>
+          </div>
+          <div>
+            {#if invoice.can_open}
+              <form action={stripe.invoice}>
+                <input type="hidden" name="invoice" value={invoice.id} />
+                <button>View invoice</button>
+              </form>
+            {/if}
+            {#if invoice.can_download}
+              <form action={stripe.invoice_pdf}>
+                <input type="hidden" name="invoice" value={invoice.id} />
+                <button class="link">Download PDF</button>
+              </form>
+            {/if}
+          </div>
+        </article>
+      {:else}
+        <p>No finalized invoices yet.</p>
+      {/each}
+    </section>
+  {:else}
+    <p><a href="/">Sign in</a> to see your invoices.</p>
+  {/if}
+</main>

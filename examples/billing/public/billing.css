@@ -16,3 +16,6 @@ button:hover { background: #25389d }
 .link, .link:hover { background: transparent; padding-inline: 0; color: #354bc1; text-decoration: underline }
 button, summary { cursor: pointer }
 summary { margin-bottom: 1rem }
+a { color: #354bc1 }
+.status { padding: .2rem .55rem; background: #edf1ff; color: #273f88; border-radius: .5rem; font-size: .875rem; text-transform: capitalize }
+article:last-child { border: 0; margin-bottom: 0; padding-bottom: 0 }
