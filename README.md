@@ -60,6 +60,7 @@ Run `zidren dev` from any example directory. Use separate terminals to run multi
 | Directory | Local page | Try it |
 | --- | --- | --- |
 | [Accounts](examples/auth) | [Sign in](http://127.0.0.1:3007/) | Register and sign in using only built-in Zidren forms |
+| [Stripe billing](examples/billing) | [Billing demo](http://localhost:3016/) | [Configure Checkout and subscriptions](docs/payments.md) and handle signed webhook receipts |
 | [Live search](examples/launch/app/routes/people/page.zidren) | [Launch team](http://127.0.0.1:3015/people) | Filter JSON records with a debounced GET and render loading, error and empty states |
 | [Launch](examples/launch) | [Launch planner](http://127.0.0.1:3015/) | Share seats across routes, request a quote from Rust and validate the brief without reloading |
 | [Playground](examples/playground) | [Release checklist](http://127.0.0.1:3000/list) | Add and reorder items while keeping the checked rows intact |
@@ -109,6 +110,7 @@ Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `d
 - [Load reactive data and call typed Rust functions](docs/requests.md#choose-a-request-binding)
 - [Shared state, resources, typed server calls, validation and middleware](docs/launch.md)
 - [Rust handlers, forms, sessions and deployment](docs/full-stack.md)
+- [Stripe payments, subscription management and webhooks](docs/payments.md)
 - [Built-in authentication, social providers and Rust server API](docs/auth.md)
 - [Organizations, roles, email invitations and teams](docs/organizations.md)
 - [Zidren ORM and remote databases](docs/orm.md)
