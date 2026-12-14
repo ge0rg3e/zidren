@@ -529,6 +529,9 @@ if dev || migrate{
             if site.plan_routes.contains(route) {
                 writeln!(src, "site.plan_routes.insert({route:?}.into());")?;
             }
+            if site.credit_routes.contains(route) {
+                writeln!(src, "site.credit_routes.insert({route:?}.into());")?;
+            }
             if site.invoice_routes.contains(route) {
                 writeln!(src, "site.invoice_routes.insert({route:?}.into());")?;
             }

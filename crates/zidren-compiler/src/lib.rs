@@ -184,6 +184,7 @@ pub struct Unit {
     pub reads_sessions: bool,
     pub reads_subscriptions: bool,
     pub reads_plans: bool,
+    pub reads_credits: bool,
     pub reads_invoices: bool,
     pub reads_passkeys: bool,
     pub render: Option<zidren_runtime::RenderMode>,
@@ -271,6 +272,7 @@ pub fn compile_with_contracts(
         reads_sessions: p.reads_auth.sessions.get(),
         reads_subscriptions: p.reads_auth.subscriptions.get(),
         reads_plans: p.reads_auth.plans.get(),
+        reads_credits: p.reads_auth.credits.get(),
         reads_invoices: p.reads_auth.invoices.get(),
         reads_passkeys: p.reads_auth.passkeys.get(),
         render: p.render,
@@ -291,6 +293,7 @@ struct AuthReads {
     sessions: Cell<bool>,
     subscriptions: Cell<bool>,
     plans: Cell<bool>,
+    credits: Cell<bool>,
     invoices: Cell<bool>,
     passkeys: Cell<bool>,
 }

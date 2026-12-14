@@ -406,6 +406,9 @@ impl App {
                         json!([])
                     };
                 }
+                if site.credit_routes.contains(route) {
+                    public["credits"] = json!(ctx.payments().credits()?);
+                }
                 if site.plan_routes.contains(route) {
                     public["plans"] = json!(ctx.payments().plans()?);
                 }

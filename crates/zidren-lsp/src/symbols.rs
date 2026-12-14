@@ -298,6 +298,7 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             add(field, 10, "Current session (guard with auth.signed_in)");
         }
     } else if prefix.ends_with("payments.") {
+        add("credits", 10, "Current account's credit balance");
         add("plans", 10, "Current account's active plan aliases");
         add("has_plan", 2, "payments.has_plan(name)");
     } else if prefix.ends_with("stripe.")

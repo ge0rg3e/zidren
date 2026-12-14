@@ -178,7 +178,7 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
     assert [s["name"] for s in replies[4]["result"]] == ["checked", "name", "people"]
     assert replies[41]["result"]["range"]["start"] == {"line": 27, "character": len("{#await people}{:then ")}
     assert {item["label"] for item in replies[42]["result"]} == {"message", "status"}
-    assert {item["label"] for item in replies[54]["result"]} == {"has_plan", "plans"}
+    assert {item["label"] for item in replies[54]["result"]} == {"has_plan", "plans", "credits"}
     assert {item["label"] for item in replies[53]["result"]} == {"checkout", "portal", "cancel", "restore", "change_plan", "invoice", "invoice_pdf"}
     assert {item["label"] for item in replies[55]["result"]} == {"subscriptions", "invoices"}
     assert {item["label"] for item in replies[43]["result"]} == {
