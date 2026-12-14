@@ -252,6 +252,10 @@ version="2"
     if dev {
         bundle!("zidren-compiler");
         write(
+            &dir.join("zidren-compiler/src/events.rs"),
+            include_str!("../../zidren-compiler/src/events.rs"),
+        )?;
+        write(
             &dir.join("zidren-compiler/src/expression.rs"),
             include_str!("../../zidren-compiler/src/expression.rs"),
         )?;
