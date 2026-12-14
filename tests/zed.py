@@ -28,10 +28,11 @@ def main():
     language = Language(tree_sitter_svelte.language())
     parser = Parser(language)
     fixture = b"""<script>
-  prop label
+  prop label = "Save"
   let mut count = 0
 </script>
 <zidren:head title={label} />
+<Card {label} />
 <div class:open class:is-active={count == 1}></div>
 {#if count > 0}<Card title={label} />{:else if count == 0}Zero{:else}Negative{/if}
 {#each items as item, i (item.id)}<p>{i + 1}</p>{:else}Empty{/each}
@@ -49,7 +50,7 @@ def main():
     assert {b"if", b"each", b"else", b"zidren:head"} <= captures["highlights"]["keyword"]
     assert {b"Card", b"script", b"style"} <= captures["outline"]["name"]
     assert {b"count > 0", b"count == 0", b"label", b"p { color: red }",
-            b"prop label\n  let mut count = 0"} <= captures["injections"]["content"]
+            b'prop label = "Save"\n  let mut count = 0'} <= captures["injections"]["content"]
     assert b"{" in captures["brackets"]["open"] and b"}" in captures["brackets"]["close"]
     assert captures["indents"]["indent"]
 

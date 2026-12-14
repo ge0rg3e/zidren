@@ -1,4 +1,8 @@
 {
+  "Component prop with a default": {
+    "prefix": "zprop",
+    "body": "prop ${1:label} = ${2:\"Save\"}"
+  },
   "Reactive state": {
     "prefix": "zstate",
     "body": "let mut $1 = $2"

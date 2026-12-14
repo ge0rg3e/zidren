@@ -16,9 +16,11 @@ async function main() {
   let state = tm.INITIAL;
   for (const [line, word, scope] of [
     ["<script>", "script", "entity.name.tag.zidren"],
+    ['  prop title = "Save"', "prop", "storage.type.zidren"],
     ["  let mut count = 0", "mut", "storage.type.zidren"],
     ["</script>", "script", "entity.name.tag.zidren"],
     ['<Card title="Count {count}"/>', "Card", "entity.name.type.component.zidren"],
+    ['<Card {title} />', "title", "variable.other.zidren"],
     ['<input bind:value={count} />', "bind:value", "support.function.zidren"],
     ['<div class:is-active={count > 0} class:open>', "class:is-active", "support.function.zidren"],
     ['<div class:open>', "class:open", "support.function.zidren"],
