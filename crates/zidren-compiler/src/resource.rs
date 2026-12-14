@@ -31,25 +31,32 @@ pub(super) fn statement(source: &str) -> &str {
     line
 }
 
-fn arguments(input: ParseStream<'_>) -> syn::Result<(String, u32, u32)> {
+fn arguments(input: ParseStream<'_>) -> syn::Result<(String, u32, u32, Option<u32>)> {
     let path = input.parse::<LitStr>()?.value();
     if input.is_empty() {
-        return Ok((path, 0, 0));
+        return Ok((path, 0, 0, None));
     }
     input.parse::<Token![,]>()?;
     if input.peek(LitInt) {
-        return Ok((path, input.parse::<LitInt>()?.base10_parse()?, 0));
+        return Ok((path, input.parse::<LitInt>()?.base10_parse()?, 0, None));
     }
     let options;
     syn::braced!(options in input);
     let mut cache = None;
     let mut debounce = None;
+    let mut poll = None;
     while !options.is_empty() {
         let name = options.parse::<syn::Ident>()?;
         let target = match name.to_string().as_str() {
             "cache" => &mut cache,
             "debounce" => &mut debounce,
-            _ => return Err(syn::Error::new(name.span(), "Expected cache or debounce")),
+            "poll" => &mut poll,
+            _ => {
+                return Err(syn::Error::new(
+                    name.span(),
+                    "Expected cache, debounce or poll",
+                ));
+            }
         };
         if target.is_some() {
             return Err(syn::Error::new(name.span(), "Duplicate resource option"));
@@ -63,18 +70,24 @@ fn arguments(input: ParseStream<'_>) -> syn::Result<(String, u32, u32)> {
                 "Debounce exceeds the browser timer range",
             ));
         }
+        if name == "poll" && !(1000..=i32::MAX as u32).contains(&value) {
+            return Err(syn::Error::new(
+                number.span(),
+                "Poll interval must be 1000 to 2147483647 milliseconds",
+            ));
+        }
         *target = Some(value);
         if options.is_empty() {
             break;
         }
         options.parse::<Token![,]>()?;
     }
-    Ok((path, cache.unwrap_or(0), debounce.unwrap_or(0)))
+    Ok((path, cache.unwrap_or(0), debounce.unwrap_or(0), poll))
 }
 
 impl Parser<'_> {
-    pub(super) fn resource(&mut self, key: &str, args: &str) -> Result<Op> {
-        let (path, ttl, debounce) = arguments.parse_str(args).map_err(|e| self.error(e))?;
+    pub(super) fn resource(&mut self, key: &str, args: &str) -> Result<(Op, Option<u32>)> {
+        let (path, ttl, debounce, poll) = arguments.parse_str(args).map_err(|e| self.error(e))?;
         if !zidren_runtime::local_path(&path) || path.starts_with("/_zidren/") {
             return Err(self.error("Expected a local application API path"));
         }
@@ -97,7 +110,7 @@ impl Parser<'_> {
         }
         self.types.resource(key, &path);
         if inputs.is_empty() && debounce == 0 {
-            return Ok(Op::Resource(key.into(), path, false, ttl));
+            return Ok((Op::Resource(key.into(), path, false, ttl), poll));
         }
         if path[1..]
             .split(['/', '?'])
@@ -107,12 +120,9 @@ impl Parser<'_> {
         {
             return Err(self.error("Keep the first path segment of a resource fixed"));
         }
-        Ok(Op::ReactiveResource(
-            key.into(),
-            path,
-            inputs,
-            ttl,
-            debounce,
+        Ok((
+            Op::ReactiveResource(key.into(), path, inputs, ttl, debounce),
+            poll,
         ))
     }
 }

@@ -494,10 +494,13 @@ impl<'s> Parser<'s> {
                         if mutable {
                             return Err(self.error("Declare a resource with let"));
                         }
-                        let op = self.resource(key, args)?;
+                        let (op, poll) = self.resource(key, args)?;
                         self.bind(key)?;
                         self.requests.insert(key.into(), RequestKind::Resource);
                         ops.push(op);
+                        if let Some(interval) = poll {
+                            ops.push(Op::Poll(key.into(), interval));
+                        }
                         self.pos += line.len();
                         continue;
                     }

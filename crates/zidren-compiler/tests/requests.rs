@@ -2,6 +2,19 @@ use zidren_compiler::{Signatures, compile};
 use zidren_runtime::{Op, Params, ParamsData, RenderMode, Renderer, Templates};
 
 #[test]
+fn polling_follows_the_resource_in_both_build_modes() {
+    let source = r#"<script>
+        let id = 1
+        let jobs = resource("/api/jobs", {poll: 1000})
+        let item = resource("/api/jobs/{id}", {poll: 5000, debounce: 100})
+    </script>"#;
+    let ops = compile("page", source, &Signatures::new()).unwrap().ops;
+    let code = zidren_compiler::codegen::emit(&ops);
+    assert_eq!(code.matches("Op::Poll(").count(), 2);
+    assert!(matches!(ops.last(),Some(Op::Poll(name,5000)) if name=="item"));
+}
+
+#[test]
 fn endpoint_calls_run_get_on_mount_and_writes_only_in_handlers() {
     let page = r#"<script>
         let id = 42
@@ -145,6 +158,9 @@ fn malformed_resources_are_rejected_at_compile_time() {
         r#"resource("/api", {cache: -1})"#,
         r#"resource("/api", {debounce: 2147483648})"#,
         r#"resource("/api", {cache: 1, cache: 2})"#,
+        r#"resource("/api", {poll: 999})"#,
+        r#"resource("/api", {poll: 2147483648})"#,
+        r#"resource("/api", {poll: 1000, poll: 1000})"#,
         r#"resource("/api", {delay: 100})"#,
         r#"server("/api/{term}")"#,
     ] {

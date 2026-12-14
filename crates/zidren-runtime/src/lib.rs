@@ -98,6 +98,7 @@ pub enum Op {
     Resource(String, String, bool, u32),
     Http(String),
     ReactiveResource(String, String, Vec<Expr>, u32, u32),
+    Poll(String, u32),
     Hook(String, Bindings),
     Head(Bindings),
     Script(String, Option<String>, bool),
@@ -722,6 +723,12 @@ impl Frame<'_, '_> {
                     }
                     if e.reactive(scope) {
                         self.client.watch(name, e, scope, request)?
+                    }
+                }
+                Op::Poll(k, interval) => {
+                    if mode != RenderMode::Server {
+                        let id = scope.refs.get(k).ok_or("Missing resource for polling")?;
+                        self.client.push(serde_json::json!(["poll", id, interval]));
                     }
                 }
                 Op::Resource(k, ..) | Op::ReactiveResource(k, ..) | Op::Http(k) => {

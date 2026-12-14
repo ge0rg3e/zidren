@@ -2,6 +2,7 @@ let queue, navigateAfterAction, listeners, state = new Map();
 const enableGroups = true;
 const enableLists = true;
 const enableResources = true;
+const enablePolling = true;
 const enableHttp = true;
 const enableAwait = true;
 const enableDynamicUrls = true;
@@ -367,7 +368,7 @@ function mount(program, reset = false, navigation = false) {
       flush();
       return;
     }
-    if (operation === "refresh") cache.delete(path);
+    if (operation === "refresh" || (enablePolling && operation === "poll")) cache.delete(path);
     const hit = cache.get(path);
     if (!write && operation === "load" && hit && hit.until > Date.now()) {
       set(id, hit.value);
@@ -380,8 +381,10 @@ function mount(program, reset = false, navigation = false) {
     const options = { signal:controller.signal, mode:"same-origin", redirect:"error", cache:"no-store" };
     // Reading the old response must not subscribe the calling effect to it.
     const prior = changed ? initial : state.get(id);
-    set(id, { ...prior, loading:true, error:"" });
-    flush();
+    if (!enablePolling || operation !== "poll") {
+      set(id, { ...prior, loading:true, error:"" });
+      flush();
+    }
     let timer;
     try {
       if (enableDynamicUrls && changed && debounce) {
@@ -633,6 +636,14 @@ function mount(program, reset = false, navigation = false) {
           changed = true;
         });
       } else request(id, "load");
+    }
+    if (enablePolling && kind === "poll") {
+      const tick = () => {
+        if (!document.hidden && !pendingRequests.has(key)) request(key, "poll");
+      };
+      const timer = setInterval(tick, body);
+      signal.addEventListener("abort", () => clearInterval(timer), {once:true});
+      document.addEventListener("visibilitychange", tick, {signal});
     }
     if (kind !== "hook") return;
     const call = () => run(body,set,read);
