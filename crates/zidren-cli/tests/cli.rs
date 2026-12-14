@@ -414,6 +414,49 @@ fn api_routes_work_without_pages_and_share_route_validation() {
 }
 
 #[test]
+fn mail_templates_check_required_metadata_and_reject_browser_behavior() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    write(root, "zidren.toml", "name='Mail'");
+    write(root, "app/routes/page.zidren", "<p>Example</p>");
+    for invalid in [
+        "<p>No subject</p>",
+        "<zidren:mail text='missing subject' />",
+        "<zidren:mail subject={missing} />",
+        r#"<zidren:mail subject="One"/><zidren:mail subject="Two"/>"#,
+        r#"<script>let mut n = 0</script><zidren:mail subject="One"/><p>{n}</p>"#,
+        r#"<zidren:mail subject="One"/><iframe src="https://example.org"></iframe>"#,
+    ] {
+        write(root, "app/emails/welcome.zidren", invalid);
+        let output = run(root, &["check"]);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("app/emails/welcome.zidren"));
+    }
+}
+
+#[test]
+fn mail_generator_preserves_custom_templates() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    write(root, "zidren.toml", "name='Mail'");
+    assert!(run(root, &["make", "mail"]).status.success());
+    let template = fs::read_to_string(root.join("app/emails/welcome.zidren")).unwrap();
+    assert!(template.contains("prop name") && template.contains("<zidren:mail"));
+    assert!(
+        run(root, &["make", "mail", "order-shipped"])
+            .status
+            .success()
+    );
+    assert!(!run(root, &["make", "mail", "../bad"]).status.success());
+    write(root, "app/emails/welcome.zidren", "// custom");
+    assert!(!run(root, &["make", "mail"]).status.success());
+    assert_eq!(
+        fs::read_to_string(root.join("app/emails/welcome.zidren")).unwrap(),
+        "// custom"
+    );
+}
+
+#[test]
 fn mail_resolves_the_selected_project_and_distinguishes_an_empty_inbox() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();

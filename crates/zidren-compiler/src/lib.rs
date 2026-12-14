@@ -265,6 +265,23 @@ pub fn compile_with_contracts(
     if !p.rest().is_empty() {
         return Err(p.error("Unexpected closing tag or misplaced block"));
     }
+    if std::path::Path::new(file)
+        .parent()
+        .is_some_and(|p| p.ends_with("app/emails"))
+    {
+        if !ops.iter().any(|op| matches!(op, Op::Head(_))) {
+            return Err(p.error("Add <zidren:mail subject=... /> to this email"));
+        }
+        if p.render.is_some()
+            || p.reads_auth.any.get()
+            || !p.auth_actions.is_empty()
+            || !mail_ops(&ops)
+        {
+            return Err(
+                p.error("Email templates only support static markup, props, let, if and each")
+            );
+        }
+    }
     Ok(Unit {
         uploads: p.uploads,
         auth: (p.reads_auth.any.get() || !p.auth_actions.is_empty()).then_some(p.auth_actions),
@@ -283,6 +300,30 @@ pub fn compile_with_contracts(
         refs: p.refs,
         slots: p.slots,
         slot_uses: p.slot_uses,
+    })
+}
+
+fn mail_ops(ops: &[Op]) -> bool {
+    ops.iter().all(|op| match op {
+        Op::Html(s) => !matches!(
+            s.split_ascii_whitespace()
+                .next()
+                .unwrap_or("")
+                .to_ascii_lowercase()
+                .as_str(),
+            "<script" | "<iframe" | "<form" | "<object" | "<embed" | "<base" | "<meta" | "<link"
+        ),
+        Op::Print(_)
+        | Op::Attr(..)
+        | Op::Let(..)
+        | Op::DefaultProp(..)
+        | Op::Head(_)
+        | Op::RowKey => true,
+        Op::If(_, a, b)
+        | Op::Each {
+            body: a, empty: b, ..
+        } => mail_ops(a) && mail_ops(b),
+        _ => false,
     })
 }
 
@@ -1137,15 +1178,23 @@ impl<'s> Parser<'s> {
             }
             return Ok(());
         }
-        if tag == "zidren:head" {
+        if matches!(tag, "zidren:head" | "zidren:mail") {
             let file = std::path::Path::new(self.file);
-            if depth != 0
-                || !["page.zidren", "404.zidren", "500.zidren"]
-                    .iter()
-                    .any(|name| file.ends_with(name))
-                || out.iter().any(|op| matches!(op, Op::Head(_)))
-            {
-                return Err(self.error("Use a single top-level <zidren:head /> in a page"));
+            let mail = tag == "zidren:mail";
+            let allowed = if file.parent().is_some_and(|p| p.ends_with("app/emails")) {
+                mail
+            } else {
+                !mail
+                    && ["page.zidren", "404.zidren", "500.zidren"]
+                        .iter()
+                        .any(|name| file.ends_with(name))
+            };
+            if depth != 0 || !allowed || out.iter().any(|op| matches!(op, Op::Head(_))) {
+                return Err(self.error(if mail {
+                    "Use a single top-level <zidren:mail /> in app/emails"
+                } else {
+                    "Use a single top-level <zidren:head /> in a page"
+                }));
             }
             let mut fields = Bindings::new();
             loop {
@@ -1154,9 +1203,13 @@ impl<'s> Parser<'s> {
                     break;
                 }
                 let key = self.name()?;
-                if !matches!(key, "title" | "description" | "markdown")
-                    || fields.iter().any(|(field, _)| field == key)
-                {
+                let key = match (mail, key) {
+                    (true, "subject") => "title",
+                    (true, "text") => "description",
+                    (false, "title" | "description" | "markdown") => key,
+                    _ => return Err(self.error(format!("Unknown metadata field '{key}'"))),
+                };
+                if fields.iter().any(|(field, _)| field == key) {
                     return Err(self.error(format!("Unknown or duplicate metadata field '{key}'")));
                 }
                 self.skip();
@@ -1172,6 +1225,9 @@ impl<'s> Parser<'s> {
                     return Err(self.error("Use a local Markdown URL such as /docs/page.md"));
                 }
                 fields.push((key.to_owned(), value));
+            }
+            if mail && !fields.iter().any(|(key, _)| key == "title") {
+                return Err(self.error("Missing email subject"));
             }
             out.push(Op::Head(fields));
             return Ok(());

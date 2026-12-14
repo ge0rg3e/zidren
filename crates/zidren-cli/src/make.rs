@@ -18,6 +18,11 @@ pub enum Make {
     Api { route: String },
     /// Add a PascalCase component.
     Component { name: String },
+    /// Add an email template in app/emails with dynamic props.
+    Mail {
+        #[arg(default_value = "welcome")]
+        name: String,
+    },
     /// Add a background job handler in app/jobs.rs.
     Jobs,
     /// Define recurring jobs in app/schedule.rs.
@@ -135,6 +140,19 @@ pub fn schedule(plan: &mut Schedule) -> Result<()> {
 }
 "#,
             )
+        }
+        Make::Mail { name } => {
+            ensure!(
+                zidren::runtime::MailTemplate::valid_name(&name),
+                "Use 1 to 64 letters, digits, hyphens or underscores for the template name"
+            );
+            write(
+                root,
+                &root.join("app/emails").join(format!("{name}.zidren")),
+                include_str!("../../../examples/mail/app/emails/welcome.zidren"),
+            )?;
+            println!("Preview in zidren dev at /_zidren/mail/{name}");
+            Ok(())
         }
         Make::Jobs => write(
             root,

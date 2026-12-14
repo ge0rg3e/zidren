@@ -1,0 +1,12 @@
+<script>
+  prop name = "Alex"
+  prop workspace = "Zidren"
+</script>
+
+<zidren:mail subject={"Welcome to " + workspace} text={"Hello, " + name + "! Your workspace is ready."} />
+
+<div style="max-width: 520px; margin: 32px auto; font-family: Arial, sans-serif; color: #172433">
+  <strong style="color: #2755da">{workspace}</strong>
+  <h1>Hello, {name}!</h1>
+  <p>Your workspace is ready.</p>
+</div>

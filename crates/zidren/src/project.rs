@@ -87,6 +87,42 @@ fn validate_pattern(route: &str) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn email_templates(
+    root: &Path,
+) -> Result<BTreeMap<String, zidren_runtime::MailTemplate>> {
+    let dir = root.join("app/emails");
+    let mut result = BTreeMap::new();
+    for path in files(&dir)? {
+        if path.extension().is_none_or(|v| v != "zidren") {
+            continue;
+        }
+        let name = path
+            .file_stem()
+            .and_then(|v| v.to_str())
+            .context("Expected UTF-8 mail template name")?;
+        ensure!(
+            path.parent() == Some(dir.as_path()) && zidren_runtime::MailTemplate::valid_name(name),
+            "Use app/emails/<name>.zidren with letters, numbers, underscores or hyphens"
+        );
+        let file = relative(root, &path)?;
+        let source = fs::read_to_string(&path)?;
+        let props = signature(&file, &source)?
+            .into_iter()
+            .map(|(key, spec)| (key, spec.default.is_none()))
+            .collect();
+        let unit = zidren_compiler::compile(&file, &source, &Signatures::new())?;
+        result.insert(
+            name.to_owned(),
+            zidren_runtime::MailTemplate {
+                props,
+                css: unit.css,
+                ops: unit.ops,
+            },
+        );
+    }
+    Ok(result)
+}
+
 pub fn load(root: &Path) -> Result<Site> {
     let config = config(root)?;
     let default_mode = config

@@ -63,7 +63,8 @@ fn handlers(root: &Path) -> Result<Vec<PathBuf>> {
 }
 pub fn has_backend(root: &Path) -> Result<bool> {
     // Let the live compiler report invalid templates in the browser as usual.
-    Ok(root.join("app/jobs.rs").is_file()
+    Ok(root.join("app/emails").is_dir()
+        || root.join("app/jobs.rs").is_file()
         || root.join("app/schedule.rs").is_file()
         || root.join("app/middleware.rs").is_file()
         || !handlers(root)?.is_empty()
@@ -157,7 +158,9 @@ fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> 
         !schedule.is_file() || jobs.is_file(),
         "app/schedule.rs requires app/jobs.rs. Run zidren make jobs first."
     );
-    let native = jobs.is_file()
+    let emails = super::project::email_templates(&root)?;
+    let native = (mode != Mode::Release && root.join("app/emails").is_dir())
+        || jobs.is_file()
         || middleware.is_file()
         || !servers.is_empty()
         || !site.auth_routes.is_empty();
@@ -251,6 +254,10 @@ version="2"
     bundle!("zidren-server");
     bundle!("zidren-router");
     bundle!("zidren-runtime");
+    write(
+        &dir.join("zidren-runtime/src/mail.rs"),
+        include_str!("../../zidren-runtime/src/mail.rs"),
+    )?;
     write(
         &dir.join("zidren-runtime/src/client.rs"),
         include_str!("../../zidren-runtime/src/client.rs"),
@@ -491,6 +498,33 @@ version="2"
         src.push_str("use std::sync::Arc;\nuse zidren_server::Site;\n#[allow(unused_imports)] use zidren_runtime::{Op,Expr,Value};\n");
     }
     src.push_str("#[tokio::main]\nasync fn main()->Result<(),Box<dyn std::error::Error>>{\n");
+    if native && dev {
+        src.push_str(
+            r#"
+zidren_actions::register_mail_templates(|name| {
+    project::email_templates(std::path::Path::new(".")).map_err(|e|e.to_string())?
+        .remove(name).ok_or_else(|| format!("Unknown email template '{name}'"))
+});
+"#,
+        );
+    } else if native && !emails.is_empty() {
+        src.push_str("zidren_actions::register_mail_templates(|name| match name {\n");
+        for (name, email) in emails {
+            let props = email
+                .props
+                .iter()
+                .map(|(key, required)| format!("({key:?}.into(),{required})"))
+                .collect::<Vec<_>>()
+                .join(",");
+            writeln!(
+                src,
+                "{name:?} => Ok(zidren_runtime::MailTemplate{{props:vec![{props}],css:{:?}.into(),ops:{}}}),",
+                email.css,
+                emit(&email.ops)
+            )?;
+        }
+        src.push_str("_ => Err(format!(\"Unknown email template '{name}'\")),});\n");
+    }
     if schedule.is_file() {
         src.push_str(
             r#"
@@ -606,7 +640,7 @@ if command.as_deref()==Some("worker") {
     let once=match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
         []=>false, [flag] if flag=="--once"=>true, _=>return Err("Use worker [--once]".into())
     };
-    zidren_actions::jobs::scheduled_worker(db,orm,jobs::handle,once,plan).await?;
+    zidren_actions::jobs::scheduled_worker_with_mail(db,orm,jobs::handle,once,plan,dev).await?;
     return Ok(());
 }
 if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
@@ -619,7 +653,7 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
     let (path,pool)=(db.clone(),orm.clone());
     tokio::spawn(async move {
         loop {
-            if zidren_actions::jobs::scheduled_worker(path.clone(),pool.clone(),jobs::handle,false,plan.clone()).await.is_err() {
+            if zidren_actions::jobs::scheduled_worker_with_mail(path.clone(),pool.clone(),jobs::handle,false,plan.clone(),dev).await.is_err() {
                 eprintln!("Job worker unavailable. Check your storage and migrations. Retrying in 5 seconds.");
                 tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             }
@@ -663,7 +697,7 @@ if command.as_deref()==Some("worker") {
     let once=match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
         []=>false, [flag] if flag=="--once"=>true, _=>return Err("Use worker [--once]".into())
     };
-    zidren_actions::jobs::run_worker(store,jobs::handle,plan,once).await?;
+    zidren_actions::jobs::run_worker_with_mail(store,jobs::handle,plan,once,dev).await?;
     return Ok(())
 }
 if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
@@ -676,7 +710,7 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
     let queue=store.clone();
     tokio::spawn(async move {
         loop {
-            if zidren_actions::jobs::run_worker(queue.clone(),jobs::handle,plan.clone(),false).await.is_err() {
+            if zidren_actions::jobs::run_worker_with_mail(queue.clone(),jobs::handle,plan.clone(),false,dev).await.is_err() {
                 eprintln!("Job worker unavailable. Retrying in 5 seconds.");
                 tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             }

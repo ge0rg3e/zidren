@@ -236,7 +236,70 @@ fn address(value: &str) -> Result<Address> {
         .map_err(|_| invalid("Expected one email address."))
 }
 
+type TemplateLoader = fn(&str) -> std::result::Result<zidren_runtime::MailTemplate, String>;
+static TEMPLATES: std::sync::OnceLock<TemplateLoader> = std::sync::OnceLock::new();
+
+#[doc(hidden)]
+pub fn register_mail_templates(loader: TemplateLoader) {
+    TEMPLATES
+        .set(loader)
+        .expect("Mail templates already registered");
+}
+
+fn template(name: &str) -> std::result::Result<zidren_runtime::MailTemplate, String> {
+    if !zidren_runtime::MailTemplate::valid_name(name) {
+        return Err("Invalid email template name".into());
+    }
+    TEMPLATES.get().ok_or("No email templates registered")?(name)
+}
+
+// Local sample data only. The preview never reads the inbox or makes a delivery.
+pub(super) fn preview_template(name: &str) -> crate::Response {
+    use axum::{
+        http::{StatusCode, header},
+        response::{Html, IntoResponse},
+    };
+    let render = || -> std::result::Result<String, String> {
+        let template = template(name)?;
+        let sample = Path::new("app/emails").join(format!("{name}.json"));
+        let props = match std::fs::symlink_metadata(&sample) {
+            Ok(m) if m.is_file() && m.len() <= 256 * 1024 => {
+                let raw = std::fs::read(sample).map_err(|_| "Cannot read sample props")?;
+                serde_json::from_slice(&raw).map_err(|e| format!("Invalid sample props: {e}"))?
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => serde_json::json!({}),
+            _ => return Err("Use a regular JSON sample up to 256 KiB".into()),
+        };
+        Ok(template.render(props)?.html)
+    };
+    let mut response = match render() {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, e).into_response(),
+    };
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
+    let policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
+    headers.insert(header::CONTENT_SECURITY_POLICY, policy.parse().unwrap());
+    response
+}
+
 impl Email<'_> {
+    /// Render a named app/emails template with one JSON object and deliver it.
+    pub fn send_template(mut self, name: &str, props: impl serde::Serialize) -> Result<()> {
+        let props = serde_json::to_value(props)
+            .map_err(|_| Error::Internal("Could not serialize email props.".into()))?;
+        let rendered = template(name)
+            .and_then(|view| view.render(props))
+            .map_err(Error::Internal)?;
+        if self.subject.is_empty() {
+            self.subject = rendered.subject;
+        }
+        if self.text.is_none() {
+            self.text = rendered.text;
+        }
+        self.html(rendered.html).send()
+    }
+
     pub fn to(mut self, address: impl Into<String>) -> Self {
         self.to = address.into();
         self

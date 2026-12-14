@@ -26,7 +26,7 @@ pub mod identity;
 pub mod jobs;
 pub use jobs::{Job, JobStatus, Jobs, Schedule, ScheduleStatus};
 mod mail;
-pub use mail::Email;
+pub use mail::{Email, register_mail_templates};
 pub use zidren_runtime::escape as escape_html;
 mod middleware;
 pub use middleware::{Middleware, Request};
@@ -833,6 +833,23 @@ async fn listen(
         let app = Arc::clone(&app);
         let limit = limit.clone();
         async move {
+            if dev
+                && method == Method::GET
+                && peer.ip().is_loopback()
+                && matches!(app.mailer, mail::Mailer::Preview(_))
+                && let Some(name) = uri.path().strip_prefix("/_zidren/mail/")
+            {
+                let name = name.to_owned();
+                let Ok(permit) = limit.try_acquire_owned() else {
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                };
+                return tokio::task::spawn_blocking(move || {
+                    let _permit = permit;
+                    mail::preview_template(&name)
+                })
+                .await
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+            }
             if dev && method == Method::GET && uri.path() == "/_zidren/events" {
                 return zidren_server::dev_events(&app.site);
             }

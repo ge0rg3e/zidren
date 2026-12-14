@@ -1,6 +1,8 @@
 mod client;
+mod mail;
 pub use client::Fragment;
 use client::{Client, Scope};
+pub use mail::{MailTemplate, RenderedMail};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type Params = BTreeMap<String, String>;
