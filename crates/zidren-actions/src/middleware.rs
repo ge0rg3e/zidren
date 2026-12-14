@@ -17,8 +17,10 @@ pub struct Request<'a> {
     pub(super) limits: &'a Limits,
 }
 
+type Windows = HashMap<(&'static str, IpAddr), (Instant, u32)>;
+
 #[derive(Default)]
-pub(super) struct Limits(Mutex<HashMap<(&'static str, IpAddr), (Instant, u32)>>);
+pub(super) struct Limits(Mutex<Windows>);
 
 impl Request<'_> {
     /// A process-local, fixed window per bucket and socket peer.
