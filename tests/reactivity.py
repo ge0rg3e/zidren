@@ -15,13 +15,28 @@ def check_fields(page, port):
     expect(mentions).not_to_be_checked()
     expect(launch).not_to_be_checked()
     weekly.uncheck()
+    expect(page.get_by_text("All muted", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Enable all").click()
+    for switch in (weekly, mentions, launch):
+        expect(switch).to_be_checked()
+    page.get_by_role("button", name="Mute all").click()
+    for switch in (weekly, mentions, launch):
+        expect(switch).not_to_be_checked()
+    mentions.check()
+    expect(page.get_by_text("Custom alerts", exact=True)).to_be_visible()
     team = page.locator('input[name="team"]')
     expect(team).to_have_attribute("placeholder", "Workspace")
     team.fill("Acme")
+    expect(page.get_by_text("Hello, Acme!", exact=True)).to_be_visible()
     page.get_by_label("Field label").fill("Company")
     expect(team).to_have_attribute("placeholder", "Company")
     expect(page.get_by_label("Company")).to_have_value("Acme")
     expect(page.get_by_label("Project", exact=True)).to_have_attribute("placeholder", "Launch site")
+    clear = page.get_by_role("button", name="Clear name")
+    clear.click()
+    expect(team).to_have_value("")
+    expect(clear).to_be_disabled()
+    expect(mentions).to_be_checked()
     expect(weekly).not_to_be_checked()
 
 
