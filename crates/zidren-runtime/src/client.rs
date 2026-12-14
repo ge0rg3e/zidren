@@ -154,6 +154,7 @@ impl Fragment {
 
 #[derive(Default)]
 pub(super) struct Client {
+    pub prototype: bool,
     pub fragment: Fragment,
     pub selection: Option<BTreeSet<String>>,
     targets: Vec<usize>,
@@ -238,6 +239,9 @@ impl Client {
         format!("{prefix}:{count}")
     }
     pub fn state(&mut self, template: &str, name: &str, value: &Value) -> Result<usize> {
+        if self.prototype {
+            return Ok(self.push(json!(["local", null, literal(value)?])));
+        }
         let key = self.instance(template, name);
         Ok(self.push(json!(["state", key, literal(value)?])))
     }
@@ -251,7 +255,10 @@ impl Client {
     pub fn derive(&mut self, expr: &Expr, scope: &Scope, request: Request<'_>) -> Result<usize> {
         Ok(self.push(json!(["derive", expr.instruction(scope, request)?])))
     }
-    fn target(&mut self, op: Json) {
+    pub fn local(&mut self) -> usize {
+        self.push(json!(["local"]))
+    }
+    pub fn target(&mut self, op: Json) {
         let id = self.push(op);
         self.targets.push(id);
     }

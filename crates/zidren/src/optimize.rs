@@ -127,6 +127,9 @@ fn bindings(site: &Site) -> String {
     use zidren_runtime::Op;
     let active = |feature| site.templates.values().any(|ops| uses(ops, feature));
     let mut source = include_str!("../../zidren-runtime/src/bindings.js").to_owned();
+    if !active(|op| matches!(op, Op::Each { .. })) {
+        source = source.replace("const enableLists = true;", "const enableLists = false;");
+    }
     if !active(|op| matches!(op, Op::Group { .. })) {
         source = source.replace("const enableGroups = true;", "const enableGroups = false;");
     }

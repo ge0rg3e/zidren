@@ -36,6 +36,14 @@ pub const TEXT_METHODS: &[(&str, usize, &str)] = &[
     ),
     ("join", 1, "join(separator) → text from list items"),
     ("split", 1, "split(separator) → list of text"),
+    ("push", 1, "push(item) → list with an appended item"),
+    (
+        "remove",
+        1,
+        "remove(index) → list without the item at index",
+    ),
+    ("reverse", 0, "reverse() → list in reverse order"),
+    ("clear", 0, "clear() → empty list"),
     ("starts_with", 1, "starts_with(text) → bool"),
     ("ends_with", 1, "ends_with(text) → bool"),
 ];
@@ -419,6 +427,20 @@ impl<'s> Parser<'s> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
+            if let Some((target, method)) = line.split_once('.')
+                && self.mutable.contains(target)
+                && ["push(", "remove(", "reverse(", "clear("]
+                    .iter()
+                    .any(|prefix| method.starts_with(prefix))
+            {
+                let expr = self.expr(line)?;
+                if !matches!(&expr, Expr::TextMethod("push" | "remove" | "reverse" | "clear", receiver, _) if matches!(receiver.as_ref(), Expr::Var(name) if name == target))
+                {
+                    return Err(self.error("Expected a single list mutation"));
+                }
+                body.push((target.to_owned(), expr));
+                continue;
+            }
             let Some((lhs, rhs)) = line.split_once('=') else {
                 return Err(self.error("Expected state assignment"));
             };

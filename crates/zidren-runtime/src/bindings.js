@@ -1,5 +1,6 @@
 let queue, navigateAfterAction, listeners, state = new Map();
 const enableGroups = true;
+const enableLists = true;
 const enableEventFilters = true;
 
 function listen(node, spec, run, signal) {
@@ -116,7 +117,7 @@ function evaluator(program, get) {
       case "list": return a.map(read);
       case "ref": {
         const [kind, value] = program[a];
-        return kind === "state" ? get(a) : read(value);
+        return kind === "state" || kind === "local" ? get(a) : read(value);
       }
       case "!": return !read(a);
       case "classes": {
@@ -150,6 +151,13 @@ function evaluator(program, get) {
         const item = read(b);
         if (Array.isArray(item)) throw new TypeError("Expected a scalar list item");
         return value.includes(item);
+      }
+      case "push": return [...read(a), read(b)];
+      case "clear": return [];
+      case "reverse": return [...read(a)].reverse();
+      case "remove": {
+        const index = read(b);
+        return read(a).filter((_, i) => i !== index);
       }
       case "join": {
         const items = read(a);
@@ -231,15 +239,20 @@ function mount(program, reset = false) {
   const subscribers = [];
   const dirty = new Set();
   let active;
-  function observe(effect) {
+  function observe(effect, owner) {
     const run = () => {
       // Short-circuit expressions can read a different set of bindings each time.
       for (const group of run.groups) group.delete(run);
       run.groups.length = 0;
+      const outer = active;
       active = run;
-      try { effect(); } finally { active = null; }
+      try { effect(); } finally { active = outer; }
     };
     run.groups = [];
+    owner?.push(() => {
+      dirty.delete(run);
+      for (const group of run.groups) group.delete(run);
+    });
     run();
   }
   function get(id) {
@@ -259,60 +272,156 @@ function mount(program, reset = false) {
     dirty.forEach(effect => effect());
     dirty.clear();
   }
-  const read = evaluator(program, get);
   for (const [kind, key, value] of program) {
     if (kind !== "state") continue;
     const old = previous.get(key);
     state.set(key, !reset && typeof old === typeof value ? old : value);
   }
-  const forms = new Map();
-  // Resolve every target in one DOM traversal, even for long lists.
-  for (const node of document.querySelectorAll("[data-zidren-b]")) {
-    for (const id of node.getAttribute("data-zidren-b").split(" ")) {
-      const [kind, key, value] = program[id];
-      if ((kind === "bind" || (enableGroups && kind === "group")) && node.form) {
-        if (!forms.has(node.form)) forms.set(node.form, new Set());
-        forms.get(node.form).add(kind === "bind" ? value : key);
+  const forms = new WeakMap();
+  const mountSignal = signal;
+  function track(local) {
+    if (active && !local.effects.has(active)) {
+      local.effects.add(active);
+      active.groups.push(local.effects);
+    }
+    return local.value;
+  }
+  function change(local, value) {
+    if (local.value === value) return;
+    local.value = value;
+    for (const effect of local.effects) dirty.add(effect);
+  }
+  function each(anchor, items, [item, index, keyed, html, empty], parents, owner) {
+    // Drop the static server fallback, including any nested list markup.
+    while (anchor.nextSibling && !anchor.nextSibling.matches?.("template[data-zidren-end]"))
+      anchor.nextSibling.remove();
+    const end = anchor.nextSibling;
+    if (!end) throw Error("Missing list boundary");
+    const fallback = Symbol();
+    let rows = new Map();
+    function dispose(row) {
+      for (const release of row.cleanup) release();
+      while (row.start.nextSibling !== row.end) row.start.nextSibling.remove();
+      row.start.remove();
+      row.end.remove();
+    }
+    owner?.push(() => rows.forEach(dispose));
+    observe(() => {
+      const values = items();
+      if (!Array.isArray(values)) throw TypeError("Expected a list in {#each}");
+      const order = new Map();
+      for (let i = 0; i < values.length; i++) {
+        const id = keyed ? values[i] : i;
+        if (keyed && !["string", "number"].includes(typeof id)) throw TypeError("Expected string or integer key");
+        if (order.has(id)) throw Error("Duplicate key in {#each}");
+        order.set(id, i);
       }
-      if (kind === "watch") observe(() => update(node, key, read(value)));
-      if (enableGroups && kind === "group") {
-        const multiple = node.type === "checkbox";
-        observe(() => {
-          const selected = get(key), option = read(value);
-          update(node, "value", option);
-          update(node, "checked", multiple ? selected.includes(option) : selected === option);
-        });
-        node.addEventListener("input", () => {
-          const option = read(value);
-          if (multiple) {
-            const selected = get(key);
-            if (selected.includes(option) === node.checked) return;
-            set(key, node.checked ? [...selected, option] : selected.filter(item => item !== option));
-          } else if (node.checked) set(key, option);
-          flush();
-        }, { signal, capture: true });
+      if (!values.length && empty) order.set(fallback, 0);
+      for (const [key, row] of rows) if (!order.has(key)) dispose(row);
+      const next = new Map();
+      let cursor = anchor.nextSibling;
+      for (const [key, i] of order) {
+        let row = rows.get(key);
+        if (!row) {
+          const content = document.createElement("template");
+          content.innerHTML = key === fallback ? empty : html;
+          const nodes = content.content.querySelectorAll("[data-zidren-b]");
+          const locals = new Map(parents);
+          locals.set(item, { value: values[i], effects: new Set() });
+          locals.set(index, { value: i, effects: new Set() });
+          row = { start: document.createComment(""), end: document.createComment(""), cleanup: [], locals };
+          cursor.before(row.start, content.content, row.end);
+          attach(nodes, locals, row.cleanup);
+        } else {
+          if (cursor !== row.start) {
+            let node = row.start;
+            while (node) {
+              const after = node.nextSibling;
+              cursor.before(node);
+              if (node === row.end) break;
+              node = after;
+            }
+          }
+          change(row.locals.get(item), values[i]);
+          change(row.locals.get(index), i);
+        }
+        next.set(key, row);
+        cursor = row.end.nextSibling;
       }
-      if (kind === "event") listen(node, key, () => {
-        for (const [index, expr] of value) set(index, read(expr));
-        flush();
-      }, signal);
-      if (kind === "bind") {
-        observe(() => update(node, key, get(value)));
-        node.addEventListener(key === "open" ? "toggle" : "input", () => {
-          const next = key === "selectedOptions" ? Array.from(node.selectedOptions, option => option.value) :
-            typeof get(value) === "number" ? Math.trunc(Number(node[key]) || 0) : node[key];
-          set(value, next);
+      rows = next;
+    }, owner);
+  }
+  function attach(nodes, locals, owner) {
+    const lookup = id => {
+      if (locals && program[id][0] === "local") {
+        if (!locals.has(id)) locals.set(id, { value: program[id][2], effects: new Set() });
+        return track(locals.get(id));
+      }
+      return get(id);
+    };
+    const assign = (id, value) => locals?.has(id) ? change(locals.get(id), value) : set(id, value);
+    const read = evaluator(program, lookup);
+    const watch = effect => observe(effect, owner);
+    const controller = owner && new AbortController();
+    if (owner) owner.push(() => controller.abort());
+    const signal = controller?.signal || listeners.signal;
+    for (const node of nodes) {
+      for (const id of node.getAttribute("data-zidren-b").split(" ")) {
+        const [kind, key, value] = program[id];
+        if ((kind === "bind" || (enableGroups && kind === "group")) && node.form) {
+          const form = node.form;
+          if (!forms.has(form)) {
+            const ids = new Map();
+            forms.set(form, ids);
+            form.addEventListener("reset", event => queueMicrotask(() => {
+              if (mountSignal.aborted || event.defaultPrevented) return;
+              for (const restore of ids.values()) restore();
+              flush();
+            }), { signal: mountSignal });
+          }
+          const field = kind === "bind" ? value : key;
+          const ids = forms.get(form);
+          const token = {};
+          ids.set(token, () => assign(field, program[field][2]));
+          owner?.push(() => ids.delete(token));
+        }
+        if (enableLists && kind === "each") {
+          each(node, () => read(key), value, locals, owner);
+          continue;
+        }
+        if (kind === "watch") watch(() => update(node, key, read(value)));
+        if (enableGroups && kind === "group") {
+          const multiple = node.type === "checkbox";
+          watch(() => {
+            const selected = lookup(key), option = read(value);
+            update(node, "value", option);
+            update(node, "checked", multiple ? selected.includes(option) : selected === option);
+          });
+          node.addEventListener("input", () => {
+            const option = read(value);
+            if (multiple) {
+              const selected = lookup(key);
+              if (selected.includes(option) === node.checked) return;
+              assign(key, node.checked ? [...selected, option] : selected.filter(item => item !== option));
+            } else if (node.checked) assign(key, option);
+            flush();
+          }, { signal, capture: true });
+        }
+        if (kind === "event") listen(node, key, () => {
+          for (const [index, expr] of value) assign(index, read(expr));
           flush();
-        }, { signal, capture: true });
+        }, signal);
+        if (kind === "bind") {
+          watch(() => update(node, key, lookup(value)));
+          node.addEventListener(key === "open" ? "toggle" : "input", () => {
+            const next = key === "selectedOptions" ? Array.from(node.selectedOptions, option => option.value) :
+              typeof lookup(value) === "number" ? Math.trunc(Number(node[key]) || 0) : node[key];
+            assign(value, next);
+            flush();
+          }, { signal, capture: true });
+        }
       }
     }
   }
-  for (const [form, ids] of forms) {
-    form.addEventListener("reset", event => queueMicrotask(() => {
-      // An enhanced action may have mounted a fresh program during reset.
-      if (signal.aborted || event.defaultPrevented) return;
-      for (const id of ids) set(id, program[id][2]);
-      flush();
-    }), { signal });
-  }
+  attach(document.querySelectorAll("[data-zidren-b]"));
 }

@@ -343,8 +343,25 @@ impl Expr {
             Self::TextMethod(name, receiver, arg) => {
                 let receiver = receiver.evaluate(env, request)?;
                 let arg = arg.as_ref().map(|a| a.evaluate(env, request)).transpose()?;
-                if let Value::List(items) = receiver {
+                if let Value::List(mut items) = receiver {
                     return Ok(match (*name, arg) {
+                        ("push", Some(item)) => {
+                            items.push(item);
+                            Value::List(items)
+                        }
+                        ("remove", Some(Value::Num(i))) => {
+                            if let Ok(index) = usize::try_from(i)
+                                && index < items.len()
+                            {
+                                items.remove(index);
+                            }
+                            Value::List(items)
+                        }
+                        ("reverse", None) => {
+                            items.reverse();
+                            Value::List(items)
+                        }
+                        ("clear", None) => Value::List(Vec::new()),
                         ("len", None) => Value::Num(items.len() as i64),
                         ("is_empty", None) => Value::Bool(items.is_empty()),
                         (
@@ -657,7 +674,7 @@ impl Frame<'_, '_> {
                         out.push_str("<z-text");
                         self.client.watch("#text", e, scope, request)?;
                         self.client.close_tag(out);
-                        if mode != RenderMode::Client {
+                        if mode != RenderMode::Client && !self.client.prototype {
                             out.push_str(&escape(&e.evaluate(&scope.values, request)?.text()?));
                         }
                         out.push_str("</z-text>");
@@ -673,7 +690,8 @@ impl Frame<'_, '_> {
                 }
                 Op::Attr(name, e) => {
                     self.client.fragment.actions |= name == "data-zidren-action";
-                    if mode != RenderMode::Client || !e.reactive(scope) {
+                    if (mode != RenderMode::Client && !self.client.prototype) || !e.reactive(scope)
+                    {
                         out.push_str(&attribute(name, e.evaluate(&scope.values, request)?)?);
                     }
                     if e.reactive(scope) {
@@ -817,7 +835,8 @@ impl Frame<'_, '_> {
                 Op::If(..) => {
                     let mut branch = op;
                     while let Op::If(test, yes, no) = branch {
-                        let show = test.evaluate(&scope.values, request)?.boolean()?;
+                        let show = self.client.prototype && test.reactive(scope)
+                            || test.evaluate(&scope.values, request)?.boolean()?;
                         if !test.reactive(scope) {
                             let body = if show { yes } else { no };
                             // Follow a static chain without copying the loader data for
@@ -860,12 +879,57 @@ impl Frame<'_, '_> {
                     body,
                     empty,
                 } => {
-                    if list.reactive(scope) {
-                        return Err("Use an immutable list with {#each}".into());
-                    }
                     let Value::List(items) = list.evaluate(&scope.values, request)? else {
                         return Err("Expected list in {#each}".into());
                     };
+                    if list.reactive(scope) {
+                        if let Some((_, expr)) = key
+                            && !matches!(expr, Expr::Var(k) if k == name)
+                        {
+                            return Err("Use the item itself as the key in a reactive list".into());
+                        }
+                        let source = list.instruction(scope, request)?;
+                        let first = items.first().cloned().unwrap_or(Value::Text(String::new()));
+                        let mut local = scope.clone();
+                        let item_id = self.client.local();
+                        let index_id = self.client.local();
+                        local.values.insert(name.clone(), first);
+                        local.refs.insert(name.clone(), item_id);
+                        if let Some(i) = index {
+                            local.values.insert(i.clone(), Value::Num(0));
+                            local.refs.insert(i.clone(), index_id);
+                        }
+                        let mut row = Markup::default();
+                        let mut fallback = Markup::default();
+                        let outer = self.client.prototype;
+                        self.client.prototype = true;
+                        self.client.fragment.mode = RenderMode::Hybrid;
+                        self.run(body, &mut local, &mut row)?;
+                        self.run(empty, &mut scope.clone(), &mut fallback)?;
+                        self.client.fragment.mode = mode;
+                        self.client.prototype = outer;
+                        self.client.target(serde_json::json!([
+                            "each",
+                            source,
+                            [item_id, index_id, key.is_some(), row.html, fallback.html]
+                        ]));
+                        markup.html.push_str("<template");
+                        self.client.close_tag(&mut markup.html);
+                        markup.html.push_str("</template>");
+                        if mode == RenderMode::Hybrid && !outer {
+                            let mut ssr = Client::default();
+                            ssr.fragment.mode = RenderMode::Server;
+                            let saved = std::mem::replace(self.client, ssr);
+                            let mut initial = scope.clone();
+                            initial.refs.clear();
+                            self.run(std::slice::from_ref(op), &mut initial, markup)?;
+                            *self.client = saved;
+                        }
+                        markup
+                            .html
+                            .push_str("<template data-zidren-end></template>");
+                        continue;
+                    }
                     let keyed = if let Some((site, key)) = key {
                         if key.reactive(scope) {
                             return Err("Use an immutable key with {#each}".into());
