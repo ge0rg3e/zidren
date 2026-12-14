@@ -33,6 +33,22 @@ async fn remote_identity() {
         b.register(&member, password).unwrap();
         let mut a = start(Some(&a.token));
         assert_eq!(a.require_user().unwrap().email, user);
+        // The disposable database suite must never write to a configured cloud bucket.
+        if std::env::var("ZIDREN_STORAGE_DRIVER").as_deref() == Ok("local")
+            && std::env::var_os("ZIDREN_STORAGE_DIR").is_some()
+        {
+            let file = crate::Upload { name: "test.txt".into(), bytes: "hello".into() };
+            let saved = a.storage().upload("tests", &file).unwrap();
+            assert_eq!(a.storage().list("tests").unwrap()[0].size, 5);
+            assert!(b.storage().get(&saved.id).is_err());
+            assert!(b.storage().delete(&saved.id).is_err());
+            a.storage().temporary_url(&saved.id, 60).unwrap();
+            assert!(a.storage().get(&saved.id).unwrap().shared);
+            a.storage().revoke(&saved.id).unwrap();
+            assert!(!a.storage().get(&saved.id).unwrap().shared);
+            a.storage().delete(&saved.id).unwrap();
+            assert!(a.storage().list("tests").unwrap().is_empty());
+        }
         let customer = format!("cus_{id}");
         let account = a.require_user().unwrap().id;
         crate::stripe::merchant::check_operation_storage(&a, &id);
