@@ -52,6 +52,34 @@ def check_fields(page, port):
     expect(mentions).not_to_be_checked()
 
 
+def check_lists(page, port):
+    page.goto(f"http://127.0.0.1:{port}/list")
+    page.evaluate("window.original = document")
+    rows = page.locator("section label")
+    expect(rows).to_have_text(["Design", "Engineering"])
+    rows.first.locator("input").check()
+    rows.first.evaluate("node => window.firstRow = node")
+    field = page.get_by_label("Task", exact=True)
+    field.fill("Design")
+    expect(page.get_by_text("Add task", exact=True)).to_be_disabled()
+    field.fill("<b>Ship</b>")
+    field.press("Enter")
+    expect(rows).to_have_text(["Design", "Engineering", "<b>Ship</b>"])
+    expect(page.locator("section b")).to_have_count(0)
+    page.get_by_text("Reverse", exact=True).click()
+    expect(rows).to_have_text(["<b>Ship</b>", "Engineering", "Design"])
+    expect(rows.last.locator("input")).to_be_checked()
+    assert rows.last.evaluate("node => node === window.firstRow")
+    page.get_by_text("Remove", exact=True).first.click()
+    expect(rows).to_have_text(["Engineering", "Design"])
+    page.get_by_text("Clear", exact=True).click()
+    expect(page.get_by_text("Your checklist is empty", exact=False)).to_be_visible()
+    field.fill("Restart")
+    field.press("Enter")
+    expect(rows).to_have_text(["Restart"])
+    assert page.evaluate("window.original === document")
+
+
 def check_preferences(page, port):
     page.goto(f"http://127.0.0.1:{port}/preferences")
     page.evaluate("window.original = document")
@@ -198,10 +226,12 @@ def main():
             page.get_by_role("checkbox").uncheck()
             assert page.evaluate("window.hiddenWrites") == 0
         with serve(["zidren", "dev", "--port", "0"], release.parent.parent) as port:
+            check_lists(page, port)
             check_preferences(page, port)
         with serve([release.resolve()], release.parent) as port:
             check_plans(page, port)
             check_fields(page, port)
+            check_lists(page, port)
             check_preferences(page, port)
         assert not errors, errors
         browser.close()

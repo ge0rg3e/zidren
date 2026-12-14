@@ -55,6 +55,7 @@
   </div>
   <div class="demos">
     <Button href="/preferences">Build a digest</Button>
+    <a href="/list">Release checklist</a>
     <a href="/pricing">Open calculator</a>
   </div>
 </main>

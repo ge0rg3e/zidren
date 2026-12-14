@@ -1,0 +1,54 @@
+<script>
+  let mut tasks = ["Design", "Engineering"]
+  let mut title = ""
+  let blocked = derived(title.trim().is_empty() || tasks.contains(title.trim()))
+  fn add() {
+    tasks.push(title.trim())
+    title = ""
+  }
+</script>
+<zidren:head title="Release checklist · Zidren" />
+<main>
+  <a href="/ui">← Interface kit</a>
+  <h1>Release checklist</h1>
+  <p>Changes stay in this tab. Try reversing the order after checking a task.</p>
+  <form onsubmit|preventDefault={add}>
+    <input required pattern=".*\S.*" maxlength="80" aria-label="Task" placeholder="Add a task" bind:value={title}/>
+    <button disabled={blocked}>Add task</button>
+  </form>
+  {#if tasks.contains(title.trim())}<p role="alert">That task is already on the list.</p>{/if}
+  <section>
+    <header>
+      <strong>{tasks.len()} tasks</strong>
+      <button disabled={tasks.len() < 2} onclick={() => tasks.reverse()}>Reverse</button>
+      <button disabled={tasks.is_empty()} onclick={() => tasks.clear()}>Clear</button>
+    </header>
+    {#each tasks as task, i (task)}
+      <div>
+        <label><input type="checkbox"/><span>{task}</span></label>
+        <button onclick={() => tasks.remove(i)}>Remove</button>
+      </div>
+    {:else}
+      <p>Your checklist is empty. Add a task above.</p>
+    {/each}
+  </section>
+</main>
+<style>
+  main { max-width:620px; margin:60px auto }
+  h1 { font-size:clamp(34px,6vw,56px); letter-spacing:-.055em }
+  a,button { color:#a4350c; font-weight:600 }
+  p { color:#62625c }
+  form,header,div,label { display:flex; gap:12px; align-items:center }
+  form { margin:28px 0 16px }
+  form input { min-width:0; flex:1; font:inherit; border:1px solid #ccc; padding:12px; border-radius:12px }
+  button { border:0; cursor:pointer; padding:8px; background:none }
+  button:disabled { opacity:.5; cursor:default }
+  form button { background:#171717; color:white; padding:16px; border-radius:12px }
+  section { border:1px solid #deded8; border-radius:16px; padding:8px 20px; background:white }
+  header,div { padding:12px 0 }
+  div { border-top:1px solid #e8e8e4 }
+  strong,label { flex:1; min-width:0; overflow-wrap:anywhere }
+  label { cursor:pointer }
+  label input { accent-color:#aa360f; width:18px; height:18px; flex:none }
+  label input:checked + span { text-decoration:line-through; color:#686860 }
+</style>
