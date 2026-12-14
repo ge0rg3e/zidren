@@ -437,9 +437,18 @@ if dev || migrate{
                         found = true;
                     }
                 }
+                if defines("webhook") {
+                    ensure!(
+                        !defines("call") && !defines("post"),
+                        "{} cannot combine webhook with call or post",
+                        path.display()
+                    );
+                    write!(api, ".stripe_webhook(page{i}::webhook)")?;
+                    found = true;
+                }
                 ensure!(
                     found,
-                    "{} requires a public get, call, post, put, patch or delete function",
+                    "{} requires a public get, call, post, put, patch, delete or webhook function",
                     path.display()
                 );
                 writeln!(src, "apis.insert({route:?}.into(),{api});")?;

@@ -47,12 +47,24 @@ impl Context {
         mailer: mail::Mailer,
         providers: Arc<[AuthProvider]>,
     ) -> Result<Self> {
+        let mut ctx = Self::without_session(db, orm, params, query, mailer, providers)?;
+        ctx.resume(token)?;
+        Ok(ctx)
+    }
+    pub(super) fn without_session(
+        db: Connection,
+        orm: Orm,
+        params: Params,
+        query: Query,
+        mailer: mail::Mailer,
+        providers: Arc<[AuthProvider]>,
+    ) -> Result<Self> {
         let remote = identity::Remote::from_orm(&orm)?;
         if remote.is_some() {
             // Prevent accidental writes to the request-local parameter codec.
             db.pragma_update(None, "query_only", true)?;
         }
-        let mut ctx = Self {
+        Ok(Self {
             remote,
             db,
             orm,
@@ -70,7 +82,11 @@ impl Context {
             providers,
             notice: String::new(),
             redirect: None,
-        };
+        })
+    }
+
+    fn resume(&mut self, token: Option<&str>) -> Result<()> {
+        let ctx = self;
         if let Some(token) =
             token.filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
         {
@@ -83,11 +99,10 @@ impl Context {
             if let Some(user) = found {
                 ctx.user = user;
                 ctx.token = token.into();
-                return Ok(ctx);
+                return Ok(());
             }
         }
-        ctx.rotate(None)?;
-        Ok(ctx)
+        ctx.rotate(None)
     }
     /// Enabled sign-in choices, safe to serialize into the page.
     pub fn auth_providers(&self) -> &[AuthProvider] {

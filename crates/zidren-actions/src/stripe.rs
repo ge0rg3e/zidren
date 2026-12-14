@@ -2,10 +2,12 @@
 //!
 //! The secret key is read only on the server from STRIPE_SECRET_KEY. No Stripe
 //! credential or customer lookup is exposed to the browser.
-use super::{Context, Error, Result};
+use super::{Context, Data, Error, Result};
 use reqwest::blocking::Client;
+use ring::hmac;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const API: &str = "https://api.stripe.com";
 
@@ -344,9 +346,174 @@ fn valid_url(value: &str) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct StripeEvent {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub event_type: String,
+    pub data: StripeEventData,
+    pub livemode: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct StripeEventData {
+    pub object: Data,
+}
+
+impl Stripe<'_> {
+    /// Verify a snapshot event against the exact bytes received from Stripe.
+    pub fn verify_webhook(body: &[u8], signature: &str) -> Result<StripeEvent> {
+        let secret = std::env::var("STRIPE_WEBHOOK_SECRET")
+            .ok()
+            .filter(|s| {
+                s.starts_with("whsec_") && s.len() > 6 && !s.chars().any(char::is_whitespace)
+            })
+            .ok_or_else(|| Error::Internal("Stripe webhook signing is not configured.".into()))?;
+        verify_signature(body, signature, &secret)?;
+        let event: StripeEvent =
+            serde_json::from_slice(body).map_err(|_| super::invalid("Invalid Stripe event."))?;
+        valid_id(&event.id, "evt")?;
+        if event.livemode != live(&key()?) {
+            return Err(Error::Forbidden);
+        }
+        Ok(event)
+    }
+}
+
+impl StripeEvent {
+    /// Resolve a signed customer reference through Zidren's own identity mapping.
+    pub fn user_id(&self, ctx: &Context) -> Result<Option<i64>> {
+        let Some(id) = self.data.object["customer"].as_str() else {
+            return Ok(None);
+        };
+        valid_id(id, "cus")?;
+        Ok(ctx
+            .identity()
+            .query_row(
+                "SELECT user_id FROM zidren_stripe_customers WHERE customer_id=?1 AND live=?2",
+                (id, i64::from(self.livemode)),
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub(super) fn dispatch(
+        self,
+        ctx: &Context,
+        handler: fn(&Context, Self) -> Result<Data>,
+    ) -> Result<Data> {
+        let db = ctx.identity();
+        let id = self.id.clone();
+        let claim = super::auth::random_token();
+        // Claim atomically without holding the identity lock during application code.
+        // A crash leaves a lease that another delivery can reclaim after five minutes.
+        let inserted = db.execute(
+            "INSERT OR IGNORE INTO zidren_stripe_events(event_id,claim,started,completed)
+             VALUES(?1,?2,unixepoch(),0)",
+            (&id, &claim),
+        )?;
+        if inserted == 0
+            && db.execute(
+                "UPDATE zidren_stripe_events SET claim=?2,started=unixepoch()
+             WHERE event_id=?1 AND completed=0 AND started<unixepoch()-300",
+                (&id, &claim),
+            )? == 0
+        {
+            let done: bool = db.query_row(
+                "SELECT completed FROM zidren_stripe_events WHERE event_id=?1",
+                [&id],
+                |row| row.get(0),
+            )?;
+            if done {
+                return Ok(super::json!({"received":true,"duplicate":true}));
+            }
+            return Err(Error::Internal("Stripe event in progress.".into()));
+        }
+        let result = handler(ctx, self);
+        if result.is_err() {
+            db.execute(
+                "DELETE FROM zidren_stripe_events WHERE event_id=?1 AND claim=?2",
+                (&id, &claim),
+            )?;
+            return Err(Error::Internal("Stripe webhook handler failed.".into()));
+        }
+        if db.execute(
+            "UPDATE zidren_stripe_events SET completed=1 WHERE event_id=?1 AND claim=?2",
+            (&id, &claim),
+        )? != 1
+        {
+            return Err(Error::Internal("Stripe event lease expired.".into()));
+        }
+        result
+    }
+}
+
+fn verify_signature(body: &[u8], signature: &str, secret: &str) -> Result<()> {
+    let mut timestamp = None;
+    let mut valid = Vec::new();
+    for part in signature.split(',').map(str::trim) {
+        if let Some(value) = part.strip_prefix("t=") {
+            if timestamp.is_some() || !value.bytes().all(|c| c.is_ascii_digit()) {
+                return Err(super::invalid("Invalid Stripe timestamp."));
+            }
+            timestamp = Some(
+                value
+                    .parse::<u64>()
+                    .map_err(|_| super::invalid("Invalid Stripe timestamp."))?,
+            );
+        } else if let Some(value) = part.strip_prefix("v1=") {
+            valid.push(value);
+        }
+    }
+    let timestamp = timestamp.ok_or_else(|| super::invalid("Invalid Stripe signature."))?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Error::Internal("System clock is invalid.".into()))?
+        .as_secs();
+    if now.abs_diff(timestamp) > 300 || valid.is_empty() {
+        return Err(super::invalid("Expired Stripe signature."));
+    }
+    let mut signed = format!("{timestamp}.").into_bytes();
+    signed.extend_from_slice(body);
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+    if !valid.iter().any(|value| {
+        data_encoding::HEXLOWER
+            .decode(value.as_bytes())
+            .ok()
+            .is_some_and(|bytes| hmac::verify(&key, &signed, &bytes).is_ok())
+    }) {
+        return Err(super::invalid("Invalid Stripe signature."));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn verifies_timestamped_signatures_and_rejects_stale_requests() {
+        let body = br#"{"id":"evt_test","type":"checkout.session.completed","livemode":false,"data":{"object":{"id":"cs_test"}}}"#;
+        let secret = "whsec_test_secret";
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let signed = format!("{timestamp}.{}", String::from_utf8_lossy(body));
+        let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+        let tag = hmac::sign(&key, signed.as_bytes());
+        let signature = format!(
+            "t={timestamp},v1={}",
+            data_encoding::HEXLOWER.encode(tag.as_ref())
+        );
+        verify_signature(body, &signature, secret).unwrap();
+        verify_signature(body, &format!("v1=00, {signature}"), secret).unwrap();
+        assert!(verify_signature(body, &format!("t=1,{signature}"), secret).is_err());
+        assert!(verify_signature(body, "t=18446744073709551615,v1=00", secret).is_err());
+        assert!(verify_signature(body, &format!("t={},v1=00", timestamp - 301), secret).is_err());
+        let changed = String::from_utf8_lossy(body).replace("evt_test", "evt_other");
+        assert!(verify_signature(changed.as_bytes(), &signature, secret).is_err());
+    }
+
     #[test]
     fn validates_ids_and_redirects_before_remote_requests() {
         assert!(valid_id("price_test", "price").is_ok());

@@ -47,8 +47,8 @@ use std::{
     sync::Arc,
 };
 pub use stripe::{
-    CheckoutSession, PortalSession, Stripe, StripeMode, StripePrice, Subscription,
-    SubscriptionItem, SubscriptionItems,
+    CheckoutSession, PortalSession, Stripe, StripeEvent, StripeEventData, StripeMode, StripePrice,
+    Subscription, SubscriptionItem, SubscriptionItems,
 };
 pub use two_factor::TwoFactorSetup;
 use zidren_router::{Params, decode, resolve};
@@ -165,7 +165,22 @@ impl App {
         }
         let matched = resolve(&site.routes, &path).filter(|_| !site.assets.contains_key(&path));
         let start = |route: &str, params, write| {
-            let ctx = self.context(params, uri, headers, write)?;
+            let ctx = if self
+                .apis
+                .get(route)
+                .is_some_and(|api| api.is_webhook(method))
+            {
+                Context::without_session(
+                    self.connection()?,
+                    self.orm.clone(),
+                    params,
+                    Query::default(),
+                    self.mailer.clone(),
+                    self.oauth.public.clone(),
+                )?
+            } else {
+                self.context(params, uri, headers, write)?
+            };
             if let Some(guard) = self.middleware {
                 guard(
                     &ctx,
@@ -397,6 +412,14 @@ impl App {
         Ok(finish(response, &ctx, self.secure))
     }
 
+    fn connection(&self) -> Result<rusqlite::Connection> {
+        if self.orm.unified()? {
+            Ok(rusqlite::Connection::open_in_memory()?)
+        } else {
+            db::open(&self.db)
+        }
+    }
+
     fn context(
         &self,
         params: Params,
@@ -424,11 +447,7 @@ impl App {
         }
         let query = Query::parse(uri.query().unwrap_or_default());
         let mut ctx = Context::start(
-            if self.orm.unified()? {
-                rusqlite::Connection::open_in_memory()?
-            } else {
-                db::open(&self.db)?
-            },
+            self.connection()?,
             self.orm.clone(),
             params,
             query,

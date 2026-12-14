@@ -139,6 +139,9 @@ pub fn migrate(path: &Path, migrations: &[(&str, &str)]) -> Result<()> {
             session TEXT PRIMARY KEY REFERENCES zidren_sessions(token_hash) ON DELETE CASCADE,
             path TEXT NOT NULL, message TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS zidren_stripe_events(
+            event_id TEXT PRIMARY KEY, claim TEXT NOT NULL, started INTEGER NOT NULL, completed INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS zidren_stripe_customers(
             user_id INTEGER NOT NULL, live INTEGER NOT NULL,
             request_key TEXT NOT NULL UNIQUE, customer_id TEXT UNIQUE,

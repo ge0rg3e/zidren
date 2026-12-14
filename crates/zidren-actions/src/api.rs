@@ -3,6 +3,7 @@ use serde::de::DeserializeOwned;
 
 pub type ApiRoutes = BTreeMap<String, Api>;
 type Handler = Box<dyn Fn(&Context, &[u8]) -> Result<String> + Send + Sync>;
+type StripeWebhook = fn(&Context, StripeEvent) -> Result<Data>;
 
 fn encode(value: impl serde::Serialize) -> Result<String> {
     serde_json::to_string(&value).map_err(|e| Error::Internal(e.to_string()))
@@ -10,20 +11,31 @@ fn encode(value: impl serde::Serialize) -> Result<String> {
 
 /// One file's JSON handlers, registered by the application generator.
 #[derive(Default)]
-pub struct Api(BTreeMap<&'static str, Handler>);
-
+pub struct Api {
+    methods: BTreeMap<&'static str, Handler>,
+    webhook: Option<StripeWebhook>,
+}
 impl Api {
+    pub fn stripe_webhook(mut self, handler: StripeWebhook) -> Self {
+        self.webhook = Some(handler);
+        self
+    }
+
+    pub(super) fn is_webhook(&self, method: &Method) -> bool {
+        method == Method::POST && self.webhook.is_some()
+    }
+
     pub fn get<R: serde::Serialize + 'static>(
         mut self,
         handler: fn(&Context) -> Result<R>,
     ) -> Self {
-        self.0
+        self.methods
             .insert("GET", Box::new(move |ctx, _| encode(handler(ctx)?)));
         self
     }
 
     pub fn delete(mut self, handler: Load) -> Self {
-        self.0
+        self.methods
             .insert("DELETE", Box::new(move |ctx, _| encode(handler(ctx)?)));
         self
     }
@@ -61,7 +73,7 @@ impl Api {
         method: &'static str,
         handler: fn(&Context, T) -> Result<R>,
     ) -> Self {
-        self.0.insert(
+        self.methods.insert(
             method,
             Box::new(move |ctx, bytes| {
                 let input = serde_json::from_slice(bytes).map_err(|error| {
@@ -90,10 +102,18 @@ impl Api {
         } else {
             method.as_str()
         };
-        let Some(handler) = self.0.get(verb) else {
+        if verb == "POST"
+            && let Some(handler) = self.webhook
+        {
+            return Self::respond_webhook(handler, headers, body, start);
+        }
+        let Some(handler) = self.methods.get(verb) else {
             let mut response = error(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed.");
-            let mut allowed: Vec<_> = self.0.keys().copied().collect();
-            if self.0.contains_key("GET") {
+            let mut allowed: Vec<_> = self.methods.keys().copied().collect();
+            if self.webhook.is_some() {
+                allowed.push("POST");
+            }
+            if self.methods.contains_key("GET") {
                 allowed.push("HEAD");
             }
             response
@@ -157,6 +177,31 @@ impl Api {
                 eprintln!("API error: {message}");
                 error(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error.")
             }
+        }
+    }
+
+    fn respond_webhook(
+        handler: StripeWebhook,
+        headers: &HeaderMap,
+        body: &[u8],
+        start: impl FnOnce(bool) -> Result<Context>,
+    ) -> Response {
+        let run = || {
+            let signature = headers
+                .get("stripe-signature")
+                .and_then(|value| value.to_str().ok())
+                .ok_or_else(|| invalid("Missing Stripe signature."))?;
+            let event = Stripe::verify_webhook(body, signature)?;
+            let ctx = start(false)?;
+            let result = event.dispatch(&ctx, handler)?;
+            Ok(json_response(StatusCode::OK, result))
+        };
+        match run() {
+            Ok(response) => response,
+            Err(Error::Invalid(_)) => error(StatusCode::BAD_REQUEST, "Invalid Stripe webhook."),
+            Err(Error::Forbidden) => error(StatusCode::FORBIDDEN, "Forbidden."),
+            Err(Error::RateLimited) => error(StatusCode::TOO_MANY_REQUESTS, "Too many requests."),
+            Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Webhook unavailable."),
         }
     }
 }
