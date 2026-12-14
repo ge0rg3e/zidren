@@ -33,6 +33,24 @@ CREATE TABLE IF NOT EXISTS zidren_stripe_snapshots(
     revision TEXT NOT NULL, payload TEXT NOT NULL, synced BIGINT NOT NULL,
     PRIMARY KEY(customer_id,live)
 );
+CREATE TABLE IF NOT EXISTS zidren_credit_orders(
+    session_id TEXT NOT NULL, live BIGINT NOT NULL, customer_id TEXT NOT NULL,
+    price_id TEXT NOT NULL, amount BIGINT NOT NULL, currency TEXT NOT NULL,
+    credits BIGINT NOT NULL, intent_id TEXT, PRIMARY KEY(session_id,live),
+    UNIQUE(intent_id,live)
+);
+CREATE INDEX IF NOT EXISTS zidren_credit_customer ON zidren_credit_orders(customer_id,live,intent_id);
+CREATE TABLE IF NOT EXISTS zidren_credit_refunds(
+    intent_id TEXT NOT NULL, live BIGINT NOT NULL, PRIMARY KEY(intent_id,live)
+);
+CREATE TABLE IF NOT EXISTS zidren_credit_balances(
+    customer_id TEXT NOT NULL, live BIGINT NOT NULL, balance BIGINT NOT NULL,
+    PRIMARY KEY(customer_id,live)
+);
+CREATE TABLE IF NOT EXISTS zidren_credit_debits(
+    customer_id TEXT NOT NULL, live BIGINT NOT NULL, operation_id TEXT NOT NULL,
+    credits BIGINT NOT NULL, created BIGINT NOT NULL, PRIMARY KEY(customer_id,live,operation_id)
+);
 CREATE TABLE IF NOT EXISTS zidren_stripe_trials(
     customer_id TEXT NOT NULL, live BIGINT NOT NULL, attempt TEXT NOT NULL,
     created BIGINT NOT NULL, PRIMARY KEY(customer_id,live)

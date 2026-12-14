@@ -35,6 +35,23 @@ CREATE TABLE IF NOT EXISTS zidren_stripe_snapshots(
     revision VARCHAR(255) NOT NULL, payload LONGTEXT NOT NULL, synced BIGINT NOT NULL,
     PRIMARY KEY(customer_id,live)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS zidren_credit_orders(
+    session_id VARCHAR(255) NOT NULL, live BIGINT NOT NULL, customer_id VARCHAR(255) NOT NULL,
+    price_id VARCHAR(255) NOT NULL, amount BIGINT NOT NULL, currency VARCHAR(255) NOT NULL,
+    credits BIGINT NOT NULL, intent_id VARCHAR(255), PRIMARY KEY(session_id,live),
+    UNIQUE(intent_id,live), INDEX(customer_id,live,intent_id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS zidren_credit_refunds(
+    intent_id VARCHAR(255) NOT NULL, live BIGINT NOT NULL, PRIMARY KEY(intent_id,live)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS zidren_credit_balances(
+    customer_id VARCHAR(255) NOT NULL, live BIGINT NOT NULL, balance BIGINT NOT NULL,
+    PRIMARY KEY(customer_id,live)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS zidren_credit_debits(
+    customer_id VARCHAR(255) NOT NULL, live BIGINT NOT NULL, operation_id VARCHAR(255) NOT NULL,
+    credits BIGINT NOT NULL, created BIGINT NOT NULL, PRIMARY KEY(customer_id,live,operation_id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS zidren_stripe_trials(
     customer_id VARCHAR(255) NOT NULL, live BIGINT NOT NULL, attempt VARCHAR(255) NOT NULL,
     created BIGINT NOT NULL, PRIMARY KEY(customer_id,live)

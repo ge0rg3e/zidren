@@ -18,7 +18,7 @@ fn customer_lock(customer: &str) -> Arc<Mutex<()>> {
     lock
 }
 
-pub struct Payments<'a>(Stripe<'a>);
+pub struct Payments<'a>(pub(super) Stripe<'a>);
 
 impl Context {
     pub fn payments(&self) -> Payments<'_> {
@@ -94,6 +94,7 @@ impl StripeEvent {
     }
 
     pub(super) fn reconcile(&self, ctx: &Context) -> Result<()> {
+        self.reconcile_credits(ctx)?;
         if self.event_type == "customer.deleted" {
             if let Some(customer) = self.data.object["id"].as_str() {
                 valid_id(customer, "cus")?;

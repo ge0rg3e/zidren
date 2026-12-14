@@ -9,6 +9,7 @@ use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod credits;
 pub mod invoices;
 pub mod payments;
 
@@ -290,7 +291,28 @@ impl<'a> Stripe<'a> {
         if !(1..=10_000).contains(&quantity) {
             return Err(super::invalid("Choose a quantity between 1 and 10000."));
         }
-        let session: CheckoutSession = self.call(
+        let session: CheckoutSession = self.checkout_request(
+            price_id,
+            mode,
+            quantity,
+            success_url,
+            cancel_url,
+            &self.customer()?,
+        )?;
+        valid_url(&session.url)?;
+        Ok(session)
+    }
+
+    fn checkout_request<T: for<'de> Deserialize<'de>>(
+        &self,
+        price_id: &str,
+        mode: StripeMode,
+        quantity: u64,
+        success_url: &str,
+        cancel_url: &str,
+        customer: &str,
+    ) -> Result<T> {
+        self.call(
             reqwest::Method::POST,
             "/v1/checkout/sessions",
             &[
@@ -299,12 +321,10 @@ impl<'a> Stripe<'a> {
                 ("line_items[0][quantity]", &quantity.to_string()),
                 ("success_url", success_url),
                 ("cancel_url", cancel_url),
-                ("customer", &self.customer()?),
+                ("customer", customer),
             ],
             None,
-        )?;
-        valid_url(&session.url)?;
-        Ok(session)
+        )
     }
 
     pub fn portal(&self, return_url: &str) -> Result<PortalSession> {
@@ -463,6 +483,9 @@ impl Stripe<'_> {
             {
                 return self.trial_checkout(&price, days, &success, &back, checked_at);
             }
+        }
+        if let Some(credits) = credits::pack_size(&plans, name)? {
+            return self.credit_checkout(&price, credits, &success, &back);
         }
         self.checkout(&price, mode, 1, &success, &back)
     }
