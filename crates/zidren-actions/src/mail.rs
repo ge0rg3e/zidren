@@ -8,7 +8,10 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 #[cfg(feature = "database")]
-use std::sync::mpsc::{self, SyncSender};
+use std::sync::{
+    Mutex,
+    mpsc::{self, SyncSender},
+};
 
 #[derive(Clone)]
 pub(super) enum Mailer {
@@ -18,7 +21,9 @@ pub(super) enum Mailer {
         from: Address,
         smtp: Arc<SmtpTransport>,
         #[cfg(feature = "database")]
-        accounts: SyncSender<Mail>,
+        accounts: Arc<Mutex<Option<SyncSender<Mail>>>>,
+        #[cfg(feature = "database")]
+        thread: Arc<Mutex<Option<std::thread::JoinHandle<()>>>>,
     },
     #[cfg(all(feature = "database", test))]
     Capture(SyncSender<Mail>),
@@ -115,9 +120,13 @@ impl Mailer {
                 .timeout(Some(std::time::Duration::from_secs(10)))
                 .build(),
         );
+        #[cfg(feature = "database")]
+        let (accounts, thread) = Self::account_queue(from.clone(), smtp.clone())?;
         Ok(Self::Relay {
             #[cfg(feature = "database")]
-            accounts: Self::account_queue(from.clone(), smtp.clone())?,
+            accounts: Arc::new(Mutex::new(Some(accounts))),
+            #[cfg(feature = "database")]
+            thread: Arc::new(Mutex::new(Some(thread))),
             smtp,
             from,
         })
@@ -133,9 +142,12 @@ impl Mailer {
     }
 
     #[cfg(feature = "database")]
-    fn account_queue(from: Address, smtp: Arc<SmtpTransport>) -> io::Result<SyncSender<Mail>> {
+    fn account_queue(
+        from: Address,
+        smtp: Arc<SmtpTransport>,
+    ) -> io::Result<(SyncSender<Mail>, std::thread::JoinHandle<()>)> {
         let (tx, rx) = mpsc::sync_channel::<Mail>(64);
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("zidren-mail".into())
             .spawn(move || {
                 for mail in rx {
@@ -149,7 +161,7 @@ impl Mailer {
                     }
                 }
             })?;
-        Ok(tx)
+        Ok((tx, thread))
     }
 
     #[cfg(feature = "database")]
@@ -161,9 +173,39 @@ impl Mailer {
                 .try_send(mail)
                 .map_err(|_| io::Error::other("Mail queue unavailable")),
             Self::Relay { accounts, .. } => accounts
+                .lock()
+                .map_err(|_| io::Error::other("Mail queue unavailable"))?
+                .as_ref()
+                .ok_or_else(|| io::Error::other("Mail queue unavailable"))?
                 .try_send(mail)
                 .map_err(|_| io::Error::other("Mail queue unavailable")),
             Self::Preview(dir) => preview(dir, &format!("To: {}\n{}", mail.to, mail.body())),
+        }
+    }
+
+    /// Stop accepting account mail, drain accepted messages, then join the
+    /// delivery thread. Application messages are sent synchronously.
+    pub(super) fn shutdown(&self) {
+        let Self::Relay {
+            #[cfg(feature = "database")]
+            accounts,
+            #[cfg(feature = "database")]
+            thread,
+            ..
+        } = self
+        else {
+            return;
+        };
+        #[cfg(feature = "database")]
+        {
+            if let Ok(mut sender) = accounts.lock() {
+                sender.take();
+            }
+            if let Ok(mut handle) = thread.lock()
+                && let Some(handle) = handle.take()
+            {
+                let _ = handle.join();
+            }
         }
     }
 }

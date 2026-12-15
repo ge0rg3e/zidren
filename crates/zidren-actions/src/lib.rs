@@ -812,7 +812,10 @@ pub async fn serve_app(
         secure,
         site,
     });
-    listen(app, listener, dev).await
+    let mailer = app.mailer.clone();
+    let result = listen(app, listener, dev).await;
+    mailer.shutdown();
+    result
 }
 
 async fn listen(
@@ -942,6 +945,7 @@ async fn listen(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
+    .with_graceful_shutdown(zidren_server::shutdown_signal())
     .await
 }
 

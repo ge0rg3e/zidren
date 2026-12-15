@@ -354,6 +354,36 @@ pub fn compile_failure(message: &str, dev: bool) -> Response {
     development_error(message, None)
 }
 
+/// Wait for the process termination signal used by local development and
+/// production supervisors. Unix deployments also receive SIGTERM, while
+/// Windows uses Ctrl+C through the portable Tokio signal API.
+pub async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        let ctrl_c = async {
+            tokio::signal::ctrl_c()
+                .await
+                .expect("failed to install Ctrl+C handler");
+        };
+        let terminate = async {
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .expect("failed to install SIGTERM handler")
+                .recv()
+                .await;
+        };
+        tokio::select! {
+            _ = ctrl_c => {},
+            _ = terminate => {},
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        tokio::signal::ctrl_c()
+            .await
+            .expect("failed to install Ctrl+C handler");
+    }
+}
+
 fn development_error(message: &str, revision: Option<u128>) -> Response {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -395,5 +425,7 @@ pub async fn serve(site: LiveSite, addr: &str, dev: bool) -> std::io::Result<()>
             },
         ))
         .with_state(site);
-    axum::serve(listener, app).await
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
 }

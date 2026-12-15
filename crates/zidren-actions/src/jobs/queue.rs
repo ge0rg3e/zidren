@@ -420,22 +420,38 @@ async fn worker_loop(
     mailer: crate::mail::Mailer,
 ) -> Result<()> {
     let plan = Arc::new(plan);
+    let mut stopping = Box::pin(zidren_server::shutdown_signal());
     loop {
         let store = state.clone();
         let schedule = plan.clone();
-        let mailer = mailer.clone();
-        let worked = tokio::task::spawn_blocking(move || {
+        let worker_mailer = mailer.clone();
+        let mut task = tokio::task::spawn_blocking(move || {
             let mut ctx = Context::worker(store.clone());
-            ctx.mailer = mailer;
+            ctx.mailer = worker_mailer;
             process(&ctx, &store, handler, &schedule)
-        })
-        .await
-        .map_err(|_| Error::Internal("Worker stopped.".into()))??;
+        });
+        let worked = tokio::select! {
+            result = &mut task => result
+                .map_err(|_| Error::Internal("Worker stopped.".into()))??,
+            _ = &mut stopping => {
+                task.await
+                    .map_err(|_| Error::Internal("Worker stopped.".into()))??;
+                mailer.shutdown();
+                return Ok(());
+            }
+        };
         if once {
+            mailer.shutdown();
             return Ok(());
         }
         if !worked {
-            tokio::time::sleep(Duration::from_millis(750)).await;
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_millis(750)) => {}
+                _ = &mut stopping => {
+                    mailer.shutdown();
+                    return Ok(());
+                }
+            }
         }
     }
 }

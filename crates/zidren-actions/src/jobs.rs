@@ -368,6 +368,7 @@ async fn worker_loop(
     mailer: Mailer,
 ) -> Result<()> {
     let schedule = Arc::new(schedule);
+    let mut stopping = Box::pin(zidren_server::shutdown_signal());
     let mut cleanup = std::time::Instant::now();
     let mut check = cleanup;
     loop {
@@ -377,10 +378,10 @@ async fn worker_loop(
         let due =
             (!schedule.is_empty() && std::time::Instant::now() >= check).then(|| schedule.clone());
         let shared = schedule.clone();
-        let mailer = mailer.clone();
-        let (worked, next) = tokio::task::spawn_blocking(move || {
+        let worker_mailer = mailer.clone();
+        let mut task = tokio::task::spawn_blocking(move || {
             let mut ctx = context(&db, pool)?;
-            ctx.mailer = mailer;
+            ctx.mailer = worker_mailer;
             if let Some(store) = ctx.state() {
                 return Ok((queue::process(&ctx, store, handler, shared.as_ref())?, None));
             }
@@ -392,10 +393,19 @@ async fn worker_loop(
             }
             let next = due.map(|s| s.tick(&ctx)).transpose()?;
             Ok::<_, Error>((process(&ctx, handler)?, next))
-        })
-        .await
-        .map_err(|_| Error::Internal("Worker stopped.".into()))??;
+        });
+        let (worked, next) = tokio::select! {
+            result = &mut task => result
+                .map_err(|_| Error::Internal("Worker stopped.".into()))??,
+            _ = &mut stopping => {
+                task.await
+                    .map_err(|_| Error::Internal("Worker stopped.".into()))??;
+                mailer.shutdown();
+                return Ok(());
+            }
+        };
         if once {
+            mailer.shutdown();
             return Ok(());
         }
         if prune {
@@ -405,7 +415,13 @@ async fn worker_loop(
             check = deadline;
         }
         if !worked {
-            tokio::time::sleep(Duration::from_millis(750)).await;
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_millis(750)) => {}
+                _ = &mut stopping => {
+                    mailer.shutdown();
+                    return Ok(());
+                }
+            }
         }
     }
 }

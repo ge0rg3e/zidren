@@ -21,7 +21,7 @@ edition = "2024"
 zidren-router = { path = "zidren-router" }
 zidren-runtime = { path = "zidren-runtime" }
 axum = { version = "0.8", default-features = false, features = ["http1","tokio"] }
-tokio = { version = "1", features = ["rt-multi-thread","macros","net"] }
+tokio = { version = "1", features = ["rt-multi-thread","macros","net","signal"] }
 percent-encoding = "2.3"
 serde_json = "1"
 
