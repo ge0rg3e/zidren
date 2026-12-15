@@ -144,3 +144,5 @@ Set the following environment variables for the production server and any worker
 Keep credentials outside source control and browser code. Both modes verify the relay certificate. Application sends wait for SMTP acceptance. Acceptance does not guarantee inbox delivery. A rejected message returns an error. For slower operations, send inside a [background job](jobs.md) and propagate errors with `?` for retries. A retry after an interrupted connection can send a duplicate. Pass record IDs to durable jobs and reload the data before sending.
 
 Account verification, password recovery and invitations keep their own bounded, in-process queue. They use the same SMTP configuration. Custom templates apply to explicit `send_template` calls.
+
+When the web server or a worker receives Ctrl+C or SIGTERM, it stops accepting new account emails and drains the messages already accepted by the mail queue before exiting. Keep the supervisor's shutdown timeout longer than the SMTP connection timeout when account emails must be delivered during a deploy.

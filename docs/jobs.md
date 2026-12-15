@@ -181,3 +181,7 @@ Use `zidren-app.exe` on Windows. The standalone worker also accepts `--once`. Ev
 > **Delivery guarantees** A worker claims one job at a time for five minutes. A crash or a longer execution can cause a second worker to run the job again. The old attempt cannot overwrite the new claim. Design side effects to be idempotent using the job ID and split longer work into shorter steps.
 
 Workers clean up finished records after seven days. [Memory and Redis queues](cache.md#worker-behavior-and-limits) can drop finished records earlier to stay within the 256-record limit. Completion and cancellation clear the input immediately. Failed jobs retain input for manual retries. Keep secrets, session tokens and large files out of the payload. Pass record IDs and look up current data in the handler.
+
+### Shutdown behavior
+
+The web server and standalone worker handle Ctrl+C and SIGTERM gracefully. A job that is already running is allowed to finish before the process exits. The worker also interrupts its idle polling delay when a signal arrives. With Redis or SQL, unclaimed jobs remain available for the next worker. Memory queues are in-process and are therefore lost when the process exits.
