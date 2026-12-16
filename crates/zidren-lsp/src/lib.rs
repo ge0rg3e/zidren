@@ -168,7 +168,9 @@ impl Server {
                 let route = format!("/{}", dir.to_string_lossy().replace('\\', "/"));
                 // Rust diagnostics belong to the Rust editor. A half-written
                 // handler must not break completion for other routes.
-                let _ = project.contracts.insert(&route, &source);
+                let _ = project
+                    .contracts
+                    .insert_project(&route, &source, root, path);
             }
         }
         self.projects.insert(root.to_owned(), project);

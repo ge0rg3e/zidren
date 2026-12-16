@@ -405,9 +405,9 @@ Try these edits one at a time in the examples above.
 
 For `server()`, Zidren checks the names of all arguments and infers strings, booleans, integers, numbers and lists when possible. A project with local API routes also gets an error for a missing server route or a route without a POST handler.
 
-For both `get` and `call`, return a struct that derives `Serialize` in the same `api.rs` to get field checks. Zidren follows nested records and lists through `.data`, `{:then}` and `{#each}`. Use JSON field names in templates. For example, `#[serde(rename_all = "camelCase")]` exposes `grand_total` as `grandTotal`. Explicit `rename` and skipped fields are respected.
+For both `get` and `call`, return a struct that derives `Serialize` in the same `api.rs` or import a shared record with `use crate::app::models::Person` from `app/lib.rs`. Local modules, grouped imports, aliases and qualified paths work in both the editor and CLI. Zidren follows nested records and lists through `.data`, `{:then}` and `{#each}`. Use JSON field names in templates. For example, `#[serde(rename_all = "camelCase")]` exposes `grand_total` as `grandTotal`. Explicit `rename` and skipped fields are respected.
 
-A query such as `?q={search}` keeps the GET response type. A variable in the path itself can select different handlers, so the response stays dynamic. Field checks also stop at `Data`, imported structs and unsupported serialization rules. Ordinary `post` handlers validate their body at runtime.
+A query such as `?q={search}` keeps the GET response type. A URL like `/api/people/{id}` uses the response type of `/api/people/[id]` when it is the only matching pattern. A competing static path keeps the response dynamic. Field checks also stop at `Data`, external crates, glob imports and unsupported serialization rules. Ordinary `post` handlers validate their body at runtime.
 
 The server still checks every submitted key and deserializes each value. Missing, extra or mistyped arguments return 422. A successful call returns 201. Keep range checks and permission checks in Rust.
 

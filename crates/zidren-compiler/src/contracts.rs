@@ -98,9 +98,86 @@ fn first_type(segment: &syn::PathSegment) -> Option<&Type> {
 #[derive(Default)]
 struct Schema {
     records: BTreeMap<String, Shape>,
+    modules: BTreeMap<String, std::rc::Rc<File>>,
+    scope: String,
+}
+
+// Index project-local modules only. Never load arbitrary #[path] targets
+// or execute macros while analyzing a buffer in the editor.
+fn imported(tree: &syn::UseTree, prefix: &str, key: &str) -> Option<String> {
+    use syn::UseTree::*;
+    match tree {
+        Path(p) => imported(&p.tree, &format!("{prefix}{}::", p.ident), key),
+        Group(g) => g.items.iter().find_map(|t| imported(t, prefix, key)),
+        Name(n) if n.ident == key => Some(format!("{prefix}{}", n.ident)),
+        Rename(n) if n.rename == key => Some(format!("{prefix}{}", n.ident)),
+        _ => None,
+    }
 }
 
 impl Schema {
+    fn index(&mut self, scope: String, file: File, dir: &std::path::Path, depth: u8) {
+        if depth > 16 || self.modules.len() > 512 {
+            return;
+        }
+        for item in &file.items {
+            let Item::Mod(m) = item else { continue };
+            if m.attrs
+                .iter()
+                .any(|a| a.path().is_ident("path") || a.path().is_ident("cfg"))
+            {
+                continue;
+            }
+            let name = m.ident.to_string();
+            let folder = dir.join(&name);
+            let child = if let Some((_, items)) = &m.content {
+                Some(File {
+                    shebang: None,
+                    attrs: vec![],
+                    items: items.clone(),
+                })
+            } else {
+                [dir.join(format!("{name}.rs")), folder.join("mod.rs")]
+                    .iter()
+                    .find_map(|p| {
+                        std::fs::read_to_string(p)
+                            .ok()
+                            .and_then(|s| syn::parse_file(&s).ok())
+                    })
+            };
+            if let Some(child) = child {
+                self.index(format!("{scope}::{name}"), child, &folder, depth + 1)
+            }
+        }
+        self.modules.insert(scope, std::rc::Rc::new(file));
+    }
+
+    fn lookup(&self, file: &File, path: &syn::Path) -> Option<(String, String)> {
+        let mut names = path
+            .segments
+            .iter()
+            .map(|s| s.ident.to_string())
+            .collect::<Vec<_>>();
+        let first = names.first()?;
+        if let Some(full) = file.items.iter().find_map(|i| match i {
+            Item::Use(u) => imported(&u.tree, "", first),
+            _ => None,
+        }) {
+            names.splice(..1, full.split("::").map(str::to_owned));
+        }
+        let name = names.pop()?;
+        let mut scope = self.scope.clone();
+        for part in names {
+            match part.as_str() {
+                "crate" => scope.clear(),
+                "self" => (),
+                "super" => scope = scope.rsplit_once("::")?.0.to_owned(),
+                _ => scope = format!("{scope}::{part}"),
+            }
+        }
+        Some((scope, name))
+    }
+
     fn output(&mut self, file: &File, handler: &ItemFn) -> Shape {
         if let ReturnType::Type(_, ty) = &handler.sig.output
             && let Type::Path(path) = ty.as_ref()
@@ -140,19 +217,31 @@ impl Schema {
                     inner
                 }
             }
-            _ if output && path.path.segments.len() == 1 => {
+            _ if output => {
+                let Some((scope, ident)) = self.lookup(file, &path.path) else {
+                    return Shape::Unknown;
+                };
+                let name = format!("{scope}::{ident}");
+                let module = self.modules.get(&scope).cloned();
+                let file = match &module {
+                    Some(m) => m.as_ref(),
+                    None if scope == self.scope => file,
+                    None => return Shape::Unknown,
+                };
                 if let Some(shape) = self.records.get(&name) {
                     return shape.clone();
                 }
                 let Some(record) = file.items.iter().find_map(|item| match item {
-                    Item::Struct(s) if s.ident == segment.ident => Some(s),
+                    Item::Struct(s) if s.ident == ident => Some(s),
                     _ => None,
                 }) else {
                     return Shape::Unknown;
                 };
                 // Mark recursion before following nested records.
                 self.records.insert(name.clone(), Shape::Unknown);
+                let previous = std::mem::replace(&mut self.scope, scope);
                 let result = self.record(file, record).unwrap_or_default();
+                self.scope = previous;
                 self.records.insert(name, result.clone());
                 result
             }
@@ -277,8 +366,34 @@ impl Contracts {
     }
 
     pub fn insert(&mut self, route: &str, source: &str) -> Result<()> {
+        self.register(route, syn::parse_file(source)?, Schema::default())
+    }
+
+    pub fn insert_project(
+        &mut self,
+        route: &str,
+        source: &str,
+        root: &std::path::Path,
+        api: &std::path::Path,
+    ) -> Result<()> {
         let file = syn::parse_file(source)?;
-        let mut schema = Schema::default();
+        let mut schema = Schema {
+            scope: "::handler".into(),
+            ..Default::default()
+        };
+        let app = root.join("app");
+        if let Ok(shared) = std::fs::read_to_string(app.join("lib.rs"))
+            && let Ok(shared) = syn::parse_file(&shared)
+        {
+            schema.index("::app".into(), shared, &app, 0);
+        }
+        if let Some(dir) = api.parent() {
+            schema.index(schema.scope.clone(), file.clone(), dir, 0)
+        }
+        self.register(route, file, schema)
+    }
+
+    fn register(&mut self, route: &str, file: File, mut schema: Schema) -> Result<()> {
         let args = server_arguments(&file)?;
         if let Some(get) = function(&file, "get") {
             let output = schema.output(&file, get);
@@ -315,10 +430,30 @@ impl Contracts {
 
     fn resource(&self, path: &str) -> Option<&Shape> {
         // A placeholder in the query never changes which route handles the GET.
-        // A path placeholder can select a more specific static route at runtime.
         let path = path.split('?').next()?;
-        if self.reads.is_empty() || path.contains('{') {
+        if self.reads.is_empty() {
             return None;
+        }
+        if path.contains('{') {
+            // A static override can select a different output at runtime.
+            let decoded = zidren_router::decode(path)?;
+            let parts = decoded.split('/').collect::<Vec<_>>();
+            let mut candidates = self.routes.iter().filter(|route| {
+                route.split('/').count() == parts.len()
+                    && route.split('/').zip(&parts).all(|(key, value)| {
+                        key.starts_with('[') || value.contains('{') || key == *value
+                    })
+            });
+            let route = candidates.next()?;
+            if candidates.next().is_some()
+                || route
+                    .split('/')
+                    .zip(parts)
+                    .any(|(key, value)| value.contains('{') && !key.starts_with('['))
+            {
+                return None;
+            }
+            return self.reads.get(route);
         }
         let (route, _) = zidren_router::resolve(&self.routes, &zidren_router::decode(path)?)?;
         self.reads.get(route)

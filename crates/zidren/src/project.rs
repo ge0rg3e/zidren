@@ -174,7 +174,7 @@ pub fn load(root: &Path) -> Result<Site> {
                 "Reserved API route {route}"
             );
             contracts
-                .insert(&route, &fs::read_to_string(&path)?)
+                .insert_project(&route, &fs::read_to_string(&path)?, root, &path)
                 .with_context(|| path.display().to_string())?;
             site.routes.push(route);
             continue;

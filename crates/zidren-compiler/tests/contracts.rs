@@ -285,3 +285,34 @@ fn get_infers_nested_records_and_leaves_ambiguous_routes_dynamic() {
         check(&index, &wrong.replace("/api/example", path)).unwrap();
     }
 }
+
+#[test]
+fn shared_models_and_dynamic_paths_use_the_same_schema_in_the_editor() {
+    let mut index = Contracts::default();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/contracts");
+    let api = r#"use crate::app::models::{Person as Profile};
+    pub fn get(_: &Context)->Result<Profile>{todo!()}"#;
+    index
+        .insert_project("/api/people/[id]", api, &root, &root.join("api.rs"))
+        .unwrap();
+    let page = r#"<script>
+    let id = "1"
+    let user = resource("/api/people/{id}")
+    </script>
+    {user.data.address.city}"#;
+    check(&index, page).unwrap();
+    assert!(
+        check(&index, &page.replace("city", "typo"))
+            .unwrap_err()
+            .contains("Unknown response field")
+    );
+    let fields = response_fields(
+        "page",
+        page,
+        &Signatures::new(),
+        &index,
+        page.find("city").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(fields, [("city".into(), "String".into())]);
+}
