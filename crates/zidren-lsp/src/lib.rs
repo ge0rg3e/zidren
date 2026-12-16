@@ -1,4 +1,5 @@
 //! Language support for .zidren buffers.
+pub mod format;
 mod symbols;
 use anyhow::Result;
 use lsp_server::{Message, Notification, Response};
@@ -288,12 +289,19 @@ pub fn serve() -> Result<()> {
                         "capabilities":{
                             "textDocumentSync":{"openClose":true,"change":1,"save":true},
                             "completionProvider":{"triggerCharacters":["<","{",":",".","|"]},
-                            "definitionProvider":true,"hoverProvider":true,"documentSymbolProvider":true
+                            "documentFormattingProvider":true,"definitionProvider":true,"hoverProvider":true,"documentSymbolProvider":true
                         }
                     })),
                     "shutdown" => {
                         shutdown = true;
                         Some(Json::Null)
+                    }
+                    "textDocument/formatting" if !shutdown => {
+                        let edits=document_path(&r.params).and_then(|path|server.open.get(&path)).and_then(|doc|{
+                            let formatted=format::document(&doc.text,format::width(&doc.root).ok()?);
+                            (formatted!=doc.text).then(||json!({"range":range(&doc.text,0,doc.text.len()),"newText":formatted}))
+                        });
+                        Some(json!(edits.into_iter().collect::<Vec<_>>()))
                     }
                     "textDocument/completion"
                     | "textDocument/hover"

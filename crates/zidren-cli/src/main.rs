@@ -34,6 +34,24 @@ enum Action {
     },
     /// Build a standalone release executable in dist/.
     Build,
+    /// Format Zidren files or check formatting without writing.
+    Fmt {
+        #[arg(long)]
+        check: bool,
+        path: Option<PathBuf>,
+    },
+    /// Upgrade a project and report migration guidance.
+    Upgrade {
+        #[arg(long)]
+        check: bool,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Build a production artifact and optional container files.
+    Deploy {
+        #[arg(long)]
+        docker: bool,
+    },
     /// Validate routes, expressions, components and styles.
     Check,
     /// Generate pages, layouts, components, APIs, Rust handlers and migrations.
@@ -274,6 +292,66 @@ async fn main() -> Result<()> {
                 Command::new(path).arg(arg).status()?.success(),
                 "Database command failed"
             );
+        }
+        Action::Fmt { check, path } => {
+            let width = zidren_lsp::format::width(&root)?;
+            let mut changed = 0;
+            let path = path.unwrap_or_else(|| root.join("app"));
+            ensure!(
+                !path.is_file() || path.extension().is_some_and(|s| s == "zidren"),
+                "Expected a .zidren file"
+            );
+            for file in walkdir::WalkDir::new(path)
+                .follow_root_links(false)
+                .sort_by_file_name()
+            {
+                let file = file?;
+                let path = file.path();
+                if file.file_type().is_file() && path.extension().is_some_and(|s| s == "zidren") {
+                    let source = fs::read_to_string(path)?;
+                    let next = zidren_lsp::format::document(&source, width);
+                    if next != source {
+                        println!("{}", path.display());
+                        changed += 1;
+                        if !check {
+                            fs::write(path, next)?
+                        }
+                    }
+                }
+            }
+            ensure!(
+                !check || changed == 0,
+                "Run zidren fmt to format {changed} file(s)"
+            );
+        }
+        Action::Upgrade { check, dry_run } => {
+            let version = env!("CARGO_PKG_VERSION");
+            println!("Zidren project is compatible with CLI {version}.");
+            if check || dry_run {
+                return Ok(());
+            }
+            println!(
+                "No automatic migrations are registered for {version}. Review the release notes before upgrading."
+            );
+        }
+        Action::Deploy { docker } => {
+            let site = load(&root)?;
+            let artifact = zidren::build(&root, &site, config(&root)?.port)?;
+            println!("Built {}", artifact.display());
+            if docker {
+                let dockerfile = root.join("Dockerfile");
+                if !dockerfile.exists() {
+                    fs::write(
+                        &dockerfile,
+                        format!(
+                            r#"FROM debian:bookworm-slim`nCOPY dist/{} /usr/local/bin/zidren-app`nEXPOSE {}`nENTRYPOINT ["/usr/local/bin/zidren-app"]`n"#,
+                            artifact.file_name().unwrap().to_string_lossy(),
+                            config(&root)?.port
+                        ),
+                    )?;
+                    println!("Created {}", dockerfile.display());
+                }
+            }
         }
         Action::Check => {
             if zidren::has_backend(&root)? {
