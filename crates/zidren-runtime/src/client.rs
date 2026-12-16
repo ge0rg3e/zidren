@@ -19,6 +19,7 @@ pub struct Fragment {
     pub scripts: Vec<(String, Option<String>, bool)>,
     pub html: String,
     pub program: Vec<Json>,
+    pub components: Vec<String>,
     pub(super) actions: bool,
 }
 
@@ -57,6 +58,7 @@ impl Fragment {
     pub fn payload(&self, fallback: &str) -> Json {
         json!({
             "html": self.html, "program": self.program,
+            "components": self.components,
             "title": self.title.as_deref().unwrap_or(fallback),
             "description": self.description, "markdown": self.markdown,
         })
@@ -143,6 +145,10 @@ impl Fragment {
                 }
                 writeln!(self.html, "\n{entry}({args});").unwrap();
                 if let Some(version) = revision {
+                    let components = serde_json::to_string(&self.components)
+                        .unwrap()
+                        .replace('<', "\\u003c");
+                    writeln!(self.html, "window.__zidrenDevtools ??= {{}};window.__zidrenDevtools.components={components};").unwrap();
                     self.html.push_str(include_str!("dev.js"));
                     writeln!(self.html, "\nwatchDev(\"{version}\",{navigation});").unwrap();
                 }

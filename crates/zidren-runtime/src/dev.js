@@ -3,7 +3,7 @@ function watchDev(version, navigation) {
   loadScripts([]);
   const events = new EventSource("/_zidren/events");
   let overlay, controller;
-  const tools = window.__zidrenDevtools ??= { state: {}, requests: [] };
+  const tools = window.__zidrenDevtools ??= { state: {}, requests: [], components: [] };
   const originalFetch = window.fetch;
   window.fetch = async (...args) => {
     const started = performance.now();
@@ -69,6 +69,7 @@ function watchDev(version, navigation) {
         throw Error(doc.querySelector("pre")?.textContent || text.slice(0, 1000));
       }
       const page = await response.json();
+      if (page.components) tools.components = page.components;
       if (signal.aborted || page.revision !== revision) return;
       if (queue !== actions || url !== location.href || document.documentElement.hasAttribute("aria-busy")) continue;
       if (page.navigation !== navigation) {
