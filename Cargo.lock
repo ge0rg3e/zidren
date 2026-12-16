@@ -5788,6 +5788,7 @@ dependencies = [
  "anyhow",
  "lsp-server",
  "serde_json",
+ "toml",
  "url",
  "walkdir",
  "zidren-compiler",
