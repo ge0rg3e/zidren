@@ -3,6 +3,32 @@ function watchDev(version, navigation) {
   loadScripts([]);
   const events = new EventSource("/_zidren/events");
   let overlay, controller;
+  const tools = window.__zidrenDevtools ??= { state: {}, requests: [] };
+  const originalFetch = window.fetch;
+  window.fetch = async (...args) => {
+    const started = performance.now();
+    try {
+      const response = await originalFetch(...args);
+      tools.requests.unshift({ method: args[1]?.method || "GET", url: String(args[0]), status: response.status, ms: Math.round(performance.now() - started) });
+      tools.requests.splice(20);
+      return response;
+    } catch (error) {
+      tools.requests.unshift({ method: args[1]?.method || "GET", url: String(args[0]), error: String(error), ms: Math.round(performance.now() - started) });
+      tools.requests.splice(20);
+      throw error;
+    }
+  };
+  const panel = document.createElement("aside");
+  panel.setAttribute("data-zidren-devtools", "");
+  panel.innerHTML = `<style>:host{all:initial;position:fixed;z-index:2147483646;right:16px;bottom:16px;color:#eee;font:12px/1.4 ui-monospace,monospace}button,section{background:#17191f;color:inherit;border:1px solid #454a59;border-radius:8px;padding:7px 10px;box-shadow:0 8px 30px #0005}button{cursor:pointer}section{display:none;width:430px;max-height:60vh;overflow:auto;margin-bottom:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;color:#c8d2e8}strong{color:#8dd6ff}</style><section><strong>Zidren DevTools</strong><pre></pre></section><button>Open DevTools</button>`;
+  document.body.append(panel);
+  const section = panel.querySelector("section"), output = panel.querySelector("pre"), button = panel.querySelector("button");
+  const renderTools = () => {
+    const state = tools.getState?.() ?? {};
+    output.textContent = `Route  ${location.pathname}\n\nState\n${JSON.stringify(state, null, 2)}\n\nRequests\n${JSON.stringify(tools.requests, null, 2)}`;
+  };
+  button.onclick = () => { const open = section.style.display === "block"; section.style.display = open ? "none" : "block"; button.textContent = open ? "Open DevTools" : "Refresh DevTools"; renderTools(); };
+  setInterval(() => { if (section.style.display === "block") renderTools(); }, 500);
 
   function report(message) {
     overlay?.remove();

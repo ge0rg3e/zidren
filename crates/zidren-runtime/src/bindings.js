@@ -251,6 +251,10 @@ function mount(program, reset = false, navigation = false) {
   const { signal } = listeners;
   const previous = state;
   state = new Map();
+    window.__zidrenDevtools ??= { state: {}, requests: [] };
+    window.__zidrenDevtools.getState = () => Object.fromEntries(
+      [...state].filter(([key]) => typeof key === "string" && !key.startsWith("$"))
+    );
   // Keep named stores even when an intermediate route has no subscribers.
   // Session or organization resets discard the entire previous state.
   if (!reset || navigation) {
@@ -289,6 +293,9 @@ function mount(program, reset = false, navigation = false) {
     const key = program[id][0] === "resource" ? id : program[id][1];
     if (state.get(key) === next) return;
     state.set(key, next);
+      window.__zidrenDevtools.getState = () => Object.fromEntries(
+        [...state].filter(([name]) => typeof name === "string" && !name.startsWith("$"))
+      );
     subscribers[id]?.forEach(effect => dirty.add(effect));
   }
   function flush() {
