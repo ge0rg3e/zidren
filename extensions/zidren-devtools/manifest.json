@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Zidren DevTools",
+  "version": "0.3.0",
+  "description": "Inspect Zidren development state and requests.",
+  "devtools_page": "devtools.html"
+}

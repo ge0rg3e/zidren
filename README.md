@@ -21,7 +21,7 @@ zidren dev
 
 Open [localhost:3000](http://127.0.0.1:3000/). Edit `app/routes/page.zidren` and save. The dev server updates open pages and displays diagnostics in the browser. Saving Rust, SQL migrations or zidren.toml rebuilds and restarts the server. A failed rebuild leaves the previous server running and reports diagnostics in open tabs. The first build needs to succeed before a tab can connect. Restarting clears in-memory jobs and cache. The listening address stays fixed until you rerun the command. To use another port, run `zidren dev --port 3100`.
 
-Interactive pages in development include an **Open DevTools** button. It shows the current route, reactive state and recent browser requests. The panel and its instrumentation are development-only.
+The optional `extensions/zidren-devtools` Chrome extension adds a **Zidren** tab to F12. It shows the current route, reactive state and recent browser requests on development pages.
 
 For syntax highlighting, completion and compiler diagnostics as you type, [set up Zed, VS Code or another LSP client](docs/editors.md).
 
