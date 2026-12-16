@@ -53,6 +53,7 @@ pub enum Mode {
     Release,
     Check,
     Dev,
+    Reload,
 }
 
 fn handlers(root: &Path) -> Result<Vec<PathBuf>> {
@@ -951,10 +952,21 @@ let addr=format!("{host}:{port}");
     if !dev {
         cargo.arg("--release");
     }
-    let result = cargo
-        .args(["--target-dir", "target", "--bin", "zidren-app"])
-        .status()?;
-    ensure!(result.success(), "Cargo failed to compile the application");
+    cargo.args(["--target-dir", "target", "--bin", "zidren-app"]);
+    if mode == Mode::Reload {
+        let log = dir.join(format!("cargo-{}.log", std::process::id()));
+        let status = cargo.stderr(fs::File::create(&log)?).status()?;
+        let message = fs::read_to_string(&log)?;
+        if !status.success() {
+            anyhow::bail!("{message}");
+        }
+        eprint!("{message}");
+    } else {
+        ensure!(
+            cargo.status()?.success(),
+            "Cargo failed to compile the application"
+        );
+    }
     let name = format!("zidren-app{}", std::env::consts::EXE_SUFFIX);
     if dev {
         return Ok(dir.join("target/debug").join(name));

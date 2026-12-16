@@ -1,3 +1,4 @@
+mod dev;
 mod make;
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
@@ -299,14 +300,8 @@ async fn main() -> Result<()> {
         }
         Action::Dev { host, port } => {
             let port = port.unwrap_or(config(&root)?.port);
-            if zidren::has_backend(&root)? {
-                let exe = zidren::backend(&root, Mode::Dev)?;
-                let status = Command::new(exe)
-                    .env("HOST", host)
-                    .env("PORT", port.to_string())
-                    .status()?;
-                ensure!(status.success(), "Server stopped: {status}");
-                return Ok(());
+            if std::env::var_os("ZIDREN_DEV_CHILD").is_none() {
+                return dev::supervise(&root, &host, port);
             }
             let (state, _watcher) = zidren::live(root)?;
             zidren::serve(state, &format!("{host}:{port}"), true).await?;

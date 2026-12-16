@@ -325,15 +325,46 @@ pub fn dev_events(state: &LiveSite) -> Response {
     use axum::response::sse::{Event, KeepAlive, Sse};
     let mut receiver = state.subscribe();
     receiver.mark_changed();
-    let stream = futures_util::stream::unfold(receiver, |mut receiver| async move {
-        receiver.changed().await.ok()?;
-        let data = match &*receiver.borrow_and_update() {
-            Ok(site) => serde_json::json!({"revision":site.dev_revision.map(|rev|rev.to_string())}),
-            Err(error) => serde_json::json!({"error":error}),
-        };
-        let event = Event::default().data(data.to_string());
-        Some((Ok::<_, std::convert::Infallible>(event), receiver))
-    });
+    let log = std::env::var_os("ZIDREN_DEV_CHILD");
+    let stream = futures_util::stream::unfold(
+        (receiver, log, None),
+        |(mut receiver, log, mut previous)| async move {
+            loop {
+                let changed = tokio::select! {
+                    result=receiver.changed()=>{result.ok()?;true},
+                    _=tokio::time::sleep(std::time::Duration::from_millis(350)), if log.is_some()=>false,
+                };
+                if STOPPING.load(std::sync::atomic::Ordering::Acquire) {
+                    return None;
+                }
+                let error = log
+                    .as_ref()
+                    .and_then(|path| std::fs::read_to_string(path).ok())
+                    .filter(|s| !s.is_empty());
+                if changed || error != previous {
+                    previous = error;
+                    break;
+                }
+            }
+            let current = receiver.borrow_and_update();
+            let data = if let Some(message) = &previous {
+                serde_json::json!({"error":message})
+            } else {
+                match &*current {
+                    Ok(site) => {
+                        serde_json::json!({"revision":site.dev_revision.map(|rev|rev.to_string())})
+                    }
+                    Err(error) => serde_json::json!({"error":error}),
+                }
+            };
+            drop(current);
+            let event = Event::default().data(data.to_string());
+            Some((
+                Ok::<_, std::convert::Infallible>(event),
+                (receiver, log, previous),
+            ))
+        },
+    );
     Sse::new(stream)
         .keep_alive(KeepAlive::default())
         .into_response()
@@ -358,6 +389,22 @@ pub fn compile_failure(message: &str, dev: bool) -> Response {
 /// production supervisors. Unix deployments also receive SIGTERM, while
 /// Windows uses Ctrl+C through the portable Tokio signal API.
 pub async fn shutdown_signal() {
+    if std::env::var_os("ZIDREN_DEV_CHILD").is_some() {
+        // EOF also arrives if the supervisor is terminated by an IDE.
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+            let _ = tx.send(());
+        });
+        tokio::select! { _=rx=>{}, _=termination()=>{} }
+        STOPPING.store(true, std::sync::atomic::Ordering::Release);
+    } else {
+        termination().await
+    }
+}
+
+static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+async fn termination() {
     #[cfg(unix)]
     {
         let ctrl_c = async {

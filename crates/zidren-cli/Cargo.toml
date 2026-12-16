@@ -16,3 +16,4 @@ zidren.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 clap.workspace = true
+walkdir.workspace = true
