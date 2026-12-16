@@ -1099,6 +1099,9 @@ impl Frame<'_, '_> {
                     }
                 }
                 Op::Component(name, props, children) => {
+                    if mode != RenderMode::Server {
+                        self.client.fragment.components.push(name.clone());
+                    }
                     let mut inner = Slots::default();
                     // The script is the only place that declares template bindings.
                     // Children read the caller's scope and loops create their own.
