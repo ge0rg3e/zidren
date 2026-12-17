@@ -1,4 +1,6 @@
 //! Pre-render a serverless directory using the regular router and renderer.
+mod links;
+
 use crate::{Site, config, load, optimize, project::files};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -92,7 +94,12 @@ fn write(dir: &Path, path: &str, data: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn render(site: &mut Site, dir: &Path, path: &str) -> Result<()> {
+fn render(
+    site: &mut Site,
+    dir: &Path,
+    path: &str,
+    relative: Option<&BTreeSet<String>>,
+) -> Result<()> {
     let (route, params) = if path == "404" {
         ("404", Default::default())
     } else {
@@ -114,12 +121,15 @@ fn render(site: &mut Site, dir: &Path, path: &str) -> Result<()> {
         write(dir, &url, js.as_bytes())?;
         site.runtime = Some(url);
     }
-    let html = site.page_html(&route, fragment);
+    let mut html = site.page_html(&route, fragment);
     let output = match path {
         "/" => "/index.html".to_owned(),
         "404" => "/404.html".to_owned(),
         _ => format!("{path}/index.html"),
     };
+    if let Some(pages) = relative {
+        html = links::relative_html(&html, &output, pages);
+    }
     write(dir, &output, html.as_bytes())
 }
 
@@ -167,7 +177,9 @@ fn prepare(root: &Path) -> Result<Site> {
 /// Build into a fresh directory so a bad route cannot corrupt the last export.
 pub fn build_static(root: &Path) -> Result<PathBuf> {
     let mut site = prepare(root)?;
-    let pages = paths(&site, config(root)?.static_site.paths)?;
+    let settings = config(root)?.static_site;
+    let pages = paths(&site, settings.paths)?;
+    let relative = settings.relative_links.then_some(&pages);
     let dist = root.join("dist");
     fs::create_dir_all(&dist)?;
     ensure!(
@@ -185,10 +197,10 @@ pub fn build_static(root: &Path) -> Result<PathBuf> {
         write(&dir, url, &bytes)?;
     }
     for path in &pages {
-        render(&mut site, &dir, path)?;
+        render(&mut site, &dir, path, relative)?;
     }
     if site.templates.contains_key("404") {
-        render(&mut site, &dir, "404")?;
+        render(&mut site, &dir, "404", relative)?;
     }
     publish(stage, &output)?;
     println!(

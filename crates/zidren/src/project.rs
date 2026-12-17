@@ -24,6 +24,8 @@ pub enum StateDriver {
 pub struct StaticConfig {
     #[serde(default)]
     pub paths: Vec<String>,
+    #[serde(default)]
+    pub relative_links: bool,
 }
 
 #[derive(Deserialize)]

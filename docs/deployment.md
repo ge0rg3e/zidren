@@ -28,6 +28,12 @@ python -m http.server 8080 --bind 127.0.0.1 --directory dist/static
 
 Open [the guide](http://127.0.0.1:8080/guide/start/). Zidren writes the homepage to `index.html`, nested pages to directories such as `guide/start/index.html`, and a custom `app/routes/404.zidren` to `404.html`. Publish the contents of `dist/static/` at the site root. Enable directory indexes and configure the host to serve `404.html` for missing URLs. Use root-relative links for consistent behavior with trailing slashes.
 
+### Open HTML files directly
+
+Set `static.relative_links = true` in `zidren.toml` to open a server-rendered export from disk or serve it under a project subdirectory. Zidren rewrites root-relative links to exported pages as relative paths ending in `index.html`. Images and inline CSS URLs follow the directory depth. For example, a link from `/docs` to `/about#team` becomes `../about/index.html#team`.
+
+Use HTTP for JavaScript modules, API calls and other features that require a web origin. A host serving `404.html` at arbitrary missing URLs needs a base URL on that error page.
+
 ### Dynamic paths
 
 Fixed routes are automatic. For a page such as `app/routes/guide/[topic]/page.zidren`, list the URLs to render in `zidren.toml`. The minimal starter already includes this setting. Edit the existing list when adding or removing topics.
