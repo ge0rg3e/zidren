@@ -27,6 +27,8 @@ Path("public/marker.txt").write_text("ok")
     subprocess.run(["zidren","plugin","probe"],cwd=app,check=True,env=env)
     subprocess.run(["zidren","build","--static"],cwd=app,check=True,env=env)
     assert not list((app/"dist/static").rglob(".env*"))
+    for topic in ["start", "components", "routing", "cli"]:
+        assert (app/"dist/static/guide"/topic/"index.html").is_file()
     (app/".env.local").write_text("BAD='private-unclosed")
     bad = subprocess.run(["zidren","check"],cwd=app,capture_output=True)
     assert bad.returncode and b".env.local" in bad.stderr and b"private-unclosed" not in bad.stderr

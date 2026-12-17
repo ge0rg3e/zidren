@@ -52,13 +52,15 @@ Use HTTP for JavaScript modules, API calls and other features that require a web
 
 ### Dynamic paths
 
-Fixed routes are automatic. For a page such as `app/routes/guide/[topic]/page.zidren`, list the URLs to render in `zidren.toml`. The minimal starter already includes this setting. Edit the existing list when adding or removing topics.
+Zidren follows rendered links that start with `/` to discover dynamic pages. For example, an index linking to `/posts/hello` and `/posts/news` generates both pages for `app/routes/posts/[slug]/page.zidren`. Links from layouts, Markdown and rendered loops work too. The build skips external links, ignores queries and fragments, and visits each URL once. Discovery stops with an error above 10,000 discovered pages or 64 levels.
+
+Use `static.paths` for pages reachable only through client-side code or to restrict a route to specific URLs. An explicit list takes precedence for that route pattern. Other patterns can still be discovered automatically.
 
 ```toml
 static.paths = ["/guide/start", "/guide/components", "/guide/routing", "/guide/cli"]
 ```
 
-Put this key before any TOML table headers. Use decoded paths without query strings, fragments, trailing slashes or route group names. Each dynamic route needs at least one matching URL. Only the listed values are available after deployment. A route whose only parameter is `[locale]` expands automatically for every installed dictionary. For `/[locale]/posts/[slug]`, list each combination explicitly, for example `/en/posts/hello` and `/ro/posts/salut`.
+Put this key before any TOML table headers. Use decoded paths without query strings, fragments, trailing slashes or route group names. Each dynamic route needs at least one linked, prerendered or listed URL. A route whose only parameter is `[locale]` expands automatically for every installed dictionary. For `/[locale]/posts/[slug]`, link or list each combination, for example `/en/posts/hello` and `/ro/posts/salut`.
 
 ### Rendering and rebuilds
 

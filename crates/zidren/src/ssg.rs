@@ -33,7 +33,8 @@ fn validate_path(path: &str) -> Result<()> {
 
 fn paths(site: &Site, configured: Vec<String>) -> Result<BTreeSet<String>> {
     let mut pages = BTreeSet::new();
-    let mut covered = BTreeSet::new();
+    let mut explicit = BTreeSet::new();
+    let mut discover = BTreeSet::new();
     for path in configured {
         validate_path(&path)?;
         ensure!(
@@ -47,7 +48,7 @@ fn paths(site: &Site, configured: Vec<String>) -> Result<BTreeSet<String>> {
             route.contains('['),
             "Static page {path} is already generated automatically"
         );
-        covered.insert(route);
+        explicit.insert(route);
         pages.insert(path);
     }
     for route in &site.routes {
@@ -62,12 +63,68 @@ fn paths(site: &Site, configured: Vec<String>) -> Result<BTreeSet<String>> {
                 );
                 pages.insert(path);
             }
-        } else {
-            ensure!(
-                covered.contains(route.as_str()),
-                "Dynamic route {route} requires concrete URLs in [static] paths in zidren.toml"
-            );
+        } else if !explicit.contains(route.as_str()) {
+            discover.insert(route.as_str());
         }
+    }
+    if discover.is_empty() {
+        return Ok(pages);
+    }
+
+    // Explicit paths stay exhaustive per route. Crawl other patterns from
+    // rendered pages (including layouts, loops, Markdown and hybrid data).
+    let mut covered = BTreeSet::new();
+    for path in site.prerender.keys() {
+        if let Some((route, _)) = site.resolve(path)
+            && discover.contains(route)
+        {
+            pages.insert(path.clone());
+            covered.insert(route);
+        }
+    }
+    let seeds = pages.len();
+    let mut frontier = pages.clone();
+    for _ in 0..64 {
+        let mut next = BTreeSet::new();
+        for path in frontier {
+            let (_, fragment) = page_fragment(site, &path)?;
+            for target in links::destinations(&fragment.html) {
+                if pages.contains(&target) || site.assets.contains_key(&target) {
+                    continue;
+                }
+                let Some((route, _)) = site.resolve(&target) else {
+                    continue;
+                };
+                if !discover.contains(route) {
+                    continue;
+                }
+                validate_path(&target)?;
+                ensure!(
+                    !target.contains(['[', ']']),
+                    "Unresolved route in link {target}"
+                );
+                ensure!(
+                    pages.len() - seeds < 10_000,
+                    "Too many discovered pages. Set static.paths explicitly"
+                );
+                covered.insert(route);
+                pages.insert(target.clone());
+                next.insert(target);
+            }
+        }
+        frontier = next;
+        if frontier.is_empty() {
+            break;
+        }
+    }
+    ensure!(
+        frontier.is_empty(),
+        "Static link discovery exceeded 64 levels. Set static.paths explicitly"
+    );
+    if let Some(route) = discover.difference(&covered).next() {
+        bail!(
+            "Dynamic route {route} requires concrete URLs in [static] paths in zidren.toml or a rendered link"
+        );
     }
     Ok(pages)
 }
@@ -94,13 +151,7 @@ fn write(dir: &Path, path: &str, data: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn render(
-    site: &mut Site,
-    dir: &Path,
-    path: &str,
-    relative: Option<&BTreeSet<String>>,
-    bundles: &mut std::collections::BTreeMap<String, String>,
-) -> Result<()> {
+fn page_fragment(site: &Site, path: &str) -> Result<(String, zidren_runtime::Fragment)> {
     let (route, params) = if path == "404" {
         ("404", Default::default())
     } else {
@@ -119,6 +170,17 @@ fn render(
         .map_err(anyhow::Error::msg)
         .with_context(|| format!("Cannot render {path}"))?;
     let route = route.to_owned();
+    Ok((route, fragment))
+}
+
+fn render(
+    site: &mut Site,
+    dir: &Path,
+    path: &str,
+    relative: Option<&BTreeSet<String>>,
+    bundles: &mut std::collections::BTreeMap<String, String>,
+) -> Result<()> {
+    let (route, fragment) = page_fragment(site, path)?;
     if !fragment.program.is_empty() {
         if !bundles.contains_key(&route) {
             let (url, js) = optimize::static_runtime(site, &route)?;
@@ -186,8 +248,15 @@ fn prepare(root: &Path) -> Result<Site> {
 /// Build into a fresh directory so a bad route cannot corrupt the last export.
 pub fn build_static(root: &Path) -> Result<PathBuf> {
     let mut site = prepare(root)?;
-    let settings = config(root)?.static_site;
+    let config = config(root)?;
+    let settings = config.static_site;
     let pages = paths(&site, settings.paths)?;
+    if let Some(seo) = config.seo
+        && seo.sitemap
+        && !root.join("public/sitemap.xml").try_exists()?
+    {
+        crate::project::install_sitemap(&mut site, &seo.exclude, &pages);
+    }
     let relative = settings.relative_links.then_some(&pages);
     let dist = root.join("dist");
     fs::create_dir_all(&dist)?;
@@ -321,6 +390,70 @@ fn swap_entries(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discovers_dynamic_links_and_respects_explicit_patterns() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let app = root.join("app/routes");
+        fs::create_dir_all(app.join("products/[id]")).unwrap();
+        fs::create_dir_all(app.join("author/[name]")).unwrap();
+        fs::create_dir_all(app.join("tag/[tag]")).unwrap();
+        fs::write(
+            root.join("zidren.toml"),
+            r#"name="Shop"
+static.relative_links=true
+static.paths=["/tag/only"]
+[seo]
+site_url="https://shop.example"
+sitemap=true
+exclude=["/products/b"]
+"#,
+        )
+        .unwrap();
+        fs::write(
+            app.join("page.zidren"),
+            r#"<script>
+let ids = ["a", "b", "a"]
+</script>
+{#each ids as id}<a href="/products/{id}?src=home#info">{id}</a>{/each}
+<a href="/tag/ignored">Ignored</a><a href="//other.example/products/c">External</a>"#,
+        )
+        .unwrap();
+        fs::write(
+            app.join("products/[id]/page.zidren"),
+            r#"<h1>{params.id}</h1><a href="/author/Ada%20L/">Author</a>"#,
+        )
+        .unwrap();
+        fs::write(
+            app.join("author/[name]/page.zidren"),
+            r#"<a href="/products/a">{params.name}</a>"#,
+        )
+        .unwrap();
+        fs::write(app.join("tag/[tag]/page.zidren"), "<p>{params.tag}</p>").unwrap();
+        let output = build_static(root).unwrap();
+        for path in ["products/a", "products/b", "author/Ada L", "tag/only"] {
+            assert!(output.join(path).join("index.html").is_file(), "{path}");
+        }
+        assert!(!output.join("tag/ignored").exists());
+        assert!(!output.join("products/c").exists());
+        let index = fs::read_to_string(output.join("index.html")).unwrap();
+        assert!(index.contains("./products/a/index.html?src=home#info"));
+        let product = fs::read_to_string(output.join("products/a/index.html")).unwrap();
+        assert!(product.contains("../../author/Ada%20L/index.html"));
+        let xml = fs::read_to_string(output.join("sitemap.xml")).unwrap();
+        assert!(xml.contains("/author/Ada%20L/"));
+        assert!(!xml.contains("/products/b/"));
+        assert_eq!(xml.matches("/products/a/").count(), 1);
+        fs::write(app.join("page.zidren"), "<main/>").unwrap();
+        assert!(
+            build_static(root)
+                .unwrap_err()
+                .to_string()
+                .contains("concrete URLs")
+        );
+        assert!(output.join("products/a/index.html").is_file());
+    }
 
     #[test]
     fn native_seo_uses_the_same_urls_in_navigation_and_static_html() {

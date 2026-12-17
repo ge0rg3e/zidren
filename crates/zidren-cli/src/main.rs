@@ -199,16 +199,10 @@ fn new(path: &Path, template: Template) -> Result<()> {
         fs::create_dir_all(file.parent().unwrap())?;
         fs::write(file, content)?;
     }
-    let paths = match template {
-        Template::Minimal => {
-            "static.paths = [\"/guide/start\", \"/guide/components\", \"/guide/routing\", \"/guide/cli\"]\n"
-        }
-        Template::Studio => "",
-    };
     fs::write(
         path.join("zidren.toml"),
         format!(
-            "name = \"{name}\"\nport = 3000\nzidren_version = \"{}\"\n{paths}",
+            "name = \"{name}\"\nport = 3000\nzidren_version = \"{}\"\n",
             env!("CARGO_PKG_VERSION")
         ),
     )?;

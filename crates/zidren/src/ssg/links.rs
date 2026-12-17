@@ -4,6 +4,48 @@ fn local(url: &str) -> bool {
     url.starts_with('/') && !url.starts_with("//")
 }
 
+fn decoded(value: &str) -> Option<String> {
+    let url = value.replace("&#39;", "'").replace("&amp;", "&");
+    zidren_router::decode(url.split(['?', '#']).next().unwrap())
+}
+
+// Zidren renders attributes with double quotes and escapes text and quotes.
+// Read only anchor tags from the rendered fragment, never scripts or examples.
+pub(super) fn destinations(mut html: &str) -> BTreeSet<String> {
+    let mut paths = BTreeSet::new();
+    while let Some((_, rest)) = html.split_once('<') {
+        let Some((tag, tail)) = rest.split_once('>') else {
+            break;
+        };
+        html = tail;
+        let name = tag.split_ascii_whitespace().next().unwrap_or("");
+        if matches!(name, "script" | "style") {
+            html = tail
+                .split_once(&format!("</{name}>"))
+                .map_or("", |(_, after)| after);
+            continue;
+        }
+        if !name.eq_ignore_ascii_case("a") {
+            continue;
+        }
+        let mut parts = tag.split('"');
+        while let (Some(attrs), Some(value)) = (parts.next(), parts.next()) {
+            if !attrs
+                .split_ascii_whitespace()
+                .next_back()
+                .is_some_and(|a| a.eq_ignore_ascii_case("href="))
+                || !local(value)
+            {
+                continue;
+            }
+            if let Some(path) = decoded(value) {
+                paths.insert(path);
+            }
+        }
+    }
+    paths
+}
+
 fn relative_url(url: &str, prefix: &str, pages: &BTreeSet<String>) -> String {
     if !local(url) {
         return url.to_owned();
@@ -15,7 +57,7 @@ fn relative_url(url: &str, prefix: &str, pages: &BTreeSet<String>) -> String {
         .filter(|p| !p.is_empty())
         .unwrap_or(path);
     let mut result = format!("{prefix}{}", &path[1..]);
-    if pages.contains(path) {
+    if decoded(path).is_some_and(|decoded| pages.contains(&decoded)) {
         if path != "/" {
             result.push('/');
         }

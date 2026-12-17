@@ -721,6 +721,40 @@ fn inspect_links(site: Option<&Site>, ops: &[zidren_runtime::Op], hints: &mut bo
     Ok(())
 }
 
+pub(crate) fn install_sitemap(
+    site: &mut Site,
+    exclude: &BTreeSet<String>,
+    candidates: &BTreeSet<String>,
+) {
+    let mut urls = BTreeSet::new();
+    for path in candidates {
+        let Some((route, params)) = site.resolve(path) else {
+            continue;
+        };
+        if !site.templates.contains_key(route) || exclude.contains(route) || exclude.contains(path)
+        {
+            continue;
+        }
+        if let Some(url) = site.seo.route_url(route, &params) {
+            urls.insert(url);
+        }
+    }
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
+    );
+    for url in urls {
+        xml.push_str(&format!(
+            "  <url><loc>{}</loc></url>\n",
+            zidren_runtime::escape(&url)
+        ));
+    }
+    xml.push_str("</urlset>\n");
+    site.assets.insert(
+        "/sitemap.xml".into(),
+        ("application/xml; charset=utf-8".into(), xml.into_bytes()),
+    );
+}
+
 fn install_seo(site: &mut Site, config: SeoConfig, paths: &[String]) -> Result<()> {
     let base = config.site_url.trim_end_matches('/');
     ensure!(
@@ -756,35 +790,7 @@ fn install_seo(site: &mut Site, config: SeoConfig, paths: &[String]) -> Result<(
                 }
             }
         }
-        let mut urls = BTreeSet::new();
-        for path in candidates {
-            let Some((route, params)) = site.resolve(&path) else {
-                continue;
-            };
-            if !site.templates.contains_key(route)
-                || config.exclude.contains(route)
-                || config.exclude.contains(&path)
-            {
-                continue;
-            }
-            if let Some(url) = site.seo.route_url(route, &params) {
-                urls.insert(url);
-            }
-        }
-        let mut xml = String::from(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
-        );
-        for url in urls {
-            xml.push_str(&format!(
-                "  <url><loc>{}</loc></url>\n",
-                zidren_runtime::escape(&url)
-            ));
-        }
-        xml.push_str("</urlset>\n");
-        site.assets.insert(
-            "/sitemap.xml".into(),
-            ("application/xml; charset=utf-8".into(), xml.into_bytes()),
-        );
+        install_sitemap(site, &config.exclude, &candidates);
     }
     if config.robots && !site.assets.contains_key("/robots.txt") {
         ensure!(
