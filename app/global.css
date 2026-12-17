@@ -91,7 +91,8 @@ header nav a:hover,header nav a.active,footer a:hover{color:white}
 .card p{color:var(--dim)}
 footer.wrap{padding:26px 0;border-top:1px solid var(--line);color:#99999f;font-size:13px}
 html{scrollbar-gutter:stable}
-.docs-toggle,.docs-toggle+label{display:none}
+.docs-toggle,.docs-toggle+label,.docs-shade,.drawer-title{display:none}
+.docs-drawer{display:contents}
 .docs{display:grid;grid-template-columns:205px minmax(0,1fr) 174px;gap:5%;padding:42px 0 85px;min-height:84vh}
 .docs nav{position:sticky;top:117px;max-height:calc(100dvh - 142px);overflow:auto;font-size:14px;color:var(--dim);scrollbar-width:thin}
 .docs nav strong{display:block;color:white;margin:20px 0 6px;font-weight:570}
@@ -135,7 +136,7 @@ html:has(.docs){scroll-behavior:smooth}
 .docs-group summary::-webkit-details-marker{display:none}
 .chevron{margin-left:auto;flex:none;color:var(--dim);pointer-events:none}
 .docs-group summary .chevron{margin-right:8px}
-.docs-group[open] summary .chevron,.docs-toggle:checked+label .chevron{transform:rotate(180deg)}
+.docs-group[open] summary .chevron{transform:rotate(180deg)}
 .docs .docs-group a{display:flex;align-items:center;gap:10px}
 .docs-group summary img{flex:none}
 .docs-group a img{opacity:.68}
@@ -181,11 +182,23 @@ header nav{margin-left:36px;gap:20px}.card{padding:22px}
 .extra{display:none}
 .docs{display:block;padding-top:20px}.docs aside{margin-bottom:24px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 .docs-toggle{display:block;position:absolute;opacity:0;width:1px;height:1px}
-.docs-toggle+label{display:flex;align-items:center;justify-content:space-between;font-size:14px;cursor:pointer;padding:10px 0}
-.docs-toggle+label .chevron{margin-right:4px}
-.docs-toggle:focus-visible+label{outline:2px solid var(--orange);outline-offset:3px}
-.docs aside nav{display:none;position:static;max-height:60dvh;margin-top:12px}
-.docs-toggle:checked~nav{display:block}
+.docs-toggle+label{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer;padding:11px 0}
+.docs-toggle:focus-visible+label,.drawer-close:focus-visible{outline:2px solid var(--orange);outline-offset:3px}
+.docs-shade,.docs-drawer{position:fixed;inset:0;visibility:hidden}
+.docs-shade{display:block;z-index:40;background:#0009;opacity:0}
+.docs-drawer{display:flex;flex-direction:column;z-index:41;right:auto;width:min(86vw,340px);background:#101012;border-right:1px solid var(--line);transform:translateX(-100%)}
+.drawer-title{display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:600;padding:calc(10px + env(safe-area-inset-top)) 12px 10px 22px;border-bottom:1px solid var(--line)}
+.drawer-close{display:grid;place-items:center;width:44px;height:44px;cursor:pointer;color:#ddd}
+.docs aside nav{position:static;max-height:none;min-height:0;flex:1;overscroll-behavior:contain;padding:22px 14px calc(24px + env(safe-area-inset-bottom)) 22px}
+.docs aside a{padding-block:10px}
+.docs-group summary{min-height:40px}
+html:has(.docs-toggle:checked){overflow:hidden}
+.docs-toggle:checked~.docs-shade{visibility:visible;opacity:1}
+.docs-toggle:checked~.docs-drawer{visibility:visible;transform:none}
+@media(prefers-reduced-motion:no-preference){
+.docs-shade{transition:opacity .2s,visibility .2s}
+.docs-drawer{transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility .22s}
+}
 }
 @media(max-width:767px){
 header .wrap{height:62px}.brand{font-size:21px}.brand svg{width:24px;height:24px}header nav{margin-left:22px;gap:15px;font-size:13px}

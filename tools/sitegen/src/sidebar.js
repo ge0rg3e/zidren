@@ -1,11 +1,47 @@
 (() => {
   const nav = document.getElementById("docs-links");
+  const toggle = document.getElementById("docs-toggle");
+  const close = document.querySelector(".drawer-close");
+  const mobile = matchMedia("(max-width: 820px)");
+  const background = document.querySelectorAll("header, .docs > article, .toc, footer");
+  close.tabIndex = 0;
+  close.setAttribute("role", "button");
+
+  function syncDrawer() {
+    const open = mobile.matches && toggle.checked;
+    for (const element of background) element.inert = open;
+    toggle.checked = open;
+    toggle.tabIndex = open ? -1 : 0;
+    if (open) close.focus({ preventScroll: true });
+  }
+  toggle.addEventListener("change", () => {
+    syncDrawer();
+    if (!toggle.checked) toggle.focus({ preventScroll: true });
+  });
+  document.addEventListener("keydown", event => {
+    if (!mobile.matches) return;
+    if ((toggle.checked && event.key === "Escape") ||
+        (event.target === close && ["Enter", " "].includes(event.key)) ||
+        (event.target === toggle && event.key === "Enter")) {
+      event.preventDefault();
+      toggle.click();
+    }
+  });
+  function resetDrawer() {
+    toggle.checked = false;
+    syncDrawer();
+  }
+  mobile.addEventListener("change", resetDrawer);
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) resetDrawer();
+  });
+
   const key = "zidren.docs.sidebar";
   const groups = [...nav.querySelectorAll("details")];
   try {
     const saved = JSON.parse(sessionStorage.getItem(key));
     sessionStorage.removeItem(key);
-    if (saved?.path === location.pathname && nav.clientHeight) {
+    if (saved?.path === location.pathname && !mobile.matches) {
       for (const group of groups) {
         group.open = !saved.closed.includes(group.dataset.group);
       }

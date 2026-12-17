@@ -216,9 +216,11 @@ pub fn generate(root: &Path) -> Result<(), String> {
         let html = format!(
             "<zidren:head title={{{title}}} description={{{description}}} markdown=\"{raw}\" />\n\
 <main class=\"wrap docs\">\n\
-    <aside><input class=\"docs-toggle\" id=\"docs-toggle\" type=\"checkbox\" aria-controls=\"docs-links\" />\n\
-    <label for=\"docs-toggle\">Documentation menu<Chevron /></label>\n\
-    <nav id=\"docs-links\" aria-label=\"Documentation\" data-scroll-key=\"docs\">{sidebar}</nav></aside>\n\
+    <aside><input class=\"docs-toggle\" id=\"docs-toggle\" type=\"checkbox\" aria-label=\"Documentation menu\" aria-controls=\"docs-links\" />\n\
+    <label for=\"docs-toggle\"><svg aria-hidden=\"true\" width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"><path d=\"M3 5h18M3 12h18M3 19h12\" /></svg>Documentation menu</label>\n\
+    <label class=\"docs-shade\" for=\"docs-toggle\" aria-hidden=\"true\"></label>\n\
+    <div class=\"docs-drawer\"><div class=\"drawer-title\">Documentation<label for=\"docs-toggle\" class=\"drawer-close\" aria-label=\"Close menu\"><svg width=\"20\" height=\"20\" aria-hidden=\"true\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M5 5l14 14M19 5 5 19\" /></svg></label></div>\n\
+    <nav id=\"docs-links\" aria-label=\"Documentation\" data-scroll-key=\"docs\">{sidebar}</nav></div></aside>\n\
     <article class=\"min-w-0\">\n\
       <div class=\"tools flex gap-3 items-center flex-wrap\"><span class=\"mr-auto\">{group}</span><a href=\"{raw}\">.md <Arrow direction=\"up-right\" /></a></div>\n\
       {content}\n\
