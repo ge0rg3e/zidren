@@ -12,7 +12,7 @@ Run `zidren doctor` to check your setup. If your shell cannot find `zidren`, che
 
 ## Development build
 
-For [native realtime bindings](/docs/realtime.md), use a framework checkout that includes `examples/realtime/app/routes/socket/api.rs`. The published 0.4.0 example uses a custom router. From the framework repository root, install the CLI with the locked dependencies.
+For [native realtime bindings](/docs/realtime.md), use the [framework source](https://github.com/zidren-lab/zidren/tree/main) with `examples/realtime/app/routes/socket/api.rs`. From the framework repository root, install the CLI with the locked dependencies.
 
 ```sh
 cargo install --locked --path crates/zidren-cli

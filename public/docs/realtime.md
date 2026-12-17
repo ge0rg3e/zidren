@@ -2,7 +2,7 @@
 
 Use `websocket()` for two-way messages and `sse()` for a read-only feed. Declare them in a `.zidren` page and handle connections in `api.rs`. Zidren generates the browser code and manages each connection.
 
-**Development build required.** These bindings and Rust handlers were added after 0.4.0. Install the [development CLI](/docs/installation.md#development-build) from a checkout containing the native realtime example. If you use the published 0.4.0 CLI, follow the [0.4.0 example](https://github.com/zidren-lab/zidren/tree/v0.4.0/examples/realtime) instead.
+**Development build required.** Install the [development CLI](/docs/installation.md#development-build) to run the [native realtime example](https://github.com/zidren-lab/zidren/tree/main/examples/realtime). The page uses Zidren bindings for both connections.
 
 ## WebSockets and server-sent events
 
@@ -42,7 +42,6 @@ Use [hybrid or client rendering](/docs/pages.md#rendering-modes). Each binding t
   <p role="status">{chat.error} {feed.error}</p>
   <p>WebSocket <output>{chat.data}</output></p>
   <p>Server events <output>{feed.data}</output></p>
-  <a href="/progress" data-reload>Stream a report</a>
 </main>
 ```
 
@@ -131,29 +130,7 @@ Use `&HttpContext` for lightweight handlers or `&Context` for sessions and datab
 
 ## Streaming HTML
 
-For a report that takes time to generate, return the heading immediately and send the rest when it is ready. Click **Stream a report** in the example. The `data-reload` link opens `/progress` as a document. Escape user text with `zidren_actions::escape_html` before inserting it into HTML.
-
-**app/routes/progress/api.rs**
-
-```rust
-use zidren_actions::{HttpContext, Result, Stream, stream_html};
-
-pub fn stream(_ctx: &HttpContext) -> Result<Stream> {
-    Ok(stream_html(
-        "<!doctype html><title>Report</title><main><h1>Report</h1>",
-        |out| async move {
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            let _ = out.send("<p>Finished</p></main>".into()).await;
-        },
-    ))
-}
-```
-
-To inspect both chunks from a terminal, use the port printed by the server.
-
-```sh
-curl -N http://127.0.0.1:3000/progress
-```
+For a single progressive HTTP response, use a separate `stream` handler in `api.rs`. Return `zidren_actions::stream_html` and use a `data-reload` link to open the document. Escape user text with `zidren_actions::escape_html` before inserting it into HTML.
 
 ## Migrating from 0.4.0
 
