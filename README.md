@@ -6,24 +6,36 @@
 
   <p><strong>A full-stack Rust framework for building reactive web apps.</strong></p>
 
-  <a href="https://github.com/zidren-lab/zidren/blob/main/Cargo.toml"><img alt="Version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-ff5714?style=flat-square"></a>
-  <a href="https://rustup.rs/"><img alt="Rust 2024 edition" src="https://img.shields.io/badge/Rust-2024-343434?style=flat-square&amp;logo=rust"></a>
-  <a href="https://github.com/zidren-lab/zidren/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-25835b?style=flat-square"></a>
+<!-- prettier-ignore-start -->
 
-  <p>
-    <a href="https://github.com/zidren-lab/zidren/tree/main/docs">Documentation</a> &nbsp;&middot;&nbsp;
-    <a href="https://github.com/zidren-lab/zidren/tree/main/examples">Examples</a> &nbsp;&middot;&nbsp;
-    <a href="https://github.com/zidren-lab/zidren/tree/main/extensions/zidren-devtools">DevTools</a>
-  </p>
+[![Version](https://img.shields.io/badge/version-0.3.0-ff5714?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/Cargo.toml)
+[![Documentation](https://img.shields.io/badge/docs-guides-4270c5?style=flat-square)](docs/README.md)
+[![Rust](https://img.shields.io/badge/Rust-2024-343434?style=flat-square&logo=rust)](https://rustup.rs/)
+[![License](https://img.shields.io/badge/license-MIT-25835b?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/LICENSE)
+
+<!-- prettier-ignore-end -->
+
 </div>
 
 ## Features
 
-- **Reactive components** with local state, derived values and scoped CSS.
-- **File-based routing** with dynamic URLs and nested layouts.
-- **Flexible rendering** with server, client or hybrid mode per page.
-- **Rust backend** with typed server calls, forms, JSON APIs and authentication.
-- **Built-in tools** for live reload, formatting, testing and deployment.
+- Single-file `.zidren` components with reactive state, derived values and scoped CSS
+- File-based routing with nested layouts and dynamic URLs
+- Server, client or hybrid rendering for each page
+- [Typed Rust calls](docs/requests.md), form actions and JSON APIs
+- [Authentication](docs/auth.md), sessions and middleware
+- [Stripe payments](docs/payments.md) with one-time purchases, subscriptions and a customer portal
+- [Database access](docs/orm.md) with SQLite, PostgreSQL, MySQL or MariaDB
+- [Background jobs](docs/jobs.md), [scheduled tasks](docs/scheduler.md) and [file storage](docs/storage.md)
+- Live reload, automatic formatting and [integration tests](docs/testing.md)
+- [Deployment](docs/deployment.md) as a standalone executable or Docker image
+
+## Documentation
+
+- [User guide](docs/README.md)
+- [Components and routing](docs/components.md)
+- [Rust handlers and APIs](docs/full-stack.md)
+- [Editor setup](docs/editors.md) and [browser DevTools](extensions/zidren-devtools/README.md)
 
 ## Get started
 
@@ -33,7 +45,9 @@ Install [Rust and Cargo](https://rustup.rs/), then install the Zidren CLI from G
 cargo install --git https://github.com/zidren-lab/zidren.git --locked zidren
 ```
 
-## Create a project
+## Example
+
+Create a project and start the development server.
 
 ```sh
 zidren new my-app
@@ -51,11 +65,23 @@ Open [localhost:3000](http://127.0.0.1:3000/). Replace the contents of `app/rout
 <button onclick={() => count += 1}>Clicks: {count}</button>
 ```
 
-## How Zidren works
+### How it works
 
-- **Routes** follow the directory structure. Add `app/routes/about/page.zidren` to create `/about`.
-- **Components** combine markup, reactive state and scoped CSS in one `.zidren` file. In the counter above, changing `count` updates the button text.
-- **Rust handlers** live in a neighboring `server.rs`. Use them to load data and handle form submissions.
-- **Production builds** bundle the server and assets into a single executable. Run `zidren build` and find it in `dist/`.
+The file `app/routes/page.zidren` defines the home page. Clicking the button changes `count`, and Zidren updates the text in place. Add `app/routes/about/page.zidren` to create `/about`.
 
-Explore the [component guide](docs/components.md), [Rust handlers](docs/full-stack.md) or the [Studio example](examples/studio).
+For server-side logic, put a `server.rs` next to the page to load data or handle a form. Run `zidren build` to bundle the server and assets into one executable in `dist/`.
+
+### More examples
+
+- [Interactive components and navigation](examples/playground)
+- [Server, client and hybrid rendering](examples/rendering)
+- [Task manager with accounts and SQLite](examples/studio)
+- [Stripe Checkout and subscription management](examples/billing)
+- [Search and filtering](examples/catalog)
+- [Background jobs and retries](examples/jobs)
+
+Browse [all examples](https://github.com/zidren-lab/zidren/tree/main/examples).
+
+## License
+
+Zidren is licensed under the [MIT License](https://github.com/zidren-lab/zidren/blob/main/LICENSE).
