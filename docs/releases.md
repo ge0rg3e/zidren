@@ -28,4 +28,6 @@ Both paths check out the triggering commit and run the workspace tests. For rele
 
 After the registry indexes the release, check `cargo install zidren`, `zidren --version`, `zidren new demo` and `zidren upgrade --cli --check` in a fresh environment.
 
-Published versions are immutable. If a release stops partway through publication, check the registry for the versions already uploaded before retrying.
+Published versions are immutable. Resume a partial release from the same package sources and version. The script checks the crates.io index and skips versions already published. Use `python scripts/release.py --dry-run` to preview the remaining uploads without publishing.
+
+When crates.io returns HTTP 429 with a retry time, the script waits until five seconds after that time and checks the index again. It stops if the next retry would be more than two hours after the start of publication. Other errors stop the workflow immediately.

@@ -1,11 +1,17 @@
 """Build self-contained Cargo packages in a disposable workspace (Python 3.11+)."""
 import argparse
+from email.utils import parsedate_to_datetime
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
+import time
 import tomllib
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -65,9 +71,60 @@ def stage(dest):
     return version
 
 
+def is_published(name, version):
+    # All Zidren package names use the four-or-more character sparse index layout.
+    url = f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}"
+    try:
+        with urlopen(url, timeout=30) as response:
+            for line in response:
+                entry = json.loads(line)
+                if entry["vers"] == version:
+                    if entry["yanked"]:
+                        raise RuntimeError(f"{name} {version} was yanked")
+                    return True
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+    return False
+
+
+def publish(workspace, version, env, dry_run):
+    names = sorted(tomllib.loads(path.read_text(encoding="utf-8"))["package"]["name"]
+                   for path in workspace.glob("crates/*/Cargo.toml"))
+    deadline = time.time() + 7200
+    while True:
+        command = ["cargo", "publish", "--workspace", "--locked"]
+        existing = [name for name in names if is_published(name, version)]
+        if existing:
+            print(f"Already published at {version}: {', '.join(existing)}", flush=True)
+        if len(existing) == len(names):
+            return
+        for name in existing:
+            command.extend(["--exclude", name])
+        if dry_run:
+            command.append("--dry-run")
+        retry_at = None
+        with subprocess.Popen(command, cwd=workspace, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors="replace") as cargo:
+            for line in cargo.stdout:
+                print(line, end="", flush=True)
+                match = re.search(r"status 429 .*?try again after (.+? GMT)", line)
+                if match:
+                    retry_at = parsedate_to_datetime(match[1]).timestamp() + 5
+        if cargo.returncode == 0:
+            return
+        now = time.time()
+        if dry_run or not retry_at or not now < retry_at <= deadline:
+            raise SystemExit(cargo.returncode)
+        print(f"Rate limited. Rechecking the registry in {retry_at - now:.0f}s.", flush=True)
+        time.sleep(retry_at - now)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--publish", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--publish", action="store_true")
+    mode.add_argument("--dry-run", action="store_true", help="Simulate publishing missing crates")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--tag")
     source.add_argument("--workspace-version", action="store_true",
@@ -81,8 +138,11 @@ def main():
         if args.publish and not (args.tag or args.workspace_version):
             parser.error("Choose --tag or --workspace-version when publishing")
         env = dict(os.environ, CARGO_TARGET_DIR=str(ROOT / "target/release-check"))
-        subprocess.run(["cargo", "publish" if args.publish else "package",
-                        "--workspace", "--locked"], cwd=workspace, env=env, check=True)
+        if args.publish or args.dry_run:
+            publish(workspace, version, env, args.dry_run)
+        else:
+            subprocess.run(["cargo", "package", "--workspace", "--locked"],
+                           cwd=workspace, env=env, check=True)
 
 
 if __name__ == "__main__":

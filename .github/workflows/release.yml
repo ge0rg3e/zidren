@@ -20,6 +20,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - run: rustup update stable && rustup default stable
+      - run: python3 -m unittest discover -s tests -p test_release.py
       - run: cargo test --workspace --locked
       - name: Publish the verified workspace in dependency order
         env:
