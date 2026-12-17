@@ -1,9 +1,8 @@
 # Editing Zidren files
 
-Zed and VS Code use the same Rust language server. Install the CLI from the repository root, then check that the editor's terminal can find the command.
+Zed and VS Code use the same Rust language server. Install the [Zidren CLI](../README.md#get-started), then check that the editor's terminal can find the command.
 
 ```sh
-cargo install --locked --path crates/zidren-cli
 zidren lsp --help
 ```
 

@@ -9,10 +9,17 @@ Zidren is an experimental full-stack Rust framework with single-file components.
 
 ## Get started
 
-Install stable Rust, Cargo and your platform's native build tools. From a checkout of this repository run
+Install current stable Rust, Cargo and your platform's native build tools. For a published release, install the CLI from crates.io with
 
 ```sh
-cargo install --locked --path crates/zidren-cli
+cargo install zidren
+```
+
+Until the first release is published, run `cargo install --locked --path crates/zidren-cli` from the repository root. If Cargo reports that the old `zidren-cli` installation already owns the binary, add `--force` to replace it.
+
+Create an application and start the development server
+
+```sh
 zidren doctor
 zidren new my-app
 cd my-app
@@ -31,7 +38,11 @@ Run `zidren upgrade --dry-run` inside the application to validate templates and 
 
 The last configuration backup lives in `.zidren/upgrade.toml`. Use `zidren upgrade --rollback` before editing the upgraded file. Rollback restores only the configuration. Database migrations and CLI installation are separate operations.
 
+Use `zidren upgrade --cli --check` to check crates.io for a newer CLI. Run `zidren upgrade --cli` to install it or `zidren upgrade --cli --version 0.3.0` to select a published version. The CLI refuses downgrades. Run `zidren upgrade` inside each project afterwards.
+
 To compare the running CLI with a trusted source checkout use `zidren upgrade --cli /path/to/zidren --check`. Omit `--check` to rebuild and install the checkout with Cargo. This also supports unreleased changes with the same version. An older CLI without this command needs the installation command above.
+
+Maintainers can follow the [release guide](docs/releases.md) to verify and publish packages.
 
 ### Upgrading from 0.2
 
