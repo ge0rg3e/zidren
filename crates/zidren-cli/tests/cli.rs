@@ -17,6 +17,29 @@ fn write(root: &Path, name: &str, text: &str) {
     fs::write(file, text).unwrap();
 }
 #[test]
+fn test_generator_and_discovery_protect_project_files() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "zidren.toml", "name='Test'");
+    write(root, "app/routes/page.zidren", "<p>Hello</p>");
+    let missing = run(root, &["test"]);
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("zidren make test"));
+    assert!(!run(root, &["make", "test", "../escape"]).status.success());
+    assert!(run(root, &["make", "test", "home"]).status.success());
+    let path = root.join("tests/home.rs");
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .contains("TestApp::new()")
+    );
+    fs::write(&path, "// user test").unwrap();
+    assert!(!run(root, &["make", "test", "home"]).status.success());
+    assert_eq!(fs::read_to_string(path).unwrap(), "// user test");
+    assert!(!run(root, &["test", "--list", "--watch"]).status.success());
+}
+
+#[test]
 fn auth_is_built_in_and_actions_are_scoped_to_the_template_graph() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
@@ -172,6 +195,7 @@ fn scaffold_checks_and_refuses_to_overwrite() {
     assert!(zidren::config(&root).unwrap().navigation);
     assert!(run(&root, &["check"]).status.success());
     assert!(root.join("public/zidren.svg").is_file());
+    assert!(root.join("tests/home.rs").is_file());
     write(
         &root,
         "app/routes/page.zidren",
