@@ -10,7 +10,7 @@
 <!-- prettier-ignore-start -->
 
 [![Version](https://img.shields.io/badge/version-0.3.0-ff5714?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/Cargo.toml)
-[![Documentation](https://img.shields.io/badge/docs-guides-4270c5?style=flat-square)](docs/README.md)
+[![Documentation](https://img.shields.io/badge/docs-guides-4270c5?style=flat-square)](https://zidren-lab.github.io/website/)
 [![Rust](https://img.shields.io/badge/Rust-2024-343434?style=flat-square&logo=rust)](https://rustup.rs/)
 [![License](https://img.shields.io/badge/license-MIT-25835b?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/LICENSE)
 
@@ -35,7 +35,7 @@
 
 ## Documentation
 
-- [User guide](docs/README.md)
+- [User guide](https://zidren-lab.github.io/website/)
 - [Components and routing](docs/components.md)
 - [Rust handlers and APIs](docs/full-stack.md)
 - [Editor setup](docs/editors.md) and [browser DevTools](extensions/zidren-devtools/README.md)
