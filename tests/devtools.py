@@ -52,6 +52,7 @@ def main():
         expect(panel.locator(".row").filter(has_text="<Card")).to_have_count(3)
         app.goto("about:blank")
         expect(panel.locator("#reason")).to_contain_text("Zidren was not detected")
+        expect(panel.locator("#notice img")).to_have_js_property("naturalWidth", 128)
         expect(panel.locator("#tree")).to_be_hidden()
         expect(panel.locator("aside")).to_be_hidden()
         app.set_content('<button data-zidren-b="1">Add</button>')
