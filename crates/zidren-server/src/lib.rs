@@ -94,7 +94,7 @@ impl Site {
             templates: &self.templates,
             params,
         };
-        renderer.fragment_for(
+        renderer.render_fragment(
             route,
             "",
             self.layouts
@@ -104,6 +104,7 @@ impl Site {
             data,
             self.render_modes.get(route).copied().unwrap_or_default(),
             query,
+            self.dev_revision.is_some(),
         )
     }
 

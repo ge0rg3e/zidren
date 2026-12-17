@@ -3,22 +3,6 @@ function watchDev(version, navigation) {
   loadScripts([]);
   const events = new EventSource("/_zidren/events");
   let overlay, controller;
-  const tools = window.__zidrenDevtools ??= { state: {}, requests: [], components: [] };
-  const originalFetch = window.fetch;
-  window.fetch = async (...args) => {
-    const started = performance.now();
-    try {
-      const response = await originalFetch(...args);
-      tools.requests.unshift({ method: args[1]?.method || "GET", url: String(args[0]), status: response.status, ms: Math.round(performance.now() - started) });
-      tools.requests.splice(20);
-      return response;
-    } catch (error) {
-      tools.requests.unshift({ method: args[1]?.method || "GET", url: String(args[0]), error: String(error), ms: Math.round(performance.now() - started) });
-      tools.requests.splice(20);
-      throw error;
-    }
-  };
-
   function report(message) {
     overlay?.remove();
     if (!message) return;
@@ -69,7 +53,6 @@ function watchDev(version, navigation) {
         throw Error(doc.querySelector("pre")?.textContent || text.slice(0, 1000));
       }
       const page = await response.json();
-      if (page.components) tools.components = page.components;
       if (signal.aborted || page.revision !== revision) return;
       if (queue !== actions || url !== location.href || document.documentElement.hasAttribute("aria-busy")) continue;
       if (page.navigation !== navigation) {
@@ -111,4 +94,159 @@ function watchDev(version, navigation) {
       if (!signal.aborted) report(error.message);
     });
   };
+}
+
+// Called from the development copy of mount before the first reactive effect.
+function inspectMount(program, get, set, flush, change) {
+  window.__zidrenDevtools?.dispose?.();
+  if (Object.getOwnPropertyDescriptor(window, "$n")?.get?.zidren) delete window.$n;
+  const locals = new WeakMap(), ids = new WeakMap();
+  const listenersId = performance.timeOrigin + performance.now();
+  let next = 1, nodes = new Map(), picked, highlight, picker;
+  const secret = /password|secret|token|csrf|cookie|authorization|nonce/i;
+  const safe = (key, value) => secret.test(key) ? "[hidden]" :
+    Array.isArray(value) ? value.slice(0, 60).map(v => safe("", v)) :
+    value && typeof value === "object" ? "[object]" :
+    typeof value === "string" ? value.slice(0, 500) : value;
+
+  function snapshot() {
+    const tree = [], stack = [];
+    nodes = new Map();
+    function add(node, kind, name, attrs = []) {
+      if (!ids.has(node)) ids.set(node, next++);
+      const id = ids.get(node);
+      const entry = { id, kind, name, attrs, parent: stack.at(-1)?.id, events: [] };
+      tree.push(entry);
+      nodes.set(id, { node, entry });
+      return entry;
+    }
+    function visit(parent, scope) {
+      let row = scope;
+      const depth = stack.length;
+      for (const node of parent.childNodes) {
+        if (tree.length >= 5000) break;
+        if (node.nodeType === 8) {
+          if (locals.has(node)) row = locals.get(node) || scope;
+          if (node.data === "/zd") {
+            if (stack.length > depth) stack.pop();
+            continue;
+          }
+          if (!/^zd:\d+$/.test(node.data)) continue;
+          const op = program[Number(node.data.slice(3))];
+          if (op?.[0] !== "inspect") continue;
+          const [, source, props, refs] = op;
+          const name = source.startsWith("/") ? "App" : source.startsWith("@") ? "Layout" : source;
+          const item = add(node, "component", name);
+          item.source = source;
+          const read = evaluator(program, id => program[id][0] === "local" ?
+            (row?.get(id)?.value ?? program[id][2]) : get(id));
+          function value(key, expr) {
+            try { return safe(key, read(expr)); } catch { return "[unavailable]"; }
+          }
+          item.attrs = Object.entries(props).map(([k, expr]) => [k, value(k, expr)]);
+          item.state = Object.entries(refs).map(([k, id]) => [
+            k, value(k, ["ref", id]), !secret.test(k) && ["state","local"].includes(program[id][0])
+          ]);
+          Object.assign(nodes.get(item.id), { refs, row });
+          stack.push(item);
+        } else if (node.nodeType === 3 && node.data.trim()) {
+          add(node, "text", node.data.trim().slice(0, 300));
+        } else if (node.nodeType === 1 && !node.matches("script,style,template,link,[data-zidren-diagnostic]")) {
+          const attrs = [...node.attributes].filter(a => !a.name.startsWith("data-zidren-")
+            && !secret.test(a.name) && !["value","srcdoc"].includes(a.name))
+            .map(a => [a.name, safe(a.name, /^(href|src|action)$/.test(a.name) ? a.value.split(/[?#]/)[0] : a.value)]);
+          const item = add(node, "element", node.localName, attrs);
+          const owner = stack.findLast(n => n.kind === "component");
+          for (const binding of node.dataset.zidrenB?.split(" ") || []) {
+            const [kind, event] = program[binding] || [];
+            if (kind !== "event") continue;
+            item.events.push(event);
+            if (owner && !owner.events.includes(event)) owner.events.push(event);
+          }
+          stack.push(item);
+          visit(node, row);
+          stack.pop();
+        }
+      }
+      stack.length = depth;
+    }
+    visit(document.body);
+    const selection = picked && ids.get(picked);
+    picked = null;
+    return { tree, selection, mount: listenersId, route: location.pathname, picking: !!picker, truncated: tree.length >= 5000 };
+  }
+
+  function paint(id) {
+    highlight?.remove();
+    const target = nodes.get(id)?.node;
+    if (!target?.isConnected) return;
+    const range = document.createRange();
+    range.selectNode(target);
+    if (target.nodeType === 8) {
+      let depth = 1;
+      for (let n = target.nextSibling; n; n = n.nextSibling) {
+        if (n.nodeType !== 8) continue;
+        if (n.data.startsWith("zd:")) depth++;
+        if (n.data === "/zd" && !--depth) { range.setEndBefore(n); break; }
+      }
+    }
+    const box = range.getBoundingClientRect();
+    highlight = document.createElement("div");
+    highlight.style.cssText = "position:fixed;pointer-events:none;z-index:2147483647;background:#4285f43d;outline:1px solid #4285f4";
+    Object.assign(highlight.style, { left: box.x+"px", top: box.y+"px", width: box.width+"px", height: box.height+"px" });
+    document.documentElement.append(highlight);
+    const overlay = highlight;
+    setTimeout(() => overlay.remove(), 1800);
+  }
+  function stop() {
+    picker?.abort();
+    picker = null;
+    paint();
+  }
+  window.__zidrenDevtools = {
+    locals, snapshot, paint, dispose: stop,
+    select(id) {
+      const current = nodes.get(id);
+      if (!current || ("$n" in window && !Object.getOwnPropertyDescriptor(window, "$n")?.get?.zidren)) return;
+      const getter = () => current.entry.kind === "component" ?
+        nodes.get(id)?.entry : current.node;
+      getter.zidren = true;
+      Object.defineProperty(window, "$n", { configurable: true, get: getter });
+    },
+    pick(enabled) {
+      stop();
+      if (!enabled) return;
+      picker = new AbortController();
+      const options = { capture: true, signal: picker.signal };
+      document.addEventListener("pointermove", e => paint(ids.get(e.target)), options);
+      document.addEventListener("click", e => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        picked = e.target;
+        stop();
+      }, options);
+      document.addEventListener("keydown", e => { if (e.key === "Escape") stop(); }, options);
+      const active = picker;
+      setTimeout(() => { if (picker === active) stop(); }, 15000);
+    },
+    edit(id, key, value) {
+      const current = nodes.get(id);
+      if (!current?.node.isConnected || !current.entry.state?.some(([k,,editable]) => k === key && editable)) return false;
+      const binding = current.refs[key];
+      const local = current.row?.get(binding);
+      const old = local ? local.value : get(binding);
+      if (typeof value !== typeof old || !["boolean","string","number"].includes(typeof old)
+          || typeof old === "number" && !Number.isSafeInteger(value)) return false;
+      if (local) change(local,value);
+      else set(binding, value);
+      flush();
+      return true;
+    }
+  };
+}
+
+function inspectRow(row) {
+  const { locals } = window.__zidrenDevtools;
+  locals.set(row.start, row.locals);
+  locals.set(row.end, null);
 }

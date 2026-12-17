@@ -506,6 +506,20 @@ impl Renderer<'_> {
         mode: RenderMode,
         query: &Query,
     ) -> Result<Fragment> {
+        self.render_fragment(name, slot, layouts, data, mode, query, false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_fragment(
+        &self,
+        name: &str,
+        slot: &str,
+        layouts: &[String],
+        data: ParamsData,
+        mode: RenderMode,
+        query: &Query,
+        inspect: bool,
+    ) -> Result<Fragment> {
         let session = Session {
             auth: data.get("$auth").cloned().zip(data.get("form").cloned()),
             templates: self.templates,
@@ -516,6 +530,7 @@ impl Renderer<'_> {
         };
         let mut client = Client::default();
         client.fragment.mode = mode;
+        client.inspect = inspect && mode != RenderMode::Server;
         let mut html = session.template(
             name,
             Scope {
@@ -587,6 +602,19 @@ impl Session<'_> {
             .templates
             .get(name)
             .ok_or_else(|| format!("Missing template {name}"))?;
+        // Numeric boundaries survive slot composition and client-side list cloning.
+        let marker = client.inspect.then(|| {
+            let id = client.push(serde_json::json!(["inspect", name, {}, {}]));
+            html.html.push_str(&format!("<!--zd:{id}-->"));
+            id
+        });
+        if let Some(id) = marker
+            && depth > 0
+        {
+            for (key, binding) in &scope.refs {
+                client.fragment.program[id][2][key] = serde_json::json!(["ref", binding]);
+            }
+        }
         let mut frame = Frame {
             renderer: self,
             inherited_form,
@@ -598,6 +626,25 @@ impl Session<'_> {
         frame
             .run(ops, &mut scope, &mut html)
             .map_err(|e| format!("{name}: {e}"))?;
+        if let Some(id) = marker {
+            let info = &mut client.fragment.program[id];
+            for op in ops {
+                match op {
+                    Op::State(k, _) | Op::Shared(k, ..) | Op::Let(k, _) => {
+                        if let Some(binding) = scope.refs.get(k) {
+                            info[3][k] = serde_json::json!(binding);
+                        }
+                    }
+                    Op::MutableProp(k, _) | Op::DefaultProp(k, _) => {
+                        if let Some(binding) = scope.refs.get(k) {
+                            info[2][k] = serde_json::json!(["ref", binding]);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            html.html.push_str("<!--/zd-->");
+        }
         Ok(html)
     }
 }
@@ -1099,9 +1146,6 @@ impl Frame<'_, '_> {
                     }
                 }
                 Op::Component(name, props, children) => {
-                    if mode != RenderMode::Server {
-                        self.client.fragment.components.push(name.clone());
-                    }
                     let mut inner = Slots::default();
                     // The script is the only place that declares template bindings.
                     // Children read the caller's scope and loops create their own.
@@ -1154,13 +1198,30 @@ impl Frame<'_, '_> {
                         };
                         props_scope.values.insert(key.clone(), value);
                     }
-                    markup.append(&self.renderer.template(
+                    let start = self.client.fragment.program.len();
+                    let component = self.renderer.template(
                         name,
                         props_scope,
                         &inner,
                         self.depth + 1,
                         self.client,
-                    )?);
+                    )?;
+                    if self.client.inspect {
+                        // Never serialize loader objects or unbound server expressions.
+                        let info = &mut self.client.fragment.program[start];
+                        for (key, prop) in props {
+                            if !info[2][key].is_null() {
+                                continue;
+                            }
+                            info[2][key] = match prop {
+                                Prop::Read(Expr::Lit(v)) | Prop::Initial(Expr::Lit(v)) => {
+                                    serde_json::json!(["lit", client::literal(v).ok()])
+                                }
+                                _ => serde_json::json!(["lit", "<static>"]),
+                            };
+                        }
+                    }
+                    markup.append(&component);
                 }
             }
         }
@@ -1170,6 +1231,55 @@ impl Frame<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inspector_is_opt_in() {
+        let templates = Templates::from([
+            (
+                "/".into(),
+                vec![Op::Component("Counter".into(), vec![], vec![])],
+            ),
+            (
+                "Counter".into(),
+                vec![Op::State("count".into(), Expr::Lit(Value::Num(1)))],
+            ),
+        ]);
+        let renderer = Renderer {
+            templates: &templates,
+            params: &Default::default(),
+        };
+        for mode in [RenderMode::Hybrid, RenderMode::Client] {
+            let render = |enabled| {
+                renderer
+                    .render_fragment(
+                        "/",
+                        "",
+                        &[],
+                        Default::default(),
+                        mode,
+                        &Query::default(),
+                        enabled,
+                    )
+                    .unwrap()
+            };
+            let prod = render(false);
+            let payload = prod.payload("").to_string();
+            for text in [payload, prod.page(None, None, true)] {
+                for marker in [
+                    "<!--zd:",
+                    "__zidrenDevtools",
+                    "inspectMount",
+                    r#""inspect""#,
+                ] {
+                    assert!(!text.contains(marker));
+                }
+            }
+            let dev = render(true);
+            assert_eq!(dev.program[1][1], "Counter");
+            assert_eq!(dev.program[1][3]["count"], 2);
+            assert!(dev.development(true, 1).contains("window.__zidrenDevtools"));
+        }
+    }
+
     #[test]
     fn escape_html() {
         assert_eq!(escape("<>&\"'"), "&lt;&gt;&amp;&quot;&#39;")
