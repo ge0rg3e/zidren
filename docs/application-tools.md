@@ -143,7 +143,6 @@ Use hybrid or client rendering for live bindings. Both paths must be fixed, root
   <p role="status">{chat.error} {feed.error}</p>
   <p>WebSocket <output>{chat.data}</output></p>
   <p>Server events <output>{feed.data}</output></p>
-  <a href="/progress" data-reload>Stream a report</a>
 </main>
 ```
 
@@ -193,25 +192,7 @@ A route accepts one GET handler among `get`, `websocket`, `sse` and `stream`. Zi
 
 The WebSocket handshake requires a matching browser origin. Text messages are limited to 64 KiB. The example also limits connection attempts in [middleware](../examples/realtime/app/middleware.rs) and discards blank or oversized announcements. The filter runs on the async worker, so keep it short and avoid blocking I/O.
 
-### Stream an HTML response
-
-Use a native link with `data-reload` to open a streamed document. Escape user text with `zidren_actions::escape_html` before sending it.
-
-**app/routes/progress/api.rs**
-
-```rust
-use zidren_actions::{HttpContext, Result, Stream, stream_html};
-
-pub fn stream(_ctx: &HttpContext) -> Result<Stream> {
-    Ok(stream_html(
-        "<!doctype html><title>Report</title><main><h1>Report</h1>",
-        |out| async move {
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            let _ = out.send("<p>Finished</p></main>".into()).await;
-        },
-    ))
-}
-```
+For progressive HTML responses, define a separate `stream` handler in `api.rs` and return `zidren_actions::stream_html`.
 
 For custom Axum integrations the existing `app/realtime.rs` router remains available. Those low-level routes run outside the usual Zidren middleware and session pipeline and need their own access checks.
 

@@ -1,5 +1,6 @@
 """End-to-end API specification, typed paths, forms and prerendered pages."""
 from pathlib import Path
+from http.client import HTTPConnection
 import os
 import subprocess
 import json
@@ -42,6 +43,19 @@ pub fn get(_: &HttpContext) -> Result<Data> {
 }
 pub fn call(_: &HttpContext, count:i32) -> Result<Data> {Ok(json!(count))}
 """)
+save("app/routes/progress/api.rs", """
+use zidren_actions::{HttpContext, Result, Stream, stream_html};
+
+pub fn stream(_ctx: &HttpContext) -> Result<Stream> {
+    Ok(stream_html(
+        "<!doctype html><title>Report</title><main><h1>Report</h1>",
+        |out| async move {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let _ = out.send("<p>Finished</p></main>".into()).await;
+        },
+    ))
+}
+""")
 subprocess.run(["zidren","build"],cwd=root,check=True)
 exe = root/"dist"/("zidren-app.exe" if os.name == "nt" else "zidren-app")
 with serve([exe],root) as port, sync_playwright() as pw:
@@ -52,6 +66,12 @@ with serve([exe],root) as port, sync_playwright() as pw:
     assert b"SwaggerUIBundle" in read(port,"/swagger")
     assert b"Hello" in read(port,"/about")
     assert b"/api/items/a%20b" in read(port,"/api/items/1")
+    conn = HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("GET", "/progress")
+    response = conn.getresponse()
+    assert response.chunked and response.read(15) == b"<!doctype html>"
+    assert response.read().endswith(b"<p>Finished</p></main>")
+    conn.close()
     browser = pw.chromium.launch()
     page = browser.new_page()
     page.goto(f"http://127.0.0.1:{port}/")

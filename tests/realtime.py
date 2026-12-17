@@ -1,7 +1,6 @@
 """Build examples/realtime first, then run this test."""
 import os
 from pathlib import Path
-from http.client import HTTPConnection
 from playwright.sync_api import sync_playwright, expect
 from smoke import serve
 
@@ -43,9 +42,3 @@ with serve([exe], root) as port, sync_playwright() as pw:
     page.wait_for_function("clients.every(c => c.readyState === c.CLOSED)")
     assert not errors, errors
     browser.close()
-    conn = HTTPConnection("127.0.0.1", port, timeout=5)
-    conn.request("GET", "/progress")
-    response = conn.getresponse()
-    assert response.chunked and response.read(15) == b"<!doctype html>"
-    assert response.read().endswith(b"<p>Finished</p></main>")
-    conn.close()

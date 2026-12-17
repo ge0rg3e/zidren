@@ -18,5 +18,4 @@
   <p role="status">{chat.error} {feed.error}</p>
   <p>WebSocket <output>{chat.data}</output></p>
   <p>Server events <output>{feed.data}</output></p>
-  <a href="/progress" data-reload>Stream a report</a>
 </main>
