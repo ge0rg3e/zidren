@@ -263,7 +263,6 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut sources = BTreeMap::new();
     let mut graph = BTreeMap::new();
     let routes = root.join("app/routes");
-    let mut hints = false;
     let mut backend =
         root.join("app/middleware.rs").exists() || root.join("app/realtime.rs").exists();
     let components = root.join("app/components");
@@ -295,7 +294,6 @@ pub fn load(root: &Path) -> Result<Site> {
                 .is_none(),
             "Duplicate component {name}"
         );
-        hints |= src.contains("prefetch=");
         sources.insert(name.to_owned(), (file, src));
     }
     let mut page_dirs = BTreeMap::new();
@@ -360,7 +358,6 @@ pub fn load(root: &Path) -> Result<Site> {
         } else {
             source
         };
-        hints |= source.contains("prefetch=");
         ensure!(
             signature(&file, &source)?.is_empty(),
             "{file}: route files cannot require props"
@@ -616,10 +613,10 @@ pub fn load(root: &Path) -> Result<Site> {
             site.assets.insert(path.into(), (mime.into(), bytes));
         }
     }
-    if config.strict_links {
-        for (file, ops) in &site.templates {
-            check_links(&site, ops).with_context(|| format!("Invalid link in {file}"))?;
-        }
+    let mut hints = false;
+    for (file, ops) in &site.templates {
+        inspect_links(config.strict_links.then_some(&site), ops, &mut hints)
+            .with_context(|| format!("Invalid link in {file}"))?;
     }
     let strategy = config
         .navigation_options
@@ -692,13 +689,15 @@ pub fn load(root: &Path) -> Result<Site> {
     Ok(site)
 }
 
-fn check_links(site: &Site, ops: &[zidren_runtime::Op]) -> Result<()> {
+fn inspect_links(site: Option<&Site>, ops: &[zidren_runtime::Op], hints: &mut bool) -> Result<()> {
     use zidren_runtime::{Expr, Op, Value};
     for op in ops {
         match op {
+            Op::Attr(name, _) if name.eq_ignore_ascii_case("prefetch") => *hints = true,
             Op::Attr(name, Expr::Lit(Value::Text(url)))
                 if name == "href" && url.starts_with('/') && !url.starts_with("//") =>
             {
+                let Some(site) = site else { continue };
                 let path = zidren_router::decode(url.split(['?', '#']).next().unwrap())
                     .context("Invalid link path")?;
                 ensure!(
@@ -707,13 +706,13 @@ fn check_links(site: &Site, ops: &[zidren_runtime::Op]) -> Result<()> {
                 );
             }
             Op::Each { body, empty, .. } | Op::If(_, body, empty) | Op::Boundary(body, empty) => {
-                check_links(site, body)?;
-                check_links(site, empty)?;
+                inspect_links(site, body, hints)?;
+                inspect_links(site, empty, hints)?;
             }
-            Op::Slot(_, body) | Op::Select { body, .. } => check_links(site, body)?,
+            Op::Slot(_, body) | Op::Select { body, .. } => inspect_links(site, body, hints)?,
             Op::Component(_, _, slots) => {
                 for (_, body) in slots {
-                    check_links(site, body)?;
+                    inspect_links(site, body, hints)?;
                 }
             }
             _ => {}
@@ -923,6 +922,23 @@ mod tests {
         assert!(page.html.contains("Hello</strong>") && page.html.contains("&#123;&#125;"));
         fs::write(&file, "[Bad](/missing)").unwrap();
         assert!(load(root).is_err());
+    }
+
+    #[test]
+    fn prefetch_examples_do_not_enable_navigation_scripts() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("app/routes")).unwrap();
+        fs::write(root.join("zidren.toml"), "name='Docs'\nrender='server'").unwrap();
+        let page = root.join("app/routes/page.zidren");
+        fs::write(&page, r#"<code>prefetch="hover"</code>"#).unwrap();
+        assert!(load(root).unwrap().hints.is_empty());
+        fs::write(
+            &page,
+            r#"{#if true}<a href="/news" prefetch="hover">News</a>{/if}"#,
+        )
+        .unwrap();
+        assert!(!load(root).unwrap().hints.is_empty());
     }
 
     #[test]
