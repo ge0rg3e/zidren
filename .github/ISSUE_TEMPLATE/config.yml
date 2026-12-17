@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a question
+    url: https://github.com/zidren-lab/zidren/discussions/categories/q-a
+    about: Get help with building an application in Zidren.
+  - name: Discuss an idea
+    url: https://github.com/zidren-lab/zidren/discussions/categories/ideas
+    about: Explore a design or workflow before proposing a change.

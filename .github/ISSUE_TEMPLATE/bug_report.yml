@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a reproducible problem with Zidren.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Remove credentials, tokens and personal data. Keep vulnerability details out of public issues.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the Zidren version or commit, operating system, Rust version and browser if relevant.
+      placeholder: Paste the output of zidren doctor and add your OS.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      description: Include a minimal example, the commands you ran and any relevant configuration.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include the relevant error message or a screenshot if possible.
+    validations:
+      required: true
