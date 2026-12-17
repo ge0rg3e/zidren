@@ -66,6 +66,26 @@ fn relative(base: &Path, path: &Path) -> Result<String> {
         .replace('\\', "/"))
 }
 
+pub(crate) fn public_route(dir: &str) -> Result<String> {
+    let mut parts = Vec::new();
+    for part in dir.split('/') {
+        if let Some(group) = part.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+            ensure!(
+                !group.is_empty()
+                    && group
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')),
+                "Invalid route group {part}"
+            );
+        } else {
+            parts.push(part);
+        }
+    }
+    let route = format!("/{}", parts.join("/"));
+    validate_pattern(&route)?;
+    Ok(route)
+}
+
 fn validate_pattern(route: &str) -> Result<()> {
     let mut seen = BTreeSet::new();
     for segment in route.split('/') {
@@ -164,11 +184,11 @@ pub fn load(root: &Path) -> Result<Site> {
         );
         sources.insert(name.to_owned(), (file, src));
     }
+    let mut page_dirs = BTreeMap::new();
     let mut contracts = Contracts::default();
     for path in files(&routes)? {
         if path.ends_with("api.rs") {
-            let route = format!("/{}", relative(&routes, path.parent().unwrap())?);
-            validate_pattern(&route)?;
+            let route = public_route(&relative(&routes, path.parent().unwrap())?)?;
             ensure!(
                 !matches!(route.as_str(), "/_zidren/events" | "/_zidren/csrf"),
                 "Reserved API route {route}"
@@ -186,8 +206,8 @@ pub fn load(root: &Path) -> Result<Site> {
         let dir = filename.rsplit_once('/').map_or("", |(dir, _)| dir);
         let key = match filename.rsplit('/').next().unwrap() {
             "page.zidren" => {
-                let route = format!("/{dir}");
-                validate_pattern(&route)?;
+                let route = public_route(dir)?;
+                page_dirs.insert(route.clone(), dir.to_owned());
                 site.routes.push(route.clone());
                 route
             }
@@ -297,7 +317,7 @@ pub fn load(root: &Path) -> Result<Site> {
                 .filter(|k| matches!(k.as_str(), "404" | "500")),
         )
     {
-        let mut dir = path.strip_prefix('/').unwrap_or("");
+        let mut dir = page_dirs.get(path).map(String::as_str).unwrap_or("");
         let mut layouts = vec![];
         loop {
             let key = format!("@{dir}");

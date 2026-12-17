@@ -117,7 +117,11 @@ fn folder(root: &Path, route: &str) -> Result<PathBuf> {
         let valid = if let Some(key) = part.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
             identifier(key) && !key.as_bytes()[0].is_ascii_digit()
         } else {
-            identifier(&part.replace('-', "_"))
+            let name = part
+                .strip_prefix('(')
+                .and_then(|s| s.strip_suffix(')'))
+                .unwrap_or(part);
+            identifier(&name.replace('-', "_"))
         };
         ensure!(valid, "Expected a route such as / or posts/[id]");
         dir.push(part);

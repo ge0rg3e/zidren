@@ -635,3 +635,39 @@ fn http_apps_use_memory_until_persistence_is_requested() {
     write(root, "zidren.toml", "name='HTTP'\nstate='invalid'");
     assert!(zidren::config(root).is_err());
 }
+
+#[test]
+fn route_groups_preserve_physical_layouts_and_reject_collisions() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "zidren.toml", "name='Group'");
+    write(
+        root,
+        "app/routes/layout.zidren",
+        "<header>Root</header><slot />",
+    );
+    write(
+        root,
+        "app/routes/(shop)/layout.zidren",
+        "<main>Shop<slot /></main>",
+    );
+    write(
+        root,
+        "app/routes/(shop)/(public)/items/[id]/page.zidren",
+        "<p>{params.id}</p>",
+    );
+    assert!(
+        run(root, &["make", "page", "(other)/help"])
+            .status
+            .success()
+    );
+    let site = zidren::load(root).unwrap();
+    assert_eq!(site.layouts["/items/[id]"], ["@(shop)", "@"]);
+    assert_eq!(site.layouts["/help"], ["@"]);
+    write(
+        root,
+        "app/routes/(other)/items/[slug]/page.zidren",
+        "collision",
+    );
+    assert!(zidren::load(root).is_err());
+}

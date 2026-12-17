@@ -527,3 +527,7 @@ In a Rust loader or action, `ctx.query.get("q")` returns `Option<&str>` and `ctx
 Public files take precedence over dynamic routes. Duplicate patterns and static URL collisions fail compilation. Pages support GET and HEAD. Routes with an action handler also support form POSTs. The root layout also wraps error pages.
 
 Run `zidren check` to validate templates, references and route patterns. Value-dependent failures such as division by zero occur when the route renders. In development the browser shows the diagnostic. In production the error is logged and a generic or custom error page is returned.
+
+### Route groups
+
+Wrap a directory name in parentheses to organize pages without adding a URL segment. For example, `app/routes/(shop)/items/[id]/page.zidren` serves `/items/42`. The page inherits `(shop)/layout.zidren` and the root layout. Place `server.rs` beside its page. Groups also work for `api.rs`. Conflicting public routes fail validation. Quote paths containing parentheses when using `zidren make page "(shop)/items/[id]"`.

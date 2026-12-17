@@ -842,7 +842,7 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
                 .strip_prefix(root.join("app/routes"))?
                 .to_string_lossy()
                 .replace('\\', "/");
-            let route = format!("/{relative}");
+            let route = super::project::public_route(&relative)?;
             let module = syn::parse_file(&fs::read_to_string(path)?)
                 .with_context(|| path.display().to_string())?;
             let defines = |name: &str| {
@@ -895,7 +895,7 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
                 continue;
             }
             ensure!(
-                site.templates.contains_key(&route),
+                path.with_file_name("page.zidren").is_file() && site.templates.contains_key(&route),
                 "No page.zidren beside {}",
                 path.display()
             );
