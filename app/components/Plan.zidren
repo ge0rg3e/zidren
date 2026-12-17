@@ -1,0 +1,33 @@
+<script>
+  prop title
+  prop rate
+  let monthly = derived(rate * 3)
+  let yearly = derived(monthly * 10)
+</script>
+
+<article>
+  <div class="top">
+    <h2>{title}</h2>
+    <span class="badge">Server rendered</span>
+  </div>
+  <p class="rate">${rate} per seat / month</p>
+  <dl>
+    <div><dt>3 seats, monthly</dt><dd>${monthly} / month</dd></div>
+    <div><dt>3 seats, annual</dt><dd>${yearly} / year</dd></div>
+  </dl>
+  <p class="note">Annual billing saves ${monthly * 2} per year.</p>
+</article>
+
+<style>
+  article { padding: clamp(20px,3vw,34px); border: 1px solid #272729; background:#121215; border-radius:20px; color:#f7f7f8 }
+  h2,p,dl { margin:0 }
+  h2 { font-size:26px; letter-spacing:-.04em }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px }
+  .badge { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#ffab83; background:#2a1810; border:1px solid #4a2a1b; padding:4px 8px; border-radius:999px }
+  .rate { color:#a4a4ab; margin-top:8px }
+  dl { margin-top:28px; border-top:1px solid #272729 }
+  dl div { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:13px 0; border-bottom:1px solid #272729 }
+  dt { color:#a4a4ab; font-size:14px }
+  dd { margin:0; font-weight:600; font-variant-numeric:tabular-nums }
+  .note { margin-top:18px; font-size:13px; color:#ffab83 }
+</style>

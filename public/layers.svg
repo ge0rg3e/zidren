@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="420" viewBox="0 0 460 420">
+  <defs>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="1.1" fill="#d2d2cb"/></pattern>
+    <path id="tile" d="M56 145Q42 138 56 131L215 49Q230 41 245 49L404 131Q418 138 404 145L245 227Q230 235 215 227Z"/>
+    <path id="face" d="M49 138V152Q49 156 56 160L215 242Q230 250 245 242L404 160Q411 156 411 152V138"/>
+    <path id="half" d="M0 6 6 0H27C29.76 0 32 2.24 32 5V16L26 22H14L26 10V6Z"/>
+  </defs>
+  <path fill="url(#grid)" d="M0 0H460V420H0Z"/>
+  <g stroke="#b1b1a9" stroke-dasharray="4 5" fill="none">
+    <path d="M18 224L442 6M18 6L442 224M18 394L442 176M18 176L442 394"/>
+  </g>
+  <g stroke="#363632" stroke-width="1.5" stroke-linejoin="round">
+    <g transform="translate(0 128)"><use href="#face" fill="#d9d9d4"/><use href="#tile" fill="#f3f3ef"/></g>
+    <g transform="translate(0 64)"><use href="#face" fill="#181817"/><use href="#tile" fill="#343433"/></g>
+    <use href="#face" fill="#ed480a" stroke="#cf400a"/><use href="#tile" fill="#ff5714" stroke="#ff5714"/>
+  </g>
+  <g transform="matrix(3.35 1.73 -3.35 1.73 230 82.64)" fill="#fff">
+    <use href="#half"/><use href="#half" transform="rotate(180 16 16)"/>
+  </g>
+  <path d="M49 159V265M411 159V265M230 248V377" stroke="#363632" stroke-dasharray="3 4"/>
+</svg>

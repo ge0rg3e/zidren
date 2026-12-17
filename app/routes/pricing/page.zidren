@@ -1,0 +1,20 @@
+<zidren:head title="Plan pricing · Zidren" description="Compare monthly and annual pricing for a team using server-rendered Zidren components." />
+
+<main>
+  <a href="/">← All examples</a>
+  <h1>Plan pricing</h1>
+  <p>Two plans rendered from the same Zidren component. Monthly and annual totals are calculated in Rust on the server.</p>
+  <section>
+    <Plan title="Starter" rate={8} />
+    <Plan title="Studio" rate={18} />
+  </section>
+</main>
+
+<style>
+  main { max-width:900px; margin:60px auto }
+  h1 { font-size:clamp(36px,6vw,64px); letter-spacing:-.05em }
+  p { color:#a4a4ab }
+  a { color:#ff864f; font-size:14px }
+  section { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; margin-top:32px }
+  @media (max-width: 755px) { section { grid-template-columns:1fr } }
+</style>

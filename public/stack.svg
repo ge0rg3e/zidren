@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="620" viewBox="0 0 760 620">
+<defs>
+<linearGradient id="top" x2=".8" y2="1"><stop stop-color="#47474a"/><stop offset=".38" stop-color="#242427"/><stop offset="1" stop-color="#101012"/></linearGradient>
+<linearGradient id="edge"><stop offset="0" stop-color="#777"/><stop offset="0.05" stop-color="#262629"/><stop offset="0.22" stop-color="#151517"/><stop offset="0.47" stop-color="#363639"/><stop offset="0.5" stop-color="#888"/><stop offset="0.53" stop-color="#26262a"/><stop offset="0.78" stop-color="#161618"/><stop offset="0.96" stop-color="#101012"/><stop offset="1" stop-color="#515155"/></linearGradient>
+<linearGradient id="hot"><stop offset="0" stop-color="#ffac51"/><stop offset="0.04" stop-color="#ff5212"/><stop offset="0.22" stop-color="#ff3800"/><stop offset="0.46" stop-color="#ff6812"/><stop offset="0.5" stop-color="#fff4ad"/><stop offset="0.54" stop-color="#ff7616"/><stop offset="0.8" stop-color="#ff4200"/><stop offset="0.96" stop-color="#ff5100"/><stop offset="1" stop-color="#fff5bc"/></linearGradient>
+<radialGradient id="light"><stop stop-color="#ff5300"/><stop offset=".57" stop-color="#ff4000" stop-opacity=".75"/><stop offset="1" stop-color="#ff4000" stop-opacity="0"/></radialGradient>
+<pattern id="grid" width="92" height="46" patternUnits="userSpaceOnUse"><path d="M0 0L92 46M0 46L92 0" fill="none" stroke="#343439" stroke-width=".8"/><circle cx="46" cy="23" r="1.5" fill="#68686b"/></pattern>
+<pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".7" fill="#aaa" opacity=".23"/></pattern>
+<filter id="blur" x="-.5" y="-.9" width="2" height="3"><feGaussianBlur stdDeviation="13"/></filter>
+<filter id="glow"><feGaussianBlur stdDeviation="3"/></filter>
+<path id="tile" d="M-21 -107 Q0 -117 21 -107L197 -19Q230 -2 197 15L21 103Q0 113 -21 103L-197 15Q-230 -2 -197 -19Z"/>
+<path id="rim" d="M-213.5 -2v18Q-213 25-197 33L-21 121Q0 131 21 121L197 33Q213 25 213.5 16V-2L0 90Z"/>
+<path id="line" d="M-213.5 -2Q-213 7-197 15L-21 103Q0 113 21 103L197 15Q213 7 213.5 -2" fill="none"/>
+</defs>
+<path d="M0 0H760V620H0Z" fill="url(#grid)"/>
+<g fill="none" stroke="#ff601e" stroke-width="1.1">
+<g transform="translate(138 322) scale(-1 1)"><path opacity=".75" d="M0 0l-92 -46 -46 23 -92 -46"/><circle r="8" fill="#ff4600" filter="url(#glow)" opacity=".55"/><circle r="3" fill="#ffd7a3"/></g><g transform="translate(598 184) scale(1 1)"><path opacity=".75" d="M0 0l-92 46 -46 -23 -92 46"/><circle r="8" fill="#ff4600" filter="url(#glow)" opacity=".55"/><circle r="3" fill="#ffd7a3"/></g><g transform="translate(506 460) scale(1 1)"><path opacity=".75" d="M0 0l-92 -46 -46 23 -92 -46"/><circle r="8" fill="#ff4600" filter="url(#glow)" opacity=".55"/><circle r="3" fill="#ffd7a3"/></g><g transform="translate(230 138) scale(-1 1)"><path opacity=".75" d="M0 0l-92 46 -46 -23 -92 46"/><circle r="8" fill="#ff4600" filter="url(#glow)" opacity=".55"/><circle r="3" fill="#ffd7a3"/></g><g transform="translate(230 460) scale(-1 1)"><path opacity=".75" d="M0 0l-92 -46 -46 23 -92 -46"/><circle r="8" fill="#ff4600" filter="url(#glow)" opacity=".55"/><circle r="3" fill="#ffd7a3"/></g><g transform="translate(644 345) scale(1 1)"><path opacity=".75" d="M0 0l-92 46 -46 -23 -92 46"/><circle r="8" fill="#ff4600" filter="url(#glow)" opacity=".55"/><circle r="3" fill="#ffd7a3"/></g><g transform="translate(322 552) scale(-1 1)"><path opacity=".75" d="M0 0l-92 -46 -46 23 -92 -46"/><circle r="8" fill="#ff4600" filter="url(#glow)" opacity=".55"/><circle r="3" fill="#ffd7a3"/></g></g>
+<g transform="translate(382 406)">
+<use href="#tile" transform="scale(1.22)" fill="none" stroke="#69696e" stroke-dasharray="4 5"/>
+<use href="#tile" y="35" fill="black" filter="url(#blur)"/></g>
+<g transform="translate(382 404)">
+
+<use href="#rim" fill="url(#edge)" stroke="#4c4a49"/>
+<use href="#line" y="14" stroke="#090909"/>
+<use href="#tile" fill="url(#top)" stroke="#999" stroke-width="1.4"/>
+<use href="#tile" fill="url(#dots)"/>
+<ellipse rx="213" ry="111" fill="url(#light)"/><use href="#tile" transform="scale(.86)" fill="none" stroke="#ff6417"/>
+
+<g transform="translate(-160 44)"><circle r="4" fill="#ff5200" filter="url(#glow)"/><ellipse rx="2.1" ry="2.6" fill="#ff833d"/></g><g transform="translate(-150 49)"><circle r="4" fill="#ff5200" filter="url(#glow)"/><ellipse rx="2.1" ry="2.6" fill="#ff833d"/></g><g transform="translate(-140 54)"><circle r="4" fill="#ff5200" filter="url(#glow)"/><ellipse rx="2.1" ry="2.6" fill="#ff833d"/></g>
+</g><g transform="translate(382 310)">
+<ellipse rx="293" ry="176" cy="26" fill="url(#light)" opacity=".72"/><use href="#tile" y="19" filter="url(#blur)" fill="#ff4c00" stroke="#ff4c00" stroke-width="14"/>
+<use href="#rim" fill="url(#hot)" stroke="#ff8b38"/>
+<use href="#line" y="14" stroke="#ffb96a"/>
+<use href="#tile" fill="#ff6417" stroke="#ffda7a" stroke-width="1.4"/>
+<use href="#tile" fill="url(#dots)"/>
+
+<use href="#tile" transform="scale(.92)" fill="#d42e00" filter="url(#blur)"/><use href="#line" stroke="#fff9ba" stroke-width="3"/><use href="#line" y="6" stroke="#ffea6e" stroke-width="5" filter="url(#glow)"/>
+
+</g>
+<!-- Ferris on the lower plate, below the illuminated rim. -->
+<defs>
+  <linearGradient id="shell" x2="0" y2="1">
+    <stop stop-color="#ff6926"/><stop offset="1" stop-color="#e53610"/>
+  </linearGradient>
+  <g id="ferris">
+    <path d="M124 385 206 406Q209 436 215 508Q196 503 124 411ZM776 385 694 406Q691 436 685 508Q704 503 776 411Z" fill="#892413"/>
+    <path d="M75 332Q79 304 104 284L76 245Q67 225 91 217L128 211 116 163Q112 144 132 147L178 157 183 110Q184 92 203 100L248 121 263 70Q267 54 284 63L327 88 348 41Q355 28 370 39L411 75 439 27Q450 10 461 27L489 75 530 39Q545 28 552 41L573 88 616 63Q633 54 637 70L652 121 697 100Q716 92 717 110L722 157 768 147Q788 144 784 163L772 211 809 217Q833 225 824 245L796 284Q821 304 825 332Q867 389 827 455Q788 526 750 562Q731 581 737 545L765 399 703 425Q690 491 632 524C637 577 581 630 511 613Q538 583 557 553L462 559C455 476 544 438 613 486Q644 474 659 436Q450 499 241 436Q256 474 287 486C356 438 445 476 438 559L343 553Q362 583 389 613C319 630 263 577 268 524Q210 491 197 425L135 399 163 545Q169 581 150 562Q112 526 73 455Q33 389 75 332Z" fill="url(#shell)" stroke="#ffdda5" stroke-width="10" stroke-linejoin="round"/>
+    <g id="eye"><ellipse cx="361" cy="342" rx="54" ry="66" fill="#210f0e"/><ellipse cx="343" cy="314" rx="21" ry="31" fill="white"/></g>
+    <use href="#eye" x="178"/>
+  </g>
+</defs>
+<g transform="translate(382 462) scale(.122 .078) translate(-450 -320)">
+  <use href="#ferris" y="21" style="filter:brightness(.38)"/>
+  <use href="#ferris"/>
+</g>
+<g transform="translate(382 215)">
+
+<use href="#rim" fill="url(#edge)" stroke="#4c4a49"/>
+<use href="#line" y="14" stroke="#090909"/>
+<use href="#tile" fill="url(#top)" stroke="#85858a" stroke-width="1.4"/>
+<use href="#tile" fill="url(#dots)"/>
+
+
+<g transform="translate(-160 44)"><circle r="4" fill="#ff5200" filter="url(#glow)"/><ellipse rx="2.1" ry="2.6" fill="#ff833d"/></g><g transform="translate(-150 49)"><circle r="4" fill="#ff5200" filter="url(#glow)"/><ellipse rx="2.1" ry="2.6" fill="#ff833d"/></g><g transform="translate(-140 54)"><circle r="4" fill="#ff5200" filter="url(#glow)"/><ellipse rx="2.1" ry="2.6" fill="#ff833d"/></g>
+<use href="#tile" transform="scale(.95)" fill="none" stroke="#ffffff" opacity=".15"/>
+<g transform="matrix(3.75 -1.875 3.75 1.875 -120 -2)" fill="#fafafa">
+<path id="z" d="M0 6 6 0H27C29.76 0 32 2.24 32 5V16L26 22H14L26 10V6Z"/><use href="#z" transform="rotate(180 16 16)"/></g>
+<use href="#line" y="18" stroke="#ff6725" stroke-width="2" filter="url(#glow)"/></g>
+</svg>

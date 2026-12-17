@@ -1,0 +1,6 @@
+.zidren/
+dist/
+.env
+node_modules/
+/tools/sitegen/target/
+/app/routes/docs/

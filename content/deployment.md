@@ -1,0 +1,72 @@
+# Deployment
+
+## Build and run
+
+Run `zidren build` inside the project. Deploy `dist/zidren-app` (Windows uses `dist/zidren-app.exe`) to a compatible system. Apps with database support use a persistent SQLite file by default. Set an absolute `ZIDREN_DB` path for local storage or choose [unified storage](/docs/orm.md#unified-storage) with a remote database. Keep secrets and databases outside `public/`.
+
+```sh
+zidren check
+zidren build
+./dist/zidren-app migrate
+./dist/zidren-app db-check
+./dist/zidren-app
+```
+
+Skip both database commands for static projects and [HTTP-only builds](/docs/cache.md#automatic-selection) with memory or Redis. For a remote database set `ZIDREN_DATABASE_URL` in the environment for migration, checks and serving. The application reads credentials at startup. See [configuration](/docs/configuration.md).
+
+## Static site generation
+
+Run `zidren build --static` to generate HTML and assets in `dist/static/`. A static file host can serve the result without a Zidren process or a Rust toolchain. Try it with a new minimal project.
+
+```sh
+zidren new handbook
+cd handbook
+zidren build --static
+python -m http.server 8080 --bind 127.0.0.1 --directory dist/static
+```
+
+Open [the guide](http://127.0.0.1:8080/guide/start/). Zidren writes the homepage to `index.html`, nested pages to directories such as `guide/start/index.html`, and a custom `app/routes/404.zidren` to `404.html`. Publish the contents of `dist/static/` at the site root. Enable directory indexes and configure the host to serve `404.html` for missing URLs. Use root-relative links for consistent behavior with trailing slashes.
+
+### Dynamic paths
+
+Fixed routes are automatic. For a page such as `app/routes/guide/[topic]/page.zidren`, list the URLs to render in `zidren.toml`. The minimal starter already includes this setting. Edit the existing list when adding or removing topics.
+
+```toml
+static.paths = ["/guide/start", "/guide/components", "/guide/routing", "/guide/cli"]
+```
+
+Put this key before any TOML table headers. Use decoded paths without query strings, fragments, trailing slashes or route group names. Each dynamic route needs at least one matching URL. Only the listed values are available after deployment. A route whose only parameter is `[locale]` expands automatically for every installed dictionary. For `/[locale]/posts/[slug]`, list each combination explicitly, for example `/en/posts/hello` and `/ro/posts/salut`.
+
+### Rendering and rebuilds
+
+Zidren applies layouts, page metadata, scoped styles, translations and responsive image generation. Files from `public/` keep their URLs. Server-rendered pages need no Zidren browser runtime. Hybrid and client pages retain local interactivity. Links use full page loads on a static host. Query values are empty at build time and cannot change the exported HTML per request.
+
+Use the executable build for Rust loaders, APIs, middleware, authentication, server actions, workers or schedules. Browser requests still need a reachable endpoint. Static files are public, so keep private data out of pages and assets.
+
+A successful rebuild replaces the generated directory and removes stale pages. Keep manually managed files outside `dist/static/`. If rendering fails or a public file collides with an output page, the previous export stays in place.
+
+## Workers
+
+With memory, one server process owns the cache, jobs and schedule timing. Restarting clears all three. For shared queues with Redis or SQL, run `./dist/zidren-app worker` as a separate process alongside the web server. Configure both processes with the [same settings](/docs/cache.md#worker-behavior-and-limits). Apps that keep accounts in SQL and jobs in Redis still need the SQL migration.
+
+## Environment and storage
+
+- Development applies local SQLite migrations at startup. The default file is `.zidren/app.sqlite3`. Apply remote migrations explicitly with `zidren db migrate`. [ORM migrations](/docs/orm.md#migrations) have their own directory and history.
+- Use numbered SQL files in `database/migrations`. Zidren applies them in filename order, records checksums and rejects changes to applied files. Add a new migration to change a deployed schema. Back up the database before applying changes.
+- The standalone server uses `HOST` and `PORT`. The default host is loopback. Keep development local. For a full-stack deployment behind a trusted HTTPS proxy, configure TLS termination and set `ZIDREN_HTTPS=1` for secure, host-only cookies. This environment setting does not configure TLS.
+- Run the production executable with `migrate` before starting it on a new database or deploying new migrations. Use the same storage settings for both commands. In unified mode supply both `ZIDREN_DATABASE_URL` and `ZIDREN_AUTH_STORAGE=orm`. Provision the same `ZIDREN_2FA_KEY` on all servers using two-factor authentication.
+- Treat templates, Rust handlers and migration SQL as trusted application source. Never expose the development server or build untrusted projects.
+
+## Production assets
+
+`zidren build` minifies the runtime and component styles, compacts template indentation and optimizes JavaScript and CSS in `public/`. With native navigation, static pages load no client runtime. Interactive pages load the bindings module or the version with form actions. With client navigation, hybrid and client pages share a cached module. Server-only pages skip the Zidren runtime. Each route includes styles from its own template, its layouts and their component dependencies. Identical stylesheets share a URL. Generated assets use content hashes and a one-year immutable cache. Component CSS with relative URLs stays inline to preserve the base path.
+
+The executable serves precompressed static assets to clients that accept gzip when compression reduces the size. `zidren dev` keeps sources readable. The optimizers are part of the CLI and run at build time.
+
+## Graceful shutdown
+
+Zidren listens for Ctrl+C on Windows and for Ctrl+C or SIGTERM on Unix. The HTTP server stops accepting new connections, lets active requests finish and then closes the listener. This works with `docker stop`, systemd restarts and process supervisors.
+
+Workers use the same signal handling. A job already being processed is allowed to finish before the worker exits. The idle polling delay is interruptible. Jobs that were not claimed remain queued in Redis or SQL and are available after the next worker starts. Memory queues are discarded when their process exits.
+
+Account emails accepted before shutdown are drained before the process exits. New account emails are rejected once shutdown begins. Keep the supervisor's hard timeout longer than the longest expected request, job or SMTP connection.

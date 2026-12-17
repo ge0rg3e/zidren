@@ -1,0 +1,58 @@
+<zidren:head title="Zidren · The full-stack Rust framework" description="Build reactive interfaces and JSON APIs in Rust. Use built-in authentication and query SQLite, PostgreSQL, MySQL or MariaDB with Zidren ORM." />
+<main>
+  <section class="hero overflow-hidden">
+    <div class="wrap relative">
+      <div class="intro relative z-10">
+        <a class="release inline-flex items-center gap-2" href="/docs/features"><span></span>Zidren v0.3.0 <i></i> Early preview <b>→</b></a>
+        <h1>The full-stack<br /><em>Rust</em> framework<span>.</span></h1>
+        <p>Build reactive interfaces and JSON APIs in one Rust project, with authentication and an ORM built in.</p>
+        <div class="flex flex-wrap gap-3 items-center">
+          <a class="primary" href="/docs/installation">Get started <span>→</span></a>
+          <code class="command flex items-center gap-3"><span>$</span> zidren new my-app</code>
+        </div>
+      </div>
+      <img class="stack" src="/stack.svg" alt="" width="760" height="620" />
+    </div>
+  </section>
+  <section class="wrap features" id="features">
+    <div class="flex justify-between items-center gap-4"><h2>Built into Zidren</h2><a href="/docs/features">All features <span>→</span></a></div>
+    <div class="grid md:grid-cols-3 gap-4">
+      <a class="card relative" href="/docs/components">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3H4a1 1 0 0 0-1 1v5h6V3ZM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z" /></svg>
+        <h3>Single-file components</h3><p>Keep markup, scoped styles, and reactive state together in a .zidren file.</p>
+      </a>
+      <a class="card relative" href="/docs/api">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 3l-4 18" /></svg>
+        <h3>JSON API routes</h3><p>Define endpoints in api.rs and receive JSON as typed Rust structs.</p>
+      </a>
+      <a class="card relative" href="/docs/orm">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5a8 3 0 1 0 16 0 8 3 0 1 0-16 0v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0" /></svg>
+        <h3>Zidren ORM</h3><p>Use the same Rust models with SQLite, PostgreSQL, MySQL or MariaDB.</p>
+      </a>
+      <a class="card relative" href="/docs/state">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M14 2 3 14h8l-1 8 11-13h-8Z" /></svg>
+        <h3>Reactive state</h3><p>Bind inputs, derive values and keep edits with the right row when a list changes.</p>
+      </a>
+      <a class="card relative" href="/docs/routing">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h6l2 3h10v13H3z" /></svg>
+        <h3>File-based routing</h3><p>Turn folders into URLs with dynamic parameters and nested layouts.</p>
+      </a>
+      <a class="card relative" href="/docs/handlers">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="18" height="8" rx="2" /><rect x="3" y="14" width="18" height="7" rx="2" /><path d="M7 7h1m-1 10.5h1" /></svg>
+        <h3>Server actions</h3><p>Validate forms in Rust, update the page in place or redirect with a one-time notice.</p>
+      </a>
+      <a class="card relative" href="/docs/pages#rendering-modes">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="3" width="20" height="15" rx="2" /><path d="M2 8h20M12 18v3M7 21h10M6 5.5h.2M9 5.5h.2" /></svg>
+        <h3>Rendering modes</h3><p>Choose server, client or hybrid rendering for each page in your app.</p>
+      </a>
+      <a class="card relative" href="/docs/authentication">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8.5 12l2.5 2.5 5-5" /></svg>
+        <h3>Authentication</h3><p>Offer email sign-in, seven social providers and custom identity providers.</p>
+      </a>
+      <a class="card relative" href="/docs/deployment">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="m12 2 10 5v10l-10 5-10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5" /></svg>
+        <h3>One executable</h3><p>Bundle the server and optimized assets in one binary for your target platform.</p>
+      </a>
+    </div>
+  </section>
+</main>

@@ -1,0 +1,39 @@
+<script>
+  let topic = params.topic
+  let commands = ["zidren doctor", "zidren check", "zidren dev", "zidren build"]
+</script>
+<zidren:head title="Guide · {topic} · Zidren" description="Explore the Zidren framework and starter project." />
+
+{#if topic == "start"}
+  <h1>Quickstart</h1>
+  <p>Open <code>app/routes/page.zidren</code> and change the value of <code>framework</code>. Save, then reload the homepage.</p>
+  <p>Next, create <code>app/routes/about/page.zidren</code> with a heading and visit <code>/about</code>. The root layout wraps every page.</p>
+  <a href="/guide/components">Explore components →</a>
+{:else}
+  {#if topic == "components"}
+    <h1>Components</h1>
+    <p>Open <code>app/components/Card.zidren</code>. The script declares three props. The slot renders whatever you place inside the card.</p>
+    <pre>&lt;Card number="04" title="Home" href="/"&gt;
+  Return to your app.
+&lt;/Card&gt;</pre>
+    <a href="/guide/routing">Explore routing →</a>
+  {:else}
+    {#if topic == "cli"}
+      <h1>Command line</h1>
+      <p>Run these commands from the project directory.</p>
+      <ul>{#each commands as command}<li><code>{command}</code></li>{/each}</ul>
+      <p>The production executable is written to <code>dist/</code>. Set <code>HOST</code> and <code>PORT</code> when you run it.</p>
+    {:else}
+      <h1>Dynamic routes</h1>
+      <p>This page lives at <code>app/routes/guide/[topic]/page.zidren</code>.</p>
+      <p>The value of <code>params.topic</code> is <strong>{topic}</strong>. Change the last part of the URL to try it out.</p>
+      <a href="/guide/cli">Explore the CLI →</a>
+    {/if}
+  {/if}
+{/if}
+<style>
+  pre { font-size:16px; overflow:auto; background:#161616; color:white; border-radius:12px; padding:24px }
+  li { margin:12px 0 }
+  a { color:#ad390d; font-weight:600 }
+  code { overflow-wrap:anywhere }
+</style>

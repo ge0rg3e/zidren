@@ -1,0 +1,66 @@
+name: Publish GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: pages
+        if: github.event.repository.has_pages
+        uses: actions/configure-pages@v5
+      - name: Install Zidren
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: >-
+          cargo install --git https://github.com/zidren-lab/zidren.git
+          --rev 7b1091ce2060bd6cef143a969b079dc7f5ba2e3e
+          --locked --debug zidren
+      - name: Test the Markdown generator
+        run: cargo test --locked --manifest-path tools/sitegen/Cargo.toml
+      - name: Render Markdown to Zidren routes and build static HTML
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          test ! -e app/routes/docs
+          if [[ "${{ github.event.repository.has_pages }}" != "true" ]]; then BASE_PATH=/website; fi
+          cargo run --locked --manifest-path tools/sitegen/Cargo.toml -- pages "$BASE_PATH"
+          test -s app/routes/docs/page.zidren
+          test -s dist/static/docs/index.html
+          test -s dist/static/docs/installation/index.html
+          test -s dist/static/index.html
+          test -s dist/static/404.html
+          grep -q '<style>' dist/static/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/static
+
+  deploy:
+    if: github.event.repository.has_pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
