@@ -2,6 +2,6 @@
   "manifest_version": 3,
   "name": "Zidren DevTools",
   "version": "0.3.0",
-  "description": "Inspect Zidren development state and requests.",
+  "description": "Inspect Zidren components, events and reactive state during development.",
   "devtools_page": "devtools.html"
 }
