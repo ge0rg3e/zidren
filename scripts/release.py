@@ -35,9 +35,9 @@ def stage(dest):
     # Keep registry links usable outside the repository.
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     repo = manifest["workspace"]["package"]["repository"]
-    readme = readme.replace('src="brand/', f'src="{repo}/raw/v{version}/brand/')
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     for prefix in ("docs", "extensions", "examples", "editors"):
-        readme = readme.replace(f"]({prefix}/", f"]({repo}/blob/v{version}/{prefix}/")
+        readme = readme.replace(f"]({prefix}/", f"]({repo}/blob/{revision}/{prefix}/")
     (cli / "README.md").write_text(readme, encoding="utf-8")
     for folder in (dest / "crates").iterdir():
         copy(ROOT / "LICENSE", folder / "LICENSE")
@@ -68,15 +68,18 @@ def stage(dest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--publish", action="store_true")
-    parser.add_argument("--tag")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--tag")
+    source.add_argument("--workspace-version", action="store_true",
+                        help="Publish the checked-out branch at its Cargo.toml version")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         workspace = Path(tmp)
         version = stage(workspace)
         if args.tag and args.tag != f"v{version}":
             parser.error(f"Expected tag v{version}")
-        if args.publish and not args.tag:
-            parser.error("Pass --tag v<workspace version> when publishing")
+        if args.publish and not (args.tag or args.workspace_version):
+            parser.error("Choose --tag or --workspace-version when publishing")
         env = dict(os.environ, CARGO_TARGET_DIR=str(ROOT / "target/release-check"))
         subprocess.run(["cargo", "publish" if args.publish else "package",
                         "--workspace", "--locked"], cwd=workspace, env=env, check=True)

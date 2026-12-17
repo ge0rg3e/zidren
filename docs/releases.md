@@ -19,12 +19,12 @@ Always use the release script for publishing. Packaging directly from individual
 
 Configure `CARGO_REGISTRY_TOKEN` as a repository secret or a secret in the `crates-io` environment. Give the token permission to publish the workspace packages, including creation of new crates for the first release. If the environment restricts deployments, allow the default branch for manual runs and trusted release tags for automatic runs.
 
-Push a Git tag matching the workspace version, for example `v0.3.0`. Pushing the tag alone leaves the workflow idle. Choose one way to publish each version.
+Choose one way to publish each version. Pushing a tag alone leaves the workflow idle.
 
-- **Manual** - Open **Actions > Publish Zidren > Run workflow** on the default branch. Enter the existing tag in the `tag` field and run the workflow.
-- **Automatic** - Publish a GitHub Release for that tag. Published pre-releases also trigger the workflow. Saving a draft leaves it idle.
+- **Manual** - Open **Actions > Publish Zidren > Run workflow** and select a trusted branch such as `main`. The workflow publishes the version in the selected commit's `Cargo.toml`. No tag is required.
+- **Automatic** - Publish a GitHub Release with a matching tag such as `v0.3.0`. Published pre-releases also trigger the workflow. Saving a draft leaves it idle.
 
-Both paths check out the tagged code, run the workspace tests and pass the tag to `scripts/release.py --publish`. A mismatched version stops publication. Cargo verifies and publishes the crates in dependency order.
+Both paths check out the triggering commit and run the workspace tests. For releases and manual runs on a tag, the release script checks that the tag matches the workspace version before publication. Cargo verifies and publishes the crates in dependency order.
 
 After the registry indexes the release, check `cargo install zidren`, `zidren --version`, `zidren new demo` and `zidren upgrade --cli --check` in a fresh environment.
 
