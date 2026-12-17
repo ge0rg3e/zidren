@@ -379,7 +379,7 @@ workspace=true
     }
     if dev {
         if !native {
-            manifest.push_str("\n[dependencies.serde]\nversion=\"1\"\nfeatures=[\"derive\"]\n");
+            manifest.push_str("\n[dependencies.serde_json]\nworkspace=true\n[dependencies.serde]\nversion=\"1\"\nfeatures=[\"derive\"]\n");
         }
         manifest.push_str(
             r#"
@@ -452,6 +452,10 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
     bundle!("zidren-server");
     bundle!("zidren-router");
     bundle!("zidren-runtime");
+    write(
+        &dir.join("zidren-runtime/src/hints.js"),
+        include_str!("../../zidren-runtime/src/hints.js"),
+    )?;
     write(
         &dir.join("zidren-runtime/src/seo.rs"),
         include_str!("../../zidren-runtime/src/seo.rs"),
@@ -1016,6 +1020,11 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
             src,
             "site.seo=zidren_runtime::Seo{{site_url:{:?}.into(),image:{:?}.into(),twitter_card:{:?}.into()}};",
             site.seo.site_url, site.seo.image, site.seo.twitter_card
+        )?;
+        writeln!(
+            src,
+            "site.hints={:?}.into();site.transition_ms={:?};site.prefetch_public={};",
+            site.hints, site.transition_ms, site.prefetch_public
         )?;
         for (locale, messages) in &site.locales {
             writeln!(

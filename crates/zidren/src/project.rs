@@ -42,8 +42,16 @@ pub struct SeoConfig {
     pub exclude: BTreeSet<String>,
 }
 
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NavigationOptions {
+    pub prefetch: Option<String>,
+    pub transition_ms: Option<u16>,
+}
 #[derive(Deserialize)]
 pub struct Config {
+    #[serde(default)]
+    pub navigation_options: NavigationOptions,
     pub seo: Option<SeoConfig>,
     #[serde(default, rename = "static")]
     pub static_site: StaticConfig,
@@ -215,6 +223,8 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut sources = BTreeMap::new();
     let mut graph = BTreeMap::new();
     let routes = root.join("app/routes");
+    let mut hints = false;
+    let mut backend = root.join("app/middleware.rs").exists();
     let components = root.join("app/components");
     let images = root.join("app/images");
     for path in files(&components)?.into_iter().chain(files(&images)?) {
@@ -244,11 +254,13 @@ pub fn load(root: &Path) -> Result<Site> {
                 .is_none(),
             "Duplicate component {name}"
         );
+        hints |= src.contains("prefetch=");
         sources.insert(name.to_owned(), (file, src));
     }
     let mut page_dirs = BTreeMap::new();
     let mut contracts = Contracts::default();
     for path in files(&routes)? {
+        backend |= path.ends_with("server.rs") || path.ends_with("api.rs");
         if path.ends_with("api.rs") {
             let route = public_route(&relative(&routes, path.parent().unwrap())?)?;
             ensure!(
@@ -273,12 +285,36 @@ pub fn load(root: &Path) -> Result<Site> {
                 site.routes.push(route.clone());
                 route
             }
+            "loading.zidren" | "error.zidren" | "404.zidren" | "500.zidren"
+                if !dir.is_empty()
+                    || matches!(
+                        path.file_stem().and_then(|s| s.to_str()),
+                        Some("loading" | "error")
+                    ) =>
+            {
+                let kind = match path.file_stem().and_then(|s| s.to_str()) {
+                    Some("loading") => "loading",
+                    Some("404") => "404",
+                    _ => "500",
+                };
+                let key = if dir.is_empty() && kind == "500" {
+                    kind.to_owned()
+                } else {
+                    format!("!{kind}{}", public_route(dir)?)
+                };
+                ensure!(!sources.contains_key(&key), "Duplicate fallback {filename}");
+                if kind != "loading" {
+                    page_dirs.insert(key.clone(), dir.to_owned());
+                }
+                key
+            }
             "layout.zidren" => format!("@{dir}"),
             "404.zidren" | "500.zidren" if dir.is_empty() => filename[..3].to_owned(),
             _ => bail!("Unknown route file: {filename}"),
         };
         let file = relative(root, &path)?;
         let source = fs::read_to_string(path)?;
+        hints |= source.contains("prefetch=");
         ensure!(
             signature(&file, &source)?.is_empty(),
             "{file}: route files cannot require props"
@@ -373,11 +409,9 @@ pub fn load(root: &Path) -> Result<Site> {
         .routes
         .iter()
         .filter(|route| site.templates.contains_key(*route))
-        .chain(
-            site.templates
-                .keys()
-                .filter(|k| matches!(k.as_str(), "404" | "500")),
-        )
+        .chain(site.templates.keys().filter(|k| {
+            matches!(k.as_str(), "404" | "500") || k.starts_with("!404") || k.starts_with("!500")
+        }))
     {
         let mut dir = page_dirs.get(path).map(String::as_str).unwrap_or("");
         let mut layouts = vec![];
@@ -479,6 +513,36 @@ pub fn load(root: &Path) -> Result<Site> {
             site.asset_tags
                 .insert(url.clone(), format!("\"{:x}\"", Sha256::digest(bytes)));
         }
+    }
+    let strategy = config
+        .navigation_options
+        .prefetch
+        .as_deref()
+        .unwrap_or("none");
+    ensure!(
+        matches!(strategy, "hover" | "viewport" | "none"),
+        "Expected hover, viewport or none in navigation_options.prefetch"
+    );
+    site.transition_ms = config.navigation_options.transition_ms;
+    site.prefetch_public = !backend && site.auth_routes.is_empty();
+    let mut screens = Vec::new();
+    for key in site.templates.keys().filter(|k| k.starts_with("!loading")) {
+        let page = site
+            .fragment(key, &Default::default(), Default::default())
+            .map_err(anyhow::Error::msg)?;
+        ensure!(
+            page.program.is_empty() && page.scripts.is_empty(),
+            "loading.zidren must be static"
+        );
+        screens.push((&key[8..], page.html));
+    }
+    screens.sort_by_key(|(dir, _)| std::cmp::Reverse(dir.len()));
+    if hints || strategy != "none" || !screens.is_empty() {
+        let data = zidren_runtime::escape(&serde_json::to_string(&screens)?);
+        site.hints = format!(
+            r#"<script data-router="ROUTER_MODE" data-prefetch="{strategy}" data-loading="{data}">{}</script>"#,
+            include_str!("../../zidren-runtime/src/hints.js")
+        );
     }
     if let Some(seo) = config.seo {
         install_seo(&mut site, seo, &config.static_site.paths)?;

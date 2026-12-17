@@ -16,6 +16,9 @@ pub struct Site {
     pub title: String,
     pub seo: zidren_runtime::Seo,
     pub navigation: bool,
+    pub hints: String,
+    pub prefetch_public: bool,
+    pub transition_ms: Option<u16>,
     pub render_modes: BTreeMap<String, RenderMode>,
     pub upload_routes: BTreeMap<String, std::collections::BTreeSet<String>>,
     pub auth_routes: BTreeMap<String, std::collections::BTreeSet<String>>,
@@ -242,6 +245,11 @@ impl Site {
         } else {
             self.page_with(uri, dev, Ok(data))
         };
+        if self.prefetch_public && response.headers().contains_key("x-zidren-navigation") {
+            response
+                .headers_mut()
+                .insert("x-zidren-prefetch", "1".parse().unwrap());
+        }
         response
             .headers_mut()
             .append(header::VARY, "X-Zidren-Navigation".parse().unwrap());
@@ -286,6 +294,24 @@ impl Site {
         if let Some((mime, bytes)) = self.assets.get(&path) {
             return self.asset(&path, mime, Body::from(bytes.clone()));
         }
+        let fallback = |code: &'static str| {
+            let prefix = format!("!{code}");
+            self.templates
+                .keys()
+                .filter_map(|k| {
+                    let dir = k.strip_prefix(&prefix)?;
+                    let mut parts = path.split('/');
+                    dir.split('/')
+                        .all(|segment| {
+                            parts.next().is_some_and(|p| {
+                                segment == p || (segment.starts_with('[') && !p.is_empty())
+                            })
+                        })
+                        .then_some(k.as_str())
+                })
+                .max_by_key(|k| k.matches('/').count())
+                .unwrap_or(code)
+        };
         let (mut status, mut template, page) = match self.resolve(&path) {
             Some((route, params)) => (
                 StatusCode::OK,
@@ -301,8 +327,8 @@ impl Site {
             ),
             None => (
                 StatusCode::NOT_FOUND,
-                "404",
-                self.error_page("404", "404 · Page not found"),
+                fallback("404"),
+                self.error_page(fallback("404"), "404 · Page not found"),
             ),
         };
         let page = match page {
@@ -310,11 +336,11 @@ impl Site {
             Err(e) => {
                 eprintln!("Render error: {e}");
                 status = StatusCode::INTERNAL_SERVER_ERROR;
-                template = "500";
+                template = fallback("500");
                 if dev {
                     return development_error(&e, self.dev_revision);
                 } else {
-                    self.error_page("500", "500 · Internal server error")
+                    self.error_page(template, "500 · Internal server error")
                         .unwrap_or_else(|_| Fragment::plain("Internal server error"))
                 }
             }
@@ -357,11 +383,26 @@ impl Site {
             .filter(|_| preload_fonts && !html.contains("as=\"font\""))
             .map(|url| format!(r#"<link rel="preload" as="font" type="font/woff2" crossorigin="anonymous" href="{}">"#, escape(url)))
             .unwrap_or_default();
-        let transitions = if css.contains("@view-transition") {
-            ""
+        let transitions = if self.transition_ms == Some(0) {
+            r#"<meta name="zidren-no-transition">"#.to_owned()
+        } else if css.contains("@view-transition") {
+            String::new()
         } else {
-            r#"<style data-zidren-navigation>@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}::view-transition-group(root){animation-duration:.12s}}</style>"#
+            r#"<style data-zidren-navigation>@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}::view-transition-group(root){animation-duration:.12s}}</style>"#.replace(".12s",&format!("{}ms", self.transition_ms.unwrap_or(120)))
         };
+        let router =
+            self.navigation && self.render_modes.get(template) != Some(&RenderMode::Server);
+        let hints = self.hints.replacen(
+            "ROUTER_MODE",
+            if !router {
+                "no"
+            } else if self.prefetch_public {
+                "yes"
+            } else {
+                "backend"
+            },
+            1,
+        );
         let styles = if let Some(path) = stylesheet {
             format!(r#"<link rel="stylesheet" href="{}">"#, escape(path))
         } else if inline.is_empty() {
@@ -370,7 +411,7 @@ impl Site {
             format!("<style>{inline}</style>")
         };
         format!(
-            r#"<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{metadata}{preload}{icon}{transitions}{styles}</head><body>{html}</body></html>"#
+            r#"<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{metadata}{preload}{icon}{transitions}{styles}{hints}</head><body>{html}</body></html>"#
         )
     }
     fn error_page(&self, name: &str, fallback: &str) -> Result<Fragment, String> {

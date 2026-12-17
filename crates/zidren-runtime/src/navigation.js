@@ -59,11 +59,14 @@ async function visit(url, back = false, actions = queue, preserveScroll = false)
   const { signal } = controller;
   transition = controller;
   document.documentElement.setAttribute("aria-busy", "true");
+  const dismiss = window.__zidrenHints?.show(url);
   try {
     // Let pending mutations finish before the next loader reads its session.
     await actions;
     if (signal.aborted) return;
-    const response = await fetch(url, {
+    const warm = !back && !preserveScroll && await window.__zidrenHints?.take(url);
+    if (signal.aborted) return;
+    const response = warm || await fetch(url, {
       mode: "same-origin", redirect: "error", signal,
       headers: { "X-Zidren-Navigation": "1" }
     });
@@ -73,6 +76,7 @@ async function visit(url, back = false, actions = queue, preserveScroll = false)
     const next = view(page);
     const applyStyle = await prepareStyle(page, signal);
     if (signal.aborted) return;
+    dismiss?.();
     function commit() {
       if (signal.aborted) return;
       const previous = [scrollX, scrollY];
@@ -99,7 +103,7 @@ async function visit(url, back = false, actions = queue, preserveScroll = false)
       positionPage(url, back ? positions.get(entry) : preserveScroll && !url.hash && previous);
       document.dispatchEvent(new Event("zidren:navigate"));
     }
-    if (document.startViewTransition && document.visibilityState === "visible" &&
+    if (!document.querySelector("meta[name=zidren-no-transition]") && document.startViewTransition && document.visibilityState === "visible" &&
         !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const change = document.startViewTransition(commit);
       signal.addEventListener("abort", () => change.skipTransition(), {once:true});
@@ -112,6 +116,7 @@ async function visit(url, back = false, actions = queue, preserveScroll = false)
       else location.assign(url.href);
     }
   } finally {
+    dismiss?.();
     if (transition === controller) {
       transition = null;
       document.documentElement.removeAttribute("aria-busy");
