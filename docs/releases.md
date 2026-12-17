@@ -17,8 +17,15 @@ Always use the release script for publishing. Packaging directly from individual
 
 ## Publish from GitHub Actions
 
-1. Configure the GitHub environment `crates-io` with a secret named `CARGO_REGISTRY_TOKEN`. Give the token permission to publish the workspace packages, including creation of new crates for the first release. Restrict access to trusted release tags.
-2. Push a release tag matching the workspace version, for example `v0.3.0`. The workflow runs the workspace tests and calls `python3 scripts/release.py --publish --tag "$GITHUB_REF_NAME"`. A mismatched tag stops the release. Cargo verifies and publishes the crates in dependency order.
-3. After the registry indexes the release, check `cargo install zidren`, `zidren --version`, `zidren new demo` and `zidren upgrade --cli --check` in a fresh environment.
+Configure `CARGO_REGISTRY_TOKEN` as a repository secret or a secret in the `crates-io` environment. Give the token permission to publish the workspace packages, including creation of new crates for the first release. If the environment restricts deployments, allow the default branch for manual runs and trusted release tags for automatic runs.
+
+Push a Git tag matching the workspace version, for example `v0.3.0`. Pushing the tag alone leaves the workflow idle. Choose one way to publish each version.
+
+- **Manual** - Open **Actions > Publish Zidren > Run workflow** on the default branch. Enter the existing tag in the `tag` field and run the workflow.
+- **Automatic** - Publish a GitHub Release for that tag. Published pre-releases also trigger the workflow. Saving a draft leaves it idle.
+
+Both paths check out the tagged code, run the workspace tests and pass the tag to `scripts/release.py --publish`. A mismatched version stops publication. Cargo verifies and publishes the crates in dependency order.
+
+After the registry indexes the release, check `cargo install zidren`, `zidren --version`, `zidren new demo` and `zidren upgrade --cli --check` in a fresh environment.
 
 Published versions are immutable. If a release stops partway through publication, check the registry for the versions already uploaded before retrying.
