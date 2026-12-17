@@ -300,7 +300,7 @@ pub fn serve() -> Result<()> {
                         "serverInfo":{"name":"Zidren","version":env!("CARGO_PKG_VERSION")},
                         "capabilities":{
                             "textDocumentSync":{"openClose":true,"change":1,"save":true},
-                            "completionProvider":{"triggerCharacters":["<","{",":",".","|"]},
+                            "completionProvider":{"triggerCharacters":["<","{",":",".","|","\"","'"]},
                             "documentFormattingProvider":true,"definitionProvider":true,"hoverProvider":true,"documentSymbolProvider":true
                         }
                     })),

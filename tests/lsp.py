@@ -63,6 +63,8 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
     source += '\r\n{people.loading}\r\n<form action={stripe.checkout}></form>'
     source += '\r\n{payments.has_plan("pro")}'
     source += '\r\n{stripe.invoices.len()}'
+    link_line = len(source.splitlines())
+    source += '\r\n<a href="/posts/hello" prefetch="hover">Visit</a>'
     doc = {"uri": uri, "version": 1, "languageId": "zidren", "text": source}
 
     def request(i, method, line=3, char=5):
@@ -81,6 +83,8 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
         {"id": 0, "method": "initialize", "params": {"capabilities": {}}},
         {"method": "initialized", "params": {}},
         {"method": "textDocument/didOpen", "params": {"textDocument": doc}},
+        request(101, "completion", line=link_line, char=len('<a href="')),
+        request(102, "completion", line=link_line, char=len('<a href="/posts/hello" prefetch="')),
         request(1, "hover"), request(2, "definition"), request(3, "completion", char=9),
         request(4, "documentSymbol"), request(5, "definition", char=17),
         request(6, "completion", line=1, char=20),
@@ -211,6 +215,8 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
     assert replies[17]["result"]["range"]["start"] == {"line": 9, "character": len('{#each ["a as b"] as item, ')}
     assert "Zero-based" in replies[18]["result"]["contents"]["value"]
     assert not {"item", "i"} & {item["label"] for item in replies[19]["result"]}
+    assert "/posts/[slug]" in {item["label"] for item in replies[101]["result"]}
+    assert {"hover","none","viewport"} == {item["label"] for item in replies[102]["result"]}
     assert replies[20]["result"]["range"]["start"] == {"line": 1, "character": 6}
     assert "class:" in {item["label"] for item in replies[21]["result"]}
     assert "active" in {item["label"] for item in replies[22]["result"]}
