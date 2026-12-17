@@ -93,6 +93,14 @@ fn rewrite(dir: &Path, base: &str) -> Result<(), Box<dyn std::error::Error>> {
                 add_sidebar_state(&mut html);
                 if path.ends_with("index.html") {
                     let end = html.find("</head>").ok_or("Missing closing head tag")?;
+                    html.insert_str(end, concat!(
+                        r#"<meta property="og:site_name" content="Zidren">"#,
+                        r#"<meta property="og:image:type" content="image/png">"#,
+                        r#"<meta property="og:image:width" content="755">"#,
+                        r#"<meta property="og:image:height" content="585">"#,
+                        r#"<meta property="og:image:alt" content="Zidren logo over stacked layers with the Rust crab">"#,
+                        r#"<meta name="twitter:image:alt" content="Zidren logo over stacked layers with the Rust crab">"#,
+                    ));
                     html.insert_str(end, CLEAN_INDEX);
                 }
                 add_analytics(&mut html).map_err(|e| format!("{}: {e}", path.display()))?;

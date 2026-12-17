@@ -214,7 +214,7 @@ pub fn generate(root: &Path) -> Result<(), String> {
             config::description(&page.slug, &page.title, &page.group);
         let head_title = format!("{} \u{00b7} Zidren", page.title);
         let html = format!(
-            "<zidren:head title={{{title}}} description={{{description}}} markdown=\"{raw}\" />\n\
+            "<zidren:head title={{{title}}} description={{{description}}} type=\"article\" markdown=\"{raw}\" />\n\
 <main class=\"wrap docs\">\n\
     <aside>\n\
     <label class=\"docs-shade\" for=\"docs-toggle\" aria-hidden=\"true\"></label>\n\

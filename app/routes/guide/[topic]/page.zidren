@@ -2,7 +2,7 @@
   let topic = params.topic
   let commands = ["zidren doctor", "zidren check", "zidren dev", "zidren build"]
 </script>
-<zidren:head title="Guide · {topic} · Zidren" description="Explore the Zidren framework and starter project." />
+<zidren:head title="Guide · {topic} · Zidren" description="Follow the {topic} guide for the Zidren starter project with examples from a Rust application." type="article" />
 
 {#if topic == "start"}
   <h1>Quickstart</h1>
