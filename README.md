@@ -33,7 +33,7 @@
 - [Native SEO](docs/components.md#seo-and-social-previews) with canonical links, social previews, sitemaps and robots.txt
 - [Deployment](docs/deployment.md) as a standalone executable or Docker image
 - [Markdown pages, typed routes, islands and incremental regeneration](docs/application-tools.md)
-- [WebSockets, server events and streaming HTML](examples/realtime/app/realtime.rs)
+- [WebSockets, server events and streaming HTML](examples/realtime)
 
 ## Documentation
 

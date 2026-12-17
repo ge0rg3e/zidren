@@ -1,7 +1,22 @@
+<script>
+  let chat = websocket("/socket")
+  let feed = sse("/feed")
+  let mut message = ""
+  fn send() {
+    chat.send(message)
+    message = ""
+  }
+</script>
+
 <main>
-<h1>Live announcements</h1>
-<p>Open two tabs and send a message. The public feed is shared by everyone on this server.</p>
-<form><input required maxlength="200" aria-label="Message" /><button disabled>Send</button></form>
-<output aria-live="polite"></output>
-<a href="/progress" data-reload>Stream a report</a>
+  <h1>Live announcements</h1>
+  <p>Open two tabs and send a message. Everyone on this server can read the feed.</p>
+  <form onsubmit|preventDefault={send}>
+    <input required maxlength="200" aria-label="Message" bind:value={message} />
+    <button disabled={!chat.connected || !feed.connected}>Send</button>
+  </form>
+  <p role="status">{chat.error} {feed.error}</p>
+  <p>WebSocket <output>{chat.data}</output></p>
+  <p>Server events <output>{feed.data}</output></p>
+  <a href="/progress" data-reload>Stream a report</a>
 </main>

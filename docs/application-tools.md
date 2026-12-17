@@ -114,11 +114,106 @@ Render `{form.errors.email}` next to the input. The first failure for each field
 
 ## WebSockets, server events and streaming HTML
 
-Run `zidren dev` in [examples/realtime](../examples/realtime). Open two tabs. Send a message through `/socket` and watch the shared feed at `/feed` update through EventSource. Open `/progress` to see the server send the report shell while the rest is still being prepared.
+Run `zidren dev` in [examples/realtime](../examples/realtime). Open two tabs and send a message. The example uses both transports so you can compare them. For a bidirectional chat, use the socket alone. For a read-only feed, subscribe with SSE and publish from a Rust action or job.
 
-Define `pub fn routes(router: axum::Router) -> axum::Router` in `app/realtime.rs`. Zidren enables Axum WebSockets for this module. Use `zidren_server::events` with a Tokio broadcast receiver and `zidren_server::stream_html` with a shell and an asynchronous producer. The producer receives a bounded sender. Escape text with `zidren_server::html_text` before including it in markup. Streaming is explicit in these endpoints. Ordinary page templates render in one pass.
+### Connect a page
 
-These custom routes run directly on the HTTP router, outside the standard page middleware and session pipeline. Apply your own access checks and limits. The example is a public in-memory feed for one process. It validates browser origins and limits incoming messages. Static exports cannot run realtime endpoints.
+Use hybrid or client rendering for live bindings. Both paths must be fixed, root-relative URLs on the current origin. The compiler supplies the browser code. No separate JavaScript file is required.
+
+**app/routes/page.zidren**
+
+```zidren
+<script>
+  let chat = websocket("/socket")
+  let feed = sse("/feed")
+  let mut message = ""
+  fn send() {
+    chat.send(message)
+    message = ""
+  }
+</script>
+
+<main>
+  <h1>Live announcements</h1>
+  <p>Open two tabs and send a message. Everyone on this server can read the feed.</p>
+  <form onsubmit|preventDefault={send}>
+    <input required maxlength="200" aria-label="Message" bind:value={message} />
+    <button disabled={!chat.connected || !feed.connected}>Send</button>
+  </form>
+  <p role="status">{chat.error} {feed.error}</p>
+  <p>WebSocket <output>{chat.data}</output></p>
+  <p>Server events <output>{feed.data}</output></p>
+  <a href="/progress" data-reload>Stream a report</a>
+</main>
+```
+
+Each binding exposes `.connected`, `.loading`, `.error` and `.data` (the latest text message, initially empty). Only WebSockets support `.send(value)`. Sending while disconnected sets an error. Messages are never queued for replay. A disconnected socket retries after 500 ms with exponential backoff capped at 30 seconds. SSE uses the browser's EventSource retry behavior. Navigation closes both connections. Static export requires removing these live bindings.
+
+### Define the endpoints
+
+Declare one shared channel in the application's Rust module. Call `NEWS.publish("Report ready")` from Rust to notify current subscribers. A channel keeps a bounded buffer of 64 messages within one server process. Slow clients can miss messages.
+
+**app/lib.rs**
+
+```rust
+use zidren_actions::Channel;
+
+pub static NEWS: Channel = Channel::new();
+```
+
+**app/routes/socket/api.rs**
+
+```rust
+use crate::app::NEWS;
+use zidren_actions::{HttpContext, Result, Socket};
+
+pub fn websocket(_ctx: &HttpContext) -> Result<Socket> {
+    Ok(NEWS.socket(|text| {
+        let message = text.trim();
+        if message.is_empty() || message.chars().count() > 200 {
+            return None;
+        }
+        Some(message.to_owned())
+    }))
+}
+```
+
+**app/routes/feed/api.rs**
+
+```rust
+use crate::app::NEWS;
+use zidren_actions::{HttpContext, Result, Stream};
+
+pub fn sse(_ctx: &HttpContext) -> Result<Stream> {
+    Ok(NEWS.events())
+}
+```
+
+A route accepts one GET handler among `get`, `websocket`, `sse` and `stream`. Zidren resolves route parameters and runs page middleware before opening the connection. Use `&HttpContext` for a lightweight endpoint or `&Context` for database and session access. Authorize the subscription before returning the socket or stream. Access checks run at connection time. Capture only the owned values you need for message validation. A shared channel broadcasts accepted text to everyone subscribed, including its sender.
+
+The WebSocket handshake requires a matching browser origin. Text messages are limited to 64 KiB. The example also limits connection attempts in [middleware](../examples/realtime/app/middleware.rs) and discards blank or oversized announcements. The filter runs on the async worker, so keep it short and avoid blocking I/O.
+
+### Stream an HTML response
+
+Use a native link with `data-reload` to open a streamed document. Escape user text with `zidren_actions::escape_html` before sending it.
+
+**app/routes/progress/api.rs**
+
+```rust
+use zidren_actions::{HttpContext, Result, Stream, stream_html};
+
+pub fn stream(_ctx: &HttpContext) -> Result<Stream> {
+    Ok(stream_html(
+        "<!doctype html><title>Report</title><main><h1>Report</h1>",
+        |out| async move {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let _ = out.send("<p>Finished</p></main>".into()).await;
+        },
+    ))
+}
+```
+
+For custom Axum integrations the existing `app/realtime.rs` router remains available. Those low-level routes run outside the usual Zidren middleware and session pipeline and need their own access checks.
 
 ## Command plugins
 
