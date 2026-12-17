@@ -2,6 +2,21 @@ mod prerender;
 pub use prerender::Prerender;
 mod stream;
 pub use axum;
+
+pub fn encode_segment(value: &str) -> Option<String> {
+    if value.is_empty() || matches!(value, "." | "..") || value.contains(['/', '\\', '\0']) {
+        return None;
+    }
+    let mut result = String::new();
+    for &byte in value.as_bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            result.push(byte as char);
+        } else {
+            result.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    Some(result)
+}
 use axum::{
     Router,
     body::Body,

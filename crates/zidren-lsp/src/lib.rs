@@ -25,6 +25,7 @@ struct Document {
 
 #[derive(Default)]
 struct Project {
+    pages: Vec<String>,
     signatures: Signatures,
     contracts: Contracts,
     slots: SlotIndex,
@@ -159,6 +160,17 @@ impl Server {
             .filter_map(Result::ok)
         {
             let path = entry.path();
+            if entry.file_type().is_file()
+                && (path.ends_with("page.zidren") || path.ends_with("page.md"))
+                && let Some(dir) = path.parent().and_then(|p| p.strip_prefix(&routes).ok())
+            {
+                let segments = dir
+                    .iter()
+                    .filter_map(|s| s.to_str())
+                    .filter(|s| !s.starts_with('('))
+                    .collect::<Vec<_>>();
+                project.pages.push(format!("/{}", segments.join("/")));
+            }
             if !entry.file_type().is_file() || !path.ends_with("api.rs") {
                 continue;
             }

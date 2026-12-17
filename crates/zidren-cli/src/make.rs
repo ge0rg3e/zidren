@@ -202,7 +202,7 @@ pub fn handle(_ctx: &HttpContext, job: &Job) -> Result<Data> {
         Make::Api { route } => {
             let dir = folder(root, &route)?;
             ensure!(
-                !dir.join("page.zidren").exists(),
+                !dir.join("page.zidren").exists() && !dir.join("page.md").exists(),
                 "A page already handles this path"
             );
             write(
@@ -224,7 +224,7 @@ pub fn get(ctx: &HttpContext) -> Result<Data> {
         Make::Server { route } => {
             let dir = folder(root, &route)?;
             ensure!(
-                dir.join("page.zidren").is_file(),
+                dir.join("page.zidren").is_file() || dir.join("page.md").is_file(),
                 "Create the page before attaching its server"
             );
             write(

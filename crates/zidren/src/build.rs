@@ -288,6 +288,52 @@ pub fn export(root: &Path, site: &Site, port: u16, dir: &Path) -> Result<()> {
     Ok(())
 }
 
+fn route_helpers(site: &Site) -> Result<String> {
+    let mut src = String::from("#[allow(dead_code)] pub mod urls {\n");
+    let mut names = std::collections::BTreeSet::new();
+    for route in &site.routes {
+        let segments: Vec<_> = route.split('/').filter(|s| !s.is_empty()).collect();
+        let name = if segments.is_empty() {
+            "home".into()
+        } else {
+            segments
+                .iter()
+                .map(|s| {
+                    if s.starts_with('[') {
+                        format!("by_{}", s.trim_matches(['[', ']']))
+                    } else {
+                        s.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("_")
+        };
+        let name = format!("to_{name}");
+        ensure!(
+            names.insert(name.clone()),
+            "Duplicate typed route name {name} for {route}"
+        );
+        let mut args = Vec::new();
+        let mut body = String::from("let mut parts:Vec<String>=Vec::new();");
+        for s in segments {
+            if s.starts_with('[') {
+                let arg = format!("param_{}", s.trim_matches(['[', ']']));
+                args.push(format!("{arg}:&str"));
+                write!(body, "parts.push(zidren_server::encode_segment({arg})?);")?;
+            } else {
+                write!(body, "parts.push(zidren_server::encode_segment({s:?})?);")?;
+            }
+        }
+        writeln!(
+            src,
+            "#[allow(unused_mut,non_snake_case)] pub fn {name}({})->Option<String>{{{body}Some(format!(\"/{{}}\",parts.join(\"/\")))}}",
+            args.join(",")
+        )?;
+    }
+    src.push_str("}\n");
+    Ok(src)
+}
+
 fn generate(
     root: &Path,
     site: &Site,
@@ -401,6 +447,10 @@ path="zidren-router"
 workspace=true
 [dependencies.notify]
 version="8"
+[dependencies.pulldown-cmark]
+version="0.13"
+default-features=false
+features=["html"]
 [dependencies.walkdir]
 version="2"
 [dependencies.toml]
@@ -502,6 +552,9 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
         },
     )?;
     let mut src = String::new();
+    if super::config(&root)?.strict_links {
+        src.push_str(&route_helpers(site)?);
+    }
     if native {
         bundle!("zidren-actions");
         write(
@@ -1010,7 +1063,9 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
                 continue;
             }
             ensure!(
-                path.with_file_name("page.zidren").is_file() && site.templates.contains_key(&route),
+                (path.with_file_name("page.zidren").is_file()
+                    || path.with_file_name("page.md").is_file())
+                    && site.templates.contains_key(&route),
                 "No page.zidren beside {}",
                 path.display()
             );

@@ -197,7 +197,15 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                 && (url.trim().is_empty()
                     || (url.trim().starts_with('"') && url.trim().ends_with('"')))
         });
-    if let Some((before, url)) = direct {
+    if prefix.ends_with("href=\"") || prefix.ends_with("href='") {
+        for route in &project.pages {
+            add(route, 18, "Project page");
+        }
+    } else if prefix.ends_with("prefetch=\"") || prefix.ends_with("prefetch='") {
+        for mode in ["hover", "viewport", "none"] {
+            add(mode, 12, "Prefetch strategy");
+        }
+    } else if let Some((before, url)) = direct {
         http_methods(
             &mut add,
             !url.trim().is_empty(),
@@ -424,6 +432,17 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
             }
         } else {
             let attrs: &[&str] = match name {
+                "a" => &[
+                    "href",
+                    "prefetch",
+                    "data-reload",
+                    "data-preserve-scroll",
+                    "target",
+                    "rel",
+                    "class",
+                    "id",
+                    "onclick",
+                ],
                 "zidren:mail" => &["subject", "text"],
                 "zidren:head" => &[
                     "title",

@@ -62,6 +62,8 @@ pub struct Config {
     pub hybrid: Hybrid,
     #[serde(default)]
     pub navigation_options: NavigationOptions,
+    #[serde(default)]
+    pub strict_links: bool,
     pub seo: Option<SeoConfig>,
     #[serde(default, rename = "static")]
     pub static_site: StaticConfig,
@@ -187,6 +189,30 @@ pub(crate) fn email_templates(
     Ok(result)
 }
 
+// Markdown is trusted project source. Preserve component tags, but keep
+// prose and code examples from being interpreted as template expressions.
+fn markdown_page(text: &str) -> String {
+    use pulldown_cmark::{Event, Options, Parser, html};
+    let mut html = String::new();
+    let parser = Parser::new_ext(text, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH);
+    let events = parser.map(|event| {
+        let escape = |text: &str| {
+            zidren_runtime::escape(text)
+                .replace('{', "&#123;")
+                .replace('}', "&#125;")
+        };
+        match event {
+            Event::Text(text) if text.contains(['{', '}']) => Event::Html(escape(&text).into()),
+            Event::Code(text) => {
+                Event::InlineHtml(format!("<code>{}</code>", escape(&text)).into())
+            }
+            other => other,
+        }
+    });
+    html::push_html(&mut html, events);
+    html
+}
+
 pub fn load(root: &Path) -> Result<Site> {
     let config = config(root)?;
     let default_mode = config
@@ -284,13 +310,13 @@ pub fn load(root: &Path) -> Result<Site> {
             site.routes.push(route);
             continue;
         }
-        if path.extension().is_none_or(|v| v != "zidren") {
+        if !path.ends_with("page.md") && path.extension().is_none_or(|v| v != "zidren") {
             continue;
         }
         let filename = relative(&routes, &path)?;
         let dir = filename.rsplit_once('/').map_or("", |(dir, _)| dir);
         let key = match filename.rsplit('/').next().unwrap() {
-            "page.zidren" => {
+            "page.zidren" | "page.md" => {
                 let route = public_route(dir)?;
                 page_dirs.insert(route.clone(), dir.to_owned());
                 site.routes.push(route.clone());
@@ -324,7 +350,12 @@ pub fn load(root: &Path) -> Result<Site> {
             _ => bail!("Unknown route file: {filename}"),
         };
         let file = relative(root, &path)?;
-        let source = fs::read_to_string(path)?;
+        let source = fs::read_to_string(&path)?;
+        let source = if path.ends_with("page.md") {
+            markdown_page(&source)
+        } else {
+            source
+        };
         hints |= source.contains("prefetch=");
         ensure!(
             signature(&file, &source)?.is_empty(),
@@ -525,6 +556,11 @@ pub fn load(root: &Path) -> Result<Site> {
                 .insert(url.clone(), format!("\"{:x}\"", Sha256::digest(bytes)));
         }
     }
+    if config.strict_links {
+        for (file, ops) in &site.templates {
+            check_links(&site, ops).with_context(|| format!("Invalid link in {file}"))?;
+        }
+    }
     let strategy = config
         .navigation_options
         .prefetch
@@ -594,6 +630,36 @@ pub fn load(root: &Path) -> Result<Site> {
         );
     }
     Ok(site)
+}
+
+fn check_links(site: &Site, ops: &[zidren_runtime::Op]) -> Result<()> {
+    use zidren_runtime::{Expr, Op, Value};
+    for op in ops {
+        match op {
+            Op::Attr(name, Expr::Lit(Value::Text(url)))
+                if name == "href" && url.starts_with('/') && !url.starts_with("//") =>
+            {
+                let path = zidren_router::decode(url.split(['?', '#']).next().unwrap())
+                    .context("Invalid link path")?;
+                ensure!(
+                    site.assets.contains_key(&path) || site.resolve(&path).is_some(),
+                    "Unknown href {url}"
+                );
+            }
+            Op::Each { body, empty, .. } | Op::If(_, body, empty) | Op::Boundary(body, empty) => {
+                check_links(site, body)?;
+                check_links(site, empty)?;
+            }
+            Op::Slot(_, body) | Op::Select { body, .. } => check_links(site, body)?,
+            Op::Component(_, _, slots) => {
+                for (_, body) in slots {
+                    check_links(site, body)?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn install_seo(site: &mut Site, config: SeoConfig, paths: &[String]) -> Result<()> {
@@ -739,6 +805,7 @@ fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
                             || p.ends_with("app/global.css")
                             || p.starts_with(root_locales.as_path())
                             || p.starts_with(&images)
+                            || p.ends_with("page.md")
                             || p.extension().is_some_and(|s| s == "zidren")
                             || p.components().any(|part| part.as_os_str() == "public")
                     }) =>
@@ -769,6 +836,34 @@ fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn markdown_and_checked_routes() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("app/routes/items/[id]")).unwrap();
+        fs::create_dir_all(root.join("app/components")).unwrap();
+        fs::write(
+            root.join("app/components/Card.zidren"),
+            "<strong>Hello</strong>",
+        )
+        .unwrap();
+        fs::write(root.join("app/routes/items/[id]/page.zidren"), "<main/>").unwrap();
+        fs::write(root.join("zidren.toml"), "name='Docs'\nstrict_links=true").unwrap();
+        let file = root.join("app/routes/page.md");
+        fs::write(
+            &file,
+            "# Demo\n\n<Card />\n\n[Guide](/items/45)\n\n~~~rust\nfn main() {}\n~~~",
+        )
+        .unwrap();
+        let site = load(root).unwrap();
+        let page = site
+            .fragment("/", &Default::default(), Default::default())
+            .unwrap();
+        assert!(page.html.contains("Hello</strong>") && page.html.contains("&#123;&#125;"));
+        fs::write(&file, "[Bad](/missing)").unwrap();
+        assert!(load(root).is_err());
+    }
 
     #[test]
     fn localized_routes_validate_tags_and_escape_messages() {

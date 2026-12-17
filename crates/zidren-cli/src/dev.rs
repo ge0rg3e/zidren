@@ -29,7 +29,8 @@ fn snapshot(root: &Path, templates: bool, tests: bool) -> Vec<(PathBuf, SystemTi
                 && (tests
                     || p.ends_with("zidren.toml")
                     || matches!(p.extension().and_then(|v| v.to_str()), Some("rs" | "sql"))
-                    || templates && p.extension().is_some_and(|s| s == "zidren"))
+                    || templates
+                        && (p.ends_with("page.md") || p.extension().is_some_and(|s| s == "zidren")))
                 && let Ok(m) = entry.metadata()
             {
                 files.push((
