@@ -14,6 +14,7 @@ use zidren_runtime::{Fragment, ParamsData, Query, RenderMode, Renderer, Template
 pub struct Site {
     pub locales: BTreeMap<String, BTreeMap<String, String>>,
     pub title: String,
+    pub seo: zidren_runtime::Seo,
     pub navigation: bool,
     pub render_modes: BTreeMap<String, RenderMode>,
     pub upload_routes: BTreeMap<String, std::collections::BTreeSet<String>>,
@@ -128,6 +129,7 @@ impl Site {
             locale.map(|(_, messages)| messages),
         )?;
         fragment.lang = locale.map(|(key, _)| key.clone());
+        self.seo.apply(&mut fragment, &self.title, route, params);
         Ok(fragment)
     }
 

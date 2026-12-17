@@ -5818,6 +5818,7 @@ version = "0.3.0"
 dependencies = [
  "form_urlencoded",
  "serde_json",
+ "url",
 ]
 
 [[package]]

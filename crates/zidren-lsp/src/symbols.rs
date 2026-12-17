@@ -107,7 +107,7 @@ const BUILTINS: &[(&str, &str)] = &[
     ),
     (
         "zidren:head",
-        "Set title, description and markdown in the document head.",
+        "Set page metadata, canonical URL and social previews.",
     ),
     (
         "zidren:options",
@@ -425,7 +425,14 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         } else {
             let attrs: &[&str] = match name {
                 "zidren:mail" => &["subject", "text"],
-                "zidren:head" => &["title", "description", "markdown"],
+                "zidren:head" => &[
+                    "title",
+                    "description",
+                    "markdown",
+                    "canonical",
+                    "image",
+                    "type",
+                ],
                 "zidren:options" => &["render"],
                 "zidren:fragment" => &["slot"],
                 "slot" => &["name"],

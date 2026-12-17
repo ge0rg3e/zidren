@@ -17,6 +17,10 @@ pub struct Fragment {
     pub title: Option<String>,
     pub description: Option<String>,
     pub markdown: Option<String>,
+    pub canonical: Option<String>,
+    pub image: Option<String>,
+    pub og_type: Option<String>,
+    pub social: BTreeMap<String, String>,
     pub scripts: Vec<(String, Option<String>, bool)>,
     pub html: String,
     pub program: Vec<Json>,
@@ -44,6 +48,23 @@ impl Fragment {
             )
             .unwrap();
         }
+        if let Some(url) = &self.canonical {
+            write!(html, r#"<link rel="canonical" href="{}">"#, escape(url)).unwrap();
+        }
+        for (key, value) in &self.social {
+            let attr = if key.starts_with("og:") {
+                "property"
+            } else {
+                "name"
+            };
+            write!(
+                html,
+                r#"<meta {attr}="{}" content="{}">"#,
+                escape(key),
+                escape(value)
+            )
+            .unwrap();
+        }
         if let Some(path) = &self.markdown {
             write!(
                 html,
@@ -61,6 +82,7 @@ impl Fragment {
             "html": self.html, "program": self.program,
             "title": self.title.as_deref().unwrap_or(fallback),
             "description": self.description, "markdown": self.markdown,
+            "canonical": self.canonical, "social": self.social,
         })
     }
 

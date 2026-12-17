@@ -36,10 +36,23 @@ function listen(node, spec, run, signal) {
   node.addEventListener(type, handle, { signal });
 }
 
-function updateHead({title, description, markdown, lang}) {
+function updateHead({title, description, markdown, lang, canonical, social}) {
   document.documentElement.lang = lang || "en";
   document.title = title;
   const head = document.head;
+  head.querySelectorAll('link[rel="canonical"],meta[property^="og:"],meta[name^="twitter:"]').forEach(node => node.remove());
+  if (canonical) {
+    const link = document.createElement("link");
+    link.rel = "canonical";
+    link.setAttribute("href", canonical);
+    head.append(link);
+  }
+  for (const [key, value] of Object.entries(social || {})) {
+    const tag = document.createElement("meta");
+    tag.setAttribute(key.startsWith("og:") ? "property" : "name", key);
+    tag.content = value;
+    head.append(tag);
+  }
   let meta = head.querySelector('meta[name="description"]');
   if (description == null) meta?.remove();
   else {

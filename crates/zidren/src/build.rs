@@ -453,6 +453,10 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
     bundle!("zidren-router");
     bundle!("zidren-runtime");
     write(
+        &dir.join("zidren-runtime/src/seo.rs"),
+        include_str!("../../zidren-runtime/src/seo.rs"),
+    )?;
+    write(
         &dir.join("zidren-runtime/src/mail.rs"),
         include_str!("../../zidren-runtime/src/mail.rs"),
     )?;
@@ -1008,6 +1012,11 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
     } else {
         src.push_str("let mut site=Site::default();\n");
         writeln!(src, "site.title={:?}.into();", site.title)?;
+        writeln!(
+            src,
+            "site.seo=zidren_runtime::Seo{{site_url:{:?}.into(),image:{:?}.into(),twitter_card:{:?}.into()}};",
+            site.seo.site_url, site.seo.image, site.seo.twitter_card
+        )?;
         for (locale, messages) in &site.locales {
             writeln!(
                 src,

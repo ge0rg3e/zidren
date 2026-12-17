@@ -1216,7 +1216,10 @@ impl<'s> Parser<'s> {
                 let key = match (mail, key) {
                     (true, "subject") => "title",
                     (true, "text") => "description",
-                    (false, "title" | "description" | "markdown") => key,
+                    (
+                        false,
+                        "title" | "description" | "markdown" | "canonical" | "image" | "type",
+                    ) => key,
                     _ => return Err(self.error(format!("Unknown metadata field '{key}'"))),
                 };
                 if fields.iter().any(|(field, _)| field == key) {
@@ -1228,6 +1231,12 @@ impl<'s> Parser<'s> {
                 }
                 self.skip();
                 let value = self.value()?;
+                if matches!(key, "canonical" | "image")
+                    && let Expr::Lit(Value::Text(path)) = &value
+                    && !zidren_runtime::seo_url(path)
+                {
+                    return Err(self.error(format!("Expected a local or HTTP(S) URL for {key}")));
+                }
                 if key == "markdown"
                     && let Expr::Lit(Value::Text(path)) = &value
                     && !zidren_runtime::local_path(path)

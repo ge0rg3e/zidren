@@ -14,7 +14,7 @@ def fixture(root):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(value, encoding="utf-8")
 
-    save("zidren.toml", 'name = "A & B"\nnavigation = true\nrender = "client"\n')
+    save("zidren.toml", 'name = "A & B"\nnavigation = true\nrender = "client"\n[seo]\nsite_url="https://example.org/blog"\nsitemap=true\nrobots=true\n')
     save("public/site.js", "window.calls = (window.calls || 0) + 1;")
     save("public/site.css", "nav { height: 48px; overflow: auto } nav div { height: 240px } main { min-height: 1200px }")
     save("public/extra.js", "window.extra = (window.extra || 0) + 1;")
@@ -40,7 +40,7 @@ def fixture(root):
         <main><h1>Home</h1><Counter>Total</Counter></main>""")
     save("app/routes/docs/[topic]/page.zidren", """
         <zidren:head title="Installation · Zidren" description='A & "B"'
-          markdown="/docs/{params.topic}.md" />
+          image="/cover.png" type="article" markdown="/docs/{params.topic}.md" />
         <main><h1>{params.topic}</h1><Counter>Total</Counter>
         <ol>{#each query_all.tag as tag}<li>{tag}</li>{/each}</ol>
         <p>{query.tag}</p></main>""")
@@ -424,7 +424,11 @@ def check(browser, port):
     server = read(port, "/server")
     assert b"data-zidren-b" not in server and b"import{" not in server
     assert b"<main" in server and b">Total 6</button>" in server
+    assert b"https://example.org/blog/sitemap.xml" in read(port, "/robots.txt")
+    assert b"<loc>https://example.org/blog/server/</loc>" in read(port, "/sitemap.xml")
     html = read(port, docs)
+    assert b'<link rel="canonical" href="https://example.org/blog/docs/installation/">' in html
+    assert b'property="og:image" content="https://example.org/blog/cover.png"' in html
     assert b"<main" not in html and b'<meta name="description" content="A &amp; &quot;B&quot;">' in html
     basic = browser.new_page(java_script_enabled=False)
     basic.goto(url + docs)
@@ -489,9 +493,13 @@ def check(browser, port):
     page.go_back()
     expect(page.locator("h1")).to_have_text("Home")
     assert page.title() == "A & B"
+    expect(page.locator('head link[rel="canonical"]')).to_have_attribute("href", "https://example.org/blog/")
+    expect(page.locator('meta[property="og:image"],meta[name="twitter:image"]')).to_have_count(0)
     expect(page.locator('head link[rel="alternate"],head meta[name="description"]')).to_have_count(0)
     page.go_forward()
     expect(page.locator("h1")).to_have_text("installation")
+    expect(page.locator('meta[property="og:type"]')).to_have_attribute("content", "article")
+    expect(page.locator('meta[name="twitter:image"]')).to_have_attribute("content", "https://example.org/blog/cover.png")
     assert page.evaluate("window.original === document && window.calls === 1 && window.extra === 1")
     for path in ["/site.js", "/extra.js", "/site.css"]:
         assert requests.count(url + path) == 1

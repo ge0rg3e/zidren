@@ -1,4 +1,6 @@
 mod client;
+mod seo;
+pub use seo::{Seo, seo_url};
 mod mail;
 pub use client::Fragment;
 use client::{Client, Scope};
@@ -746,6 +748,12 @@ impl Frame<'_, '_> {
                         match field.as_str() {
                             "title" if !value.trim().is_empty() => fragment.title = Some(value),
                             "description" => fragment.description = Some(value),
+                            "image" | "canonical" if !seo_url(&value) => {
+                                return Err(format!("Expected a local or HTTP(S) URL for {field}"));
+                            }
+                            "image" => fragment.image = Some(value),
+                            "canonical" => fragment.canonical = Some(value),
+                            "type" => fragment.og_type = Some(value),
                             "markdown" if local_path(&value) => fragment.markdown = Some(value),
                             "markdown" => return Err("Expected a local Markdown URL".into()),
                             _ => {}

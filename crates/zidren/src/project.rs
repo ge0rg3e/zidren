@@ -29,7 +29,22 @@ pub struct StaticConfig {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeoConfig {
+    pub site_url: String,
+    #[serde(default)]
+    pub sitemap: bool,
+    #[serde(default)]
+    pub robots: bool,
+    pub twitter_card: Option<String>,
+    pub image: Option<String>,
+    #[serde(default)]
+    pub exclude: BTreeSet<String>,
+}
+
+#[derive(Deserialize)]
 pub struct Config {
+    pub seo: Option<SeoConfig>,
     #[serde(default, rename = "static")]
     pub static_site: StaticConfig,
     pub state: Option<StateDriver>,
@@ -465,7 +480,92 @@ pub fn load(root: &Path) -> Result<Site> {
                 .insert(url.clone(), format!("\"{:x}\"", Sha256::digest(bytes)));
         }
     }
+    if let Some(seo) = config.seo {
+        install_seo(&mut site, seo, &config.static_site.paths)?;
+    }
     Ok(site)
+}
+
+fn install_seo(site: &mut Site, config: SeoConfig, paths: &[String]) -> Result<()> {
+    let base = config.site_url.trim_end_matches('/');
+    ensure!(
+        !base.starts_with('/')
+            && !config.site_url.contains('?')
+            && zidren_runtime::seo_url(&config.site_url),
+        "seo.site_url must be an absolute HTTP(S) URL without query or fragment"
+    );
+    if let Some(card) = config.twitter_card {
+        ensure!(
+            matches!(card.as_str(), "summary" | "summary_large_image"),
+            "Invalid seo.twitter_card"
+        );
+        site.seo.twitter_card = card;
+    }
+    if let Some(image) = config.image {
+        ensure!(zidren_runtime::seo_url(&image), "Invalid seo.image URL");
+        site.seo.image = image;
+    }
+    site.seo.site_url = base.to_owned();
+    if config.sitemap && !site.assets.contains_key("/sitemap.xml") {
+        ensure!(
+            !site.routes.iter().any(|r| r == "/sitemap.xml"),
+            "Route conflicts with seo.sitemap"
+        );
+        let mut candidates: BTreeSet<_> = paths.iter().cloned().collect();
+        for route in &site.routes {
+            if !route.contains('[') {
+                candidates.insert(route.clone());
+            } else if route.contains("[locale]") && !route.replace("[locale]", "").contains('[') {
+                for locale in site.locales.keys() {
+                    candidates.insert(route.replace("[locale]", locale));
+                }
+            }
+        }
+        let mut urls = BTreeSet::new();
+        for path in candidates {
+            let Some((route, params)) = site.resolve(&path) else {
+                continue;
+            };
+            if !site.templates.contains_key(route)
+                || config.exclude.contains(route)
+                || config.exclude.contains(&path)
+            {
+                continue;
+            }
+            if let Some(url) = site.seo.route_url(route, &params) {
+                urls.insert(url);
+            }
+        }
+        let mut xml = String::from(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
+        );
+        for url in urls {
+            xml.push_str(&format!(
+                "  <url><loc>{}</loc></url>\n",
+                zidren_runtime::escape(&url)
+            ));
+        }
+        xml.push_str("</urlset>\n");
+        site.assets.insert(
+            "/sitemap.xml".into(),
+            ("application/xml; charset=utf-8".into(), xml.into_bytes()),
+        );
+    }
+    if config.robots && !site.assets.contains_key("/robots.txt") {
+        ensure!(
+            !site.routes.iter().any(|r| r == "/robots.txt"),
+            "Route conflicts with seo.robots"
+        );
+        let mut robots = String::from("User-agent: *\nAllow: /\n");
+        if site.assets.contains_key("/sitemap.xml") {
+            robots.push_str(&format!("Sitemap: {base}/sitemap.xml\n"));
+        }
+        site.assets.insert(
+            "/robots.txt".into(),
+            ("text/plain; charset=utf-8".into(), robots.into_bytes()),
+        );
+    }
+    Ok(())
 }
 fn check_cycles<'a>(
     name: &'a str,

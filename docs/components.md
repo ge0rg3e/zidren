@@ -58,6 +58,35 @@ Place one optional `<zidren:head />` in a page or custom error page. Each field 
 
 The server escapes these values and writes the title, description and alternate Markdown link into the initial head in every mode. A missing or blank title uses the project name. Use a root-relative Markdown path and provide the file under `public/` or serve it yourself. Navigation and enhanced form responses update the head and remove fields absent from the next page. Local state changes do not recompute metadata.
 
+### SEO and social previews
+
+Set the public deployment URL in `zidren.toml`, including any hosting subdirectory. This enables canonical links, Open Graph metadata and Twitter Cards on normal pages in all rendering modes and static exports.
+
+```toml
+[seo]
+site_url = "https://example.org/blog"
+image = "/share.png"
+twitter_card = "summary_large_image"
+sitemap = true
+robots = true
+exclude = ["/account", "/drafts/[slug]"]
+```
+
+Only `site_url` is required in this section. Put the default image in `public/share.png`. A page can override the image and Open Graph type. Title and description supply both social previews.
+
+```zidren
+<zidren:head
+  title="Building a static site"
+  description="Publish a Rust site with Zidren."
+  image="/static-guide.png"
+  type="article"
+/>
+```
+
+For `/guides/static`, Zidren emits `https://example.org/blog/guides/static/` as the canonical URL and `https://example.org/blog/static-guide.png` as the image. Automatic canonical URLs ignore query strings and end with a slash. Set `canonical="/guides/static/"` on an alias to point to the original page. Both `canonical` and `image` accept absolute HTTP(S) URLs or paths starting with a single slash. The default type is `website`. The card defaults to `summary_large_image` with an image and `summary` otherwise.
+
+Enable `sitemap` to generate `sitemap.xml` from page routes, installed locales and concrete dynamic URLs in `static.paths`. Add aliases and private pages to `exclude` using exact paths or route templates. Exclusion only affects the sitemap. Enabling `robots` generates a permissive `robots.txt` pointing to the sitemap when present. Existing files in `public/` take precedence. On subdirectory deployments, arrange for the host to serve crawler rules at the domain root.
+
 ## External layout scripts
 
 Place trusted JavaScript in `public/site.js` and reference it at the top level of `layout.zidren`.

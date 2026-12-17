@@ -8,4 +8,5 @@ repository.workspace = true
 
 [dependencies]
 form_urlencoded = "1"
+url = "2"
 serde_json.workspace = true

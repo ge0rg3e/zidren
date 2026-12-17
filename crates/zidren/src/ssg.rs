@@ -313,6 +313,113 @@ mod tests {
     use super::*;
 
     #[test]
+    fn native_seo_uses_the_same_urls_in_navigation_and_static_html() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("app/routes/post/[slug]")).unwrap();
+        fs::create_dir_all(root.join("app/routes/private")).unwrap();
+        fs::write(
+            root.join("zidren.toml"),
+            r#"name="Blog"
+static.paths=["/post/cafe & tea"]
+static.relative_links=true
+[seo]
+site_url="https://example.org/blog/"
+sitemap=true
+robots=true
+image="/default.png"
+exclude=["/private"]
+"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("app/routes/page.zidren"),
+            r#"<zidren:head title="Home"/><main/>"#,
+        )
+        .unwrap();
+        fs::write(root.join("app/routes/private/page.zidren"), "<main/>").unwrap();
+        fs::write(root.join("app/routes/404.zidren"), "<p>Missing</p>").unwrap();
+        fs::write(root.join("app/routes/post/[slug]/page.zidren"),r#"<zidren:head title={params.slug} description='A "quote"' image="/cover.jpg" type="article"/><main/>"#).unwrap();
+        let site = load(root).unwrap();
+        let (route, params) = site.resolve("/post/cafe & tea").unwrap();
+        let fragment = site.fragment(route, &params, Default::default()).unwrap();
+        let data = fragment.payload("Blog");
+        assert_eq!(
+            data["canonical"],
+            "https://example.org/blog/post/cafe%20&%20tea/"
+        );
+        assert_eq!(data["social"]["og:url"], data["canonical"]);
+        assert_eq!(
+            data["social"]["twitter:image"],
+            "https://example.org/blog/cover.jpg"
+        );
+        let output = build_static(root).unwrap();
+        let read = |name| fs::read_to_string(output.join(name)).unwrap();
+        let page = read("post/cafe & tea/index.html");
+        assert!(page.contains(
+            r#"<link rel="canonical" href="https://example.org/blog/post/cafe%20&amp;%20tea/">"#
+        ));
+        assert!(page.contains(r#"property="og:type" content="article""#));
+        assert!(page.contains(r#"name="twitter:description" content="A &quot;quote&quot;""#));
+        assert!(!read("404.html").contains("canonical"));
+        assert!(read("index.html").contains("https://example.org/blog/default.png"));
+        let xml = read("sitemap.xml");
+        assert_eq!(xml.matches("<loc>").count(), 2);
+        assert!(xml.contains("<loc>https://example.org/blog/</loc>"));
+        assert!(xml.contains("post/cafe%20&amp;%20tea/"));
+        assert!(read("robots.txt").contains("Sitemap: https://example.org/blog/sitemap.xml"));
+        fs::create_dir(root.join("public")).unwrap();
+        for name in ["sitemap.xml", "robots.txt"] {
+            fs::write(root.join("public").join(name), "custom").unwrap();
+        }
+        let custom = load(root).unwrap();
+        assert_eq!(custom.assets["/robots.txt"].1, b"custom");
+        assert_eq!(custom.assets["/sitemap.xml"].1, b"custom");
+    }
+
+    #[test]
+    fn seo_rejects_bad_urls_and_supports_explicit_canonicals() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("app/routes")).unwrap();
+        let page = root.join("app/routes/page.zidren");
+        fs::write(&page, "<main/>").unwrap();
+        for url in [
+            "/local",
+            "https://example.org/?q=1",
+            "javascript:bad",
+            "https://name:pw@example.org",
+        ] {
+            fs::write(
+                root.join("zidren.toml"),
+                format!("name='demo'\n[seo]\nsite_url='{url}'"),
+            )
+            .unwrap();
+            assert!(load(root).is_err());
+        }
+        fs::write(
+            root.join("zidren.toml"),
+            "name='demo'\n[seo]\nsite_url='https://example.org'",
+        )
+        .unwrap();
+        for url in ["//other", "/../other", "javascript:bad"] {
+            fs::write(&page, format!(r#"<zidren:head image="{url}"/>"#)).unwrap();
+            assert!(load(root).is_err());
+        }
+        fs::write(
+            &page,
+            r#"<zidren:head canonical="https://other.example/post"/><main/>"#,
+        )
+        .unwrap();
+        let site = load(root).unwrap();
+        let page = site
+            .fragment("/", &Default::default(), Default::default())
+            .unwrap();
+        assert_eq!(page.social["og:url"], "https://other.example/post");
+        assert!(!site.assets.contains_key("/robots.txt"));
+    }
+
+    #[test]
     fn refresh_export_without_renaming_open_directory() {
         let temp = tempfile::tempdir().unwrap();
         let output = temp.path().join("static");
