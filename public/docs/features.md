@@ -10,7 +10,7 @@ For these development features, use the [CLI from a source checkout](/docs/insta
 - [Markdown pages](/docs/pages.md#markdown-pages), [typed routes](/docs/routing.md#typed-routes-and-link-checks) and [VS Code completions](/docs/editors.md#route-completions).
 - [Link prefetching](/docs/navigation.md#link-prefetching), [view transitions](/docs/navigation.md#view-transitions), [loading states](/docs/navigation.md#loading-states) and [nested error pages](/docs/routing.md#custom-error-pages).
 - [Hybrid rendering and ISR](/docs/deployment.md#prerendering-and-regeneration), [lazy hydration](/docs/components.md#islands-and-deferred-javascript) and [route code splitting](/docs/deployment.md#route-code-splitting).
-- [WebSockets and SSE](/docs/realtime.md), [streaming HTML](/docs/realtime.md#streaming-html), [OpenAPI and Swagger UI](/docs/api.md#openapi-and-swagger-ui) and [declarative form validation](/docs/handlers.md#declarative-validation).
+- [Native WebSockets and SSE](/docs/realtime.md) with reactive page bindings and Rust handlers, [streaming HTML](/docs/realtime.md#streaming-html), [OpenAPI and Swagger UI](/docs/api.md#openapi-and-swagger-ui) and [declarative form validation](/docs/handlers.md#declarative-validation).
 
 ## Build an interface
 

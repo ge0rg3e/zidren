@@ -12,14 +12,14 @@ Run `zidren doctor` to check your setup. If your shell cannot find `zidren`, che
 
 ## Development build
 
-The new rendering, navigation, realtime, API and CLI tools in this manual require Zidren 0.4.0. Use a source checkout while the release is in development. From the framework repository root, install the CLI with the locked dependencies.
+For [native realtime bindings](/docs/realtime.md), use a framework checkout that includes `examples/realtime/app/routes/socket/api.rs`. The published 0.4.0 example uses a custom router. From the framework repository root, install the CLI with the locked dependencies.
 
 ```sh
 cargo install --locked --path crates/zidren-cli
-zidren preview --help
+zidren doctor
 ```
 
-If the preview command is missing, check which executable your shell finds and whether your checkout includes the new tools.
+If the CLI rejects `websocket()`, check which executable your shell finds and restart the development server after installing the new build.
 
 ## Create an app
 

@@ -46,6 +46,10 @@ In VS Code, run **Extensions: Install from VSIX…** and choose the generated `z
 
 Start the language server from the [development build](/docs/installation.md#development-build). In a Zidren template, type `href="` to see page paths or `prefetch="` to choose `hover`, `viewport` or `none`. Replace dynamic segments like `[id]` with a concrete value before following the link. See [typed routes](/docs/routing.md#typed-routes-and-link-checks).
 
+## Realtime completions
+
+With the development language server, type `chat.` after declaring `let chat = websocket("/socket")`. The editor suggests `connected`, `loading`, `data`, `error` and `send`. An [SSE binding](/docs/realtime.md#connection-state) offers the four state fields only.
+
 ## Try it
 
 Open `app/routes/pricing/page.zidren` in the Playground project.

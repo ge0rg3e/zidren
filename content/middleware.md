@@ -4,6 +4,8 @@ Use `app/middleware.rs` to check requests before they reach a page loader, form 
 
 Use `&HttpContext` for [database-free handlers](/docs/cache.md#automatic-selection) that only need request data and rate limits. The following example also checks accounts and roles, which require SQL.
 
+For [native realtime endpoints](/docs/realtime.md#middleware-and-access-checks), middleware runs when the client connects. Apply limits to new connections here and validate individual messages in the WebSocket handler.
+
 ## Intercept requests
 
 Save this as `app/middleware.rs` and restart the development server.

@@ -54,7 +54,7 @@ For these development features, use the [CLI from a source checkout](/docs/insta
 - [Markdown pages](/docs/pages.md#markdown-pages), [typed routes](/docs/routing.md#typed-routes-and-link-checks) and [VS Code completions](/docs/editors.md#route-completions).
 - [Link prefetching](/docs/navigation.md#link-prefetching), [view transitions](/docs/navigation.md#view-transitions), [loading states](/docs/navigation.md#loading-states) and [nested error pages](/docs/routing.md#custom-error-pages).
 - [Hybrid rendering and ISR](/docs/deployment.md#prerendering-and-regeneration), [lazy hydration](/docs/components.md#islands-and-deferred-javascript) and [route code splitting](/docs/deployment.md#route-code-splitting).
-- [WebSockets and SSE](/docs/realtime.md), [streaming HTML](/docs/realtime.md#streaming-html), [OpenAPI and Swagger UI](/docs/api.md#openapi-and-swagger-ui) and [declarative form validation](/docs/handlers.md#declarative-validation).
+- [Native WebSockets and SSE](/docs/realtime.md) with reactive page bindings and Rust handlers, [streaming HTML](/docs/realtime.md#streaming-html), [OpenAPI and Swagger UI](/docs/api.md#openapi-and-swagger-ui) and [declarative form validation](/docs/handlers.md#declarative-validation).
 
 ## Build an interface
 
@@ -127,14 +127,14 @@ Run `zidren doctor` to check your setup. If your shell cannot find `zidren`, che
 
 ## Development build
 
-The new rendering, navigation, realtime, API and CLI tools in this manual require Zidren 0.4.0. Use a source checkout while the release is in development. From the framework repository root, install the CLI with the locked dependencies.
+For [native realtime bindings](/docs/realtime.md), use a framework checkout that includes `examples/realtime/app/routes/socket/api.rs`. The published 0.4.0 example uses a custom router. From the framework repository root, install the CLI with the locked dependencies.
 
 ```sh
 cargo install --locked --path crates/zidren-cli
-zidren preview --help
+zidren doctor
 ```
 
-If the preview command is missing, check which executable your shell finds and whether your checkout includes the new tools.
+If the CLI rejects `websocket()`, check which executable your shell finds and restart the development server after installing the new build.
 
 ## Create an app
 
@@ -213,6 +213,10 @@ In VS Code, run **Extensions: Install from VSIX…** and choose the generated `z
 ## Route completions
 
 Start the language server from the [development build](/docs/installation.md#development-build). In a Zidren template, type `href="` to see page paths or `prefetch="` to choose `hover`, `viewport` or `none`. Replace dynamic segments like `[id]` with a concrete value before following the link. See [typed routes](/docs/routing.md#typed-routes-and-link-checks).
+
+## Realtime completions
+
+With the development language server, type `chat.` after declaring `let chat = websocket("/socket")`. The editor suggests `connected`, `loading`, `data`, `error` and `send`. An [SSE binding](/docs/realtime.md#connection-state) offers the four state fields only.
 
 ## Try it
 
@@ -1414,6 +1418,8 @@ In a Rust loader or action, `ctx.query.get("q")` returns `Option<&str>` and `ctx
 
 Call a JSON API with `http("api").get()`. The path resolves to `/api` even on nested pages. For automatic loading and caching, use `resource()`. For a Rust function with checked arguments, use `server()`. All three work in hybrid and client pages.
 
+For continuous updates, see [WebSockets and server-sent events](/docs/realtime.md). The development build supports `websocket("/socket")` and `sse("/feed")` directly in a page script.
+
 ## HTTP client
 
 For a single endpoint, put the URL in `http()` and the method after it.
@@ -2078,6 +2084,10 @@ Define only the methods the route supports. For `get` and `call`, return `Result
 | `patch(&Context, T)` | PATCH | 200 |
 | `delete(&Context)` | DELETE | 200 |
 
+## Realtime endpoints
+
+In the [development build](/docs/installation.md#development-build), each `api.rs` can define one GET handler. Choose `get` for JSON, [`websocket`](/docs/realtime.md#websocket-handler) for two-way text messages, [`sse`](/docs/realtime.md#sse-handler) for a one-way feed or [`stream`](/docs/realtime.md#streaming-html) for progressive HTML. The WebSocket handler returns `Result<Socket>`. Both streaming handlers return `Result<Stream>`.
+
 ## OpenAPI and Swagger UI
 
 For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
@@ -2121,138 +2131,174 @@ Start [Studio](/docs/sessions.md) and choose **Try the live demo**. In a second 
 
 # Realtime and streaming
 
-Use a WebSocket to send announcements to the server and server-sent events (SSE) to deliver each announcement to every open tab. A separate route sends an HTML report in two chunks.
+Use `websocket()` for two-way messages and `sse()` for a read-only feed. Declare them in a `.zidren` page and handle connections in `api.rs`. Zidren generates the browser code and manages each connection.
 
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). From the framework checkout, run the example.
+**Development build required.** These bindings and Rust handlers were added after 0.4.0. Install the [development CLI](/docs/installation.md#development-build) from a checkout containing the native realtime example. If you use the published 0.4.0 CLI, follow the [0.4.0 example](https://github.com/zidren-lab/zidren/tree/v0.4.0/examples/realtime) instead.
+
+## WebSockets and server-sent events
+
+From the framework repository, run the example.
 
 ```sh
 cd examples/realtime
 zidren dev
 ```
 
-Open the printed URL in two tabs. Send a message in one tab and watch both outputs update. Select **Stream a report** to see the heading before the result arrives.
-
-## WebSockets and server-sent events
-
-These custom routes run directly on the HTTP router, outside the standard page middleware and session pipeline. Apply your own access checks and limits. The example is a public in-memory feed for one process. It validates browser origins and limits incoming messages. Static exports cannot run realtime endpoints.
-
-To build the example in a minimal project, set `render = "server"` at the top level of `zidren.toml`. Register the three public routes in one module. The WebSocket handler accepts text and publishes it to a Tokio broadcast channel. Each connection to `/feed` subscribes to future messages.
-
-**app/realtime.rs**
-
-```rust
-use axum::{
-    Router,
-    extract::ws::{Message, WebSocketUpgrade},
-    http::{HeaderMap, StatusCode},
-    response::IntoResponse,
-    routing::get,
-};
-use tokio::sync::broadcast;
-use zidren_server::{events, stream_html};
-
-pub fn routes(router: Router) -> Router {
-    let (tx, _) = broadcast::channel::<String>(64);
-    let feed = tx.clone();
-    router
-        .route(
-            "/feed",
-            get(move || async move { events(feed.subscribe()) }),
-        )
-        .route(
-            "/socket",
-            get(move |headers: HeaderMap, ws: WebSocketUpgrade| async move {
-                let origin = headers.get("origin").and_then(|h| h.to_str().ok());
-                let host = headers
-                    .get("host")
-                    .and_then(|h| h.to_str().ok())
-                    .unwrap_or("");
-                if host.is_empty()
-                    || !origin.is_some_and(|o| {
-                        o == format!("http://{host}") || o == format!("https://{host}")
-                    })
-                {
-                    return StatusCode::FORBIDDEN.into_response();
-                }
-                ws.max_message_size(1024)
-                    .on_upgrade(move |mut socket| async move {
-                        while let Some(Ok(message)) = socket.recv().await {
-                            if let Message::Text(text) = message
-                                && text.chars().count() <= 200
-                            {
-                                let _ = tx.send(text.to_string());
-                            }
-                        }
-                    })
-            }),
-        )
-        .route(
-            "/progress",
-            get(|| async {
-                stream_html(
-                    "<!doctype html><title>Report</title><main><h1>Report</h1>",
-                    |out| async move {
-                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                        let _ = out.send("<p>Finished</p></main>".into()).await;
-                    },
-                )
-            }),
-        )
-}
-```
+Open the printed URL in two tabs. Send a message in one tab. Both tabs should display the same text twice, once from the socket and once from the event stream. The example uses both transports so you can compare them. A chat can use the socket alone. A notifications page can use SSE alone and publish updates from a Rust action.
 
 ## Connect the browser
 
-Load the browser script from the layout. The button stays disabled until the socket opens. The event listener writes plain text into the output element.
-
-**app/routes/layout.zidren**
-
-```zidren
-<slot /><script src="/feed.js" defer></script>
-```
+Use [hybrid or client rendering](/docs/pages.md#rendering-modes). Each binding takes a fixed, root-relative path on the current origin. The form waits for both connections before enabling **Send**.
 
 **app/routes/page.zidren**
 
 ```zidren
+<script>
+  let chat = websocket("/socket")
+  let feed = sse("/feed")
+  let mut message = ""
+  fn send() {
+    chat.send(message)
+    message = ""
+  }
+</script>
+
 <main>
-<h1>Live announcements</h1>
-<p>Open two tabs and send a message. The public feed is shared by everyone on this server.</p>
-<form><input required maxlength="200" aria-label="Message" /><button disabled>Send</button></form>
-<output aria-live="polite"></output>
-<a href="/progress" data-reload>Stream a report</a>
+  <h1>Live announcements</h1>
+  <p>Open two tabs and send a message. Everyone on this server can read the feed.</p>
+  <form onsubmit|preventDefault={send}>
+    <input required maxlength="200" aria-label="Message" bind:value={message} />
+    <button disabled={!chat.connected || !feed.connected}>Send</button>
+  </form>
+  <p role="status">{chat.error} {feed.error}</p>
+  <p>WebSocket <output>{chat.data}</output></p>
+  <p>Server events <output>{feed.data}</output></p>
+  <a href="/progress" data-reload>Stream a report</a>
 </main>
 ```
 
-**public/feed.js**
+## Connection state
 
-```js
-const events = new EventSource("/feed");
-events.onmessage = event => document.querySelector("output").textContent = event.data;
-const socket = new WebSocket("/socket");
-const button = document.querySelector("button");
-socket.onopen = () => button.disabled = false;
-socket.onclose = () => button.disabled = true;
-document.querySelector("form").onsubmit = event => {
-  event.preventDefault();
-  socket.send(document.querySelector("input").value);
-};
+| Binding | Meaning |
+| --- | --- |
+| `.connected` | True while the connection is open |
+| `.loading` | True while connecting or reconnecting |
+| `.data` | Latest text message, initially an empty string |
+| `.error` | Current error message, initially an empty string |
+| `.send(value)` | Send a text message over a WebSocket |
+
+Sending while disconnected sets an error. Zidren does not queue messages for replay. A closed socket retries after 500 ms, doubling the delay up to 30 seconds. SSE uses the browser's EventSource retry behavior. Leaving the page closes both connections.
+
+Use `zidren build` for deployment. Pages with realtime bindings require a running server and cannot be exported with `zidren build --static`.
+
+## Share a channel
+
+Declare a channel in `app/lib.rs` so both endpoints can use it. A Rust action in the same process can call `crate::app::NEWS.publish("Report ready")` to notify current subscribers.
+
+**app/lib.rs**
+
+```rust
+use zidren_actions::Channel;
+
+pub static NEWS: Channel = Channel::new();
 ```
+
+The channel holds up to 64 messages for active subscribers. Slow readers can miss messages. New subscribers receive future updates only. Each server process has its own channel.
+
+## WebSocket handler
+
+The file path defines `/socket`. Zidren checks the browser origin and limits incoming messages to 64 KiB. The example trims each text message and rejects empty messages and messages longer than 200 characters. Return `Some(text)` to broadcast to every subscriber, including the sender, or `None` to discard the message.
+
+**app/routes/socket/api.rs**
+
+```rust
+use crate::app::NEWS;
+use zidren_actions::{HttpContext, Result, Socket};
+
+pub fn websocket(_ctx: &HttpContext) -> Result<Socket> {
+    Ok(NEWS.socket(|text| {
+        let message = text.trim();
+        if message.is_empty() || message.chars().count() > 200 {
+            return None;
+        }
+        Some(message.to_owned())
+    }))
+}
+```
+
+## SSE handler
+
+The `/feed` endpoint subscribes to the same channel. Each accepted message updates `feed.data`. A page that only reads announcements can omit the socket and the form.
+
+**app/routes/feed/api.rs**
+
+```rust
+use crate::app::NEWS;
+use zidren_actions::{HttpContext, Result, Stream};
+
+pub fn sse(_ctx: &HttpContext) -> Result<Stream> {
+    Ok(NEWS.events())
+}
+```
+
+## Middleware and access checks
+
+Zidren resolves route parameters and runs [middleware](/docs/middleware.md) when a client connects. This example allows 30 connection attempts per peer over 60 seconds, shared across both endpoints. Opening one tab uses two attempts.
+
+**app/middleware.rs**
+
+```rust
+use zidren_actions::{HttpContext, Request, Result};
+
+pub fn handle(_ctx: &HttpContext, request: &Request) -> Result<()> {
+    if matches!(request.route, "/socket" | "/feed") {
+        request.limit("connections", 30, 60)?;
+    }
+    Ok(())
+}
+```
+
+Use `&HttpContext` for lightweight handlers or `&Context` for sessions and database access. For a private feed, authorize each subscriber before returning a socket or stream. Middleware runs at connection time. Validate each incoming message in the socket closure and keep blocking work out of it. The example uses a single public channel, so every subscriber sees every accepted message.
 
 ## Streaming HTML
 
-Define `pub fn routes(router: axum::Router) -> axum::Router` in `app/realtime.rs`. Zidren enables Axum WebSockets for this module. Use `zidren_server::events` with a Tokio broadcast receiver and `zidren_server::stream_html` with a shell and an asynchronous producer. The producer receives a bounded sender. Escape text with `zidren_server::html_text` before including it in markup. Streaming is explicit in these endpoints. Ordinary page templates render in one pass.
+For a report that takes time to generate, return the heading immediately and send the rest when it is ready. Click **Stream a report** in the example. The `data-reload` link opens `/progress` as a document. Escape user text with `zidren_actions::escape_html` before inserting it into HTML.
 
-Use `data-reload` on links to streamed documents. To inspect the response without browser buffering, run this command while the development server is listening on port 3000.
+**app/routes/progress/api.rs**
+
+```rust
+use zidren_actions::{HttpContext, Result, Stream, stream_html};
+
+pub fn stream(_ctx: &HttpContext) -> Result<Stream> {
+    Ok(stream_html(
+        "<!doctype html><title>Report</title><main><h1>Report</h1>",
+        |out| async move {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let _ = out.send("<p>Finished</p></main>".into()).await;
+        },
+    ))
+}
+```
+
+To inspect both chunks from a terminal, use the port printed by the server.
 
 ```sh
 curl -N http://127.0.0.1:3000/progress
 ```
+
+## Migrating from 0.4.0
+
+Move each endpoint from `app/realtime.rs` into its own route directory. Choose one GET handler per `api.rs` file from `get`, `websocket`, `sse` and `stream`. Replace the browser connection script with page bindings and remove its script tag to avoid duplicate subscriptions. Switch pages using `render = "server"` to hybrid or client rendering.
+
+The low-level Axum router in `app/realtime.rs` remains available for custom endpoints. Those routes run outside the usual Zidren middleware and session pipeline and need their own access checks.
 
 # Middleware
 
 Use `app/middleware.rs` to check requests before they reach a page loader, form action or JSON handler. Zidren discovers the file automatically. The application can have a single public `handle` function here. It can call other Rust helpers.
 
 Use `&HttpContext` for [database-free handlers](/docs/cache.md#automatic-selection) that only need request data and rate limits. The following example also checks accounts and roles, which require SQL.
+
+For [native realtime endpoints](/docs/realtime.md#middleware-and-access-checks), middleware runs when the client connects. Apply limits to new connections here and validate individual messages in the WebSocket handler.
 
 ## Intercept requests
 

@@ -72,6 +72,10 @@ Define only the methods the route supports. For `get` and `call`, return `Result
 | `patch(&Context, T)` | PATCH | 200 |
 | `delete(&Context)` | DELETE | 200 |
 
+## Realtime endpoints
+
+In the [development build](/docs/installation.md#development-build), each `api.rs` can define one GET handler. Choose `get` for JSON, [`websocket`](/docs/realtime.md#websocket-handler) for two-way text messages, [`sse`](/docs/realtime.md#sse-handler) for a one-way feed or [`stream`](/docs/realtime.md#streaming-html) for progressive HTML. The WebSocket handler returns `Result<Socket>`. Both streaming handlers return `Result<Stream>`.
+
 ## OpenAPI and Swagger UI
 
 For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
