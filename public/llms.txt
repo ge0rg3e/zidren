@@ -21,6 +21,7 @@
 - [Requests and server functions](/docs/requests.md)
 - [Handlers and forms](/docs/handlers.md)
 - [JSON API routes](/docs/api.md)
+- [Realtime and streaming](/docs/realtime.md)
 - [Middleware](/docs/middleware.md)
 - [Rust Context](/docs/context.md)
 - [SQLite and migrations](/docs/database.md)

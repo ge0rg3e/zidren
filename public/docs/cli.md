@@ -12,6 +12,12 @@ zidren dev --port 3100
 
 `zidren doctor` checks the Rust toolchain. The default `minimal` template includes a counter, reusable components and a dynamic route. For accounts, SQLite tasks and JSON routes, use `zidren new dashboard --template studio`. Both commands expect a fresh directory.
 
+## Interactive setup
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
+
+Run `zidren new` for prompts, or `zidren new notes --interactive` to supply the directory up front. The minimal template starts with a small site. Studio includes accounts and SQLite. You can also choose the development port and the default prefetch behavior. Existing scripts can keep using `zidren new notes`.
+
 ## Run and inspect
 
 | Command | Behavior |
@@ -22,6 +28,9 @@ zidren dev --port 3100
 | `zidren test` | Run Rust application tests from `tests/*.rs` |
 | `zidren test --browser` | Run [Playwright tests](/docs/development.md#browser-tests-with-playwright) in Chromium. Pass a filename filter, `--list` or `--watch` |
 | `zidren build --static` | [Pre-render a static site](/docs/deployment.md#static-site-generation) in `dist/static/` |
+| `zidren preview` | [Serve a static export locally](/docs/cli.md#preview-and-analyze-a-build) |
+| `zidren analyze` | Inspect output sizes |
+| `zidren plugin docs` | Run a [configured command](/docs/cli.md#command-plugins) |
 | `zidren build` | Generate an optimized executable in dist/ |
 | `zidren schedule list` | Validate and print [recurring job definitions](/docs/scheduler.md) |
 | `zidren schedule run` | Register schedules and enqueue due jobs once |
@@ -31,6 +40,31 @@ zidren dev --port 3100
 | `zidren help` | List commands. Use `zidren make --help` for generator options |
 
 With [memory state](/docs/cache.md#choose-a-driver), the web server runs the worker and schedules in the same process. Use `zidren schedule list` to inspect definitions. Separate worker commands and `schedule run` require Redis or SQL.
+
+## Preview and analyze a build
+
+```sh
+zidren new notes
+cd notes
+zidren build --static
+zidren analyze
+zidren preview --port 4173
+```
+
+Open [the preview](http://127.0.0.1:4173/). Preview binds to loopback and serves the files in `dist/static`, including directory indexes and a custom 404. Rebuild after edits. Analyze lists file sizes, the approximate inline style and script bytes in HTML files, and the total size before compression. Pass another directory such as `zidren analyze dist` to include the standalone binary.
+
+## Command plugins
+
+Add trusted programs to `zidren.toml`. This example assumes a Rust documentation generator and two Python scripts in the project. Each array starts with the executable followed by individual arguments. Run a named plugin with `zidren plugin docs`. Additional command-line arguments are forwarded. The process receives its name in `ZIDREN_PLUGIN` and runs in the project directory.
+
+```toml
+[plugins]
+docs = ["cargo", "run", "--manifest-path", "tools/sitegen/Cargo.toml", "--", "generate"]
+before_build = ["python", "scripts/prepare.py"]
+after_build = ["python", "scripts/verify.py"]
+```
+
+The two build hooks run automatically around `zidren build` and `zidren build --static`. A failed hook stops the command. Review the project configuration and scripts before building an unfamiliar checkout.
 
 ## Generate files
 

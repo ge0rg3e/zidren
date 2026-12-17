@@ -46,6 +46,16 @@ Working with an AI assistant? See the [AI guide](/docs/ai.md) for a single Markd
 
 Use this index to find a working example or jump to the relevant reference. Press **Ctrl K** or **Command K** to search the manual by feature, file or command.
 
+## Development features
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
+
+- [Interactive project setup](/docs/cli.md#interactive-setup), [static preview and build analysis](/docs/cli.md#preview-and-analyze-a-build) and [command plugins](/docs/cli.md#command-plugins).
+- [Markdown pages](/docs/pages.md#markdown-pages), [typed routes](/docs/routing.md#typed-routes-and-link-checks) and [VS Code completions](/docs/editors.md#route-completions).
+- [Link prefetching](/docs/navigation.md#link-prefetching), [view transitions](/docs/navigation.md#view-transitions), [loading states](/docs/navigation.md#loading-states) and [nested error pages](/docs/routing.md#custom-error-pages).
+- [Hybrid rendering and ISR](/docs/deployment.md#prerendering-and-regeneration), [lazy hydration](/docs/components.md#islands-and-deferred-javascript) and [route code splitting](/docs/deployment.md#route-code-splitting).
+- [WebSockets and SSE](/docs/realtime.md), [streaming HTML](/docs/realtime.md#streaming-html), [OpenAPI and Swagger UI](/docs/api.md#openapi-and-swagger-ui) and [declarative form validation](/docs/handlers.md#declarative-validation).
+
 ## Build an interface
 
 - [Server, client and hybrid rendering](/docs/pages.md#rendering-modes) with per-page overrides, HTML output and JavaScript requirements.
@@ -114,6 +124,17 @@ cargo install zidren
 ```
 
 Run `zidren doctor` to check your setup. If your shell cannot find `zidren`, check that Cargo's bin directory is on your PATH.
+
+## Development build
+
+The new rendering, navigation, realtime, API and CLI tools in this manual require Zidren 0.4.0. Use a source checkout while the release is in development. From the framework repository root, install the CLI with the locked dependencies.
+
+```sh
+cargo install --locked --path crates/zidren-cli
+zidren preview --help
+```
+
+If the preview command is missing, check which executable your shell finds and whether your checkout includes the new tools.
 
 ## Create an app
 
@@ -189,6 +210,10 @@ npm run package
 
 In VS Code, run **Extensions: Install from VSIX…** and choose the generated `zidren-*.vsix` in that directory. Open a `.zidren` file and try `zelseif` for a conditional with three branches or `zeachindex` for a numbered list with an empty branch. Other snippets include `zstate`, `zif`, `zeach`, `zhead` and `zform`. Use `zprop` for a default, `zbind` for a mutable prop, `zgroup` for a checkbox group and `zslot` with `zfragment` for named slots.
 
+## Route completions
+
+Start the language server from the [development build](/docs/installation.md#development-build). In a Zidren template, type `href="` to see page paths or `prefetch="` to choose `hover`, `viewport` or `none`. Replace dynamic segments like `[id]` with a concrete value before following the link. See [typed routes](/docs/routing.md#typed-routes-and-link-checks).
+
 ## Try it
 
 Open `app/routes/pricing/page.zidren` in the Playground project.
@@ -221,11 +246,19 @@ render = "hybrid"
 | `port` | `3000` | Default port in development and the compiled server |
 | `render` | `"hybrid"` | Choose `"server"`, `"client"` or `"hybrid"` |
 | `state` | Automatic | Choose `"memory"`, `"redis"` or `"database"` for [cache, jobs and schedule timing](/docs/cache.md#choose-a-driver) |
+| `strict_links` | `false` | Check [literal links and generate typed URLs](/docs/routing.md#typed-routes-and-link-checks) |
+| `openapi` | `false` | Serve [OpenAPI and Swagger UI](/docs/api.md#openapi-and-swagger-ui) |
+| `[navigation_options]` | Optional | Set [prefetch and transition duration](/docs/navigation.md#link-prefetching) |
+| `[hybrid]` | Optional | [Prerender public paths and regenerate HTML](/docs/deployment.md#prerendering-and-regeneration) |
+| `[islands]` | Optional | [Defer interactive components](/docs/components.md#islands-and-deferred-javascript) on server pages |
+| `[plugins]` | Optional | Register [commands and build hooks](/docs/cli.md#command-plugins) |
 | `[seo]` | Optional | Set `site_url` and configure [social previews, the sitemap and robots.txt](/docs/seo.md) |
 | `static.paths` | `[]` | Concrete URLs for [static generation](/docs/deployment.md#dynamic-paths) of dynamic routes |
 | `navigation` | `true` | Set to `false` to use native links and GET forms throughout the project |
 
 See [navigation](/docs/navigation.md) for per-link and per-form overrides. A page may override [rendering](/docs/pages.md#rendering-modes) with `<zidren:options render="server" />`. That page uses native links and forms. Change the development address with `zidren dev --host 127.0.0.1 --port 3100`.
+
+Put top-level keys such as `openapi` and `strict_links` before the first TOML table header. The new options require the [development build](/docs/installation.md#development-build).
 
 ## Environment variables
 
@@ -353,6 +386,24 @@ Create `app/routes/people/[name]/page.zidren` and visit `/people/Ada`.
 </style>
 ```
 
+## Markdown pages
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
+
+Write `app/routes/about/page.md` in place of `page.zidren`. Parent layouts, components, static exports and live reload work with Markdown routes. Use trusted project sources because raw HTML and component tags enter the template compiler.
+
+```md
+# About this project
+
+Read the **guide** or inspect the example.
+
+<Card title="Getting started" />
+
+[Back home](/)
+```
+
+Fenced code, inline code, tables and strikethrough are supported. Keep component tags on separate lines with blank lines around them.
+
 ## Rendering modes
 
 Set `render = "hybrid"` in `zidren.toml` to choose the project default. Override it for a route with one top-level tag in `page.zidren`. Put it after the optional leading script block.
@@ -365,11 +416,13 @@ Set `render = "hybrid"` in `zidren.toml` to choose the project default. Override
 | --- | --- | --- |
 | `hybrid` (default) | Full HTML from Rust | Zidren attaches bindings and handlers to the existing DOM. Static production pages with native navigation need no runtime. |
 | `client` | Metadata, styles and a compiled view | The browser evaluates interpolations, builds the page and activates bindings. The body requires JavaScript. |
-| `server` | Full HTML from Rust | No Zidren browser runtime. Links and forms use native requests. Local events, reactive state updates and live previews are disabled. |
+| `server` | Full HTML from Rust | Native links and forms. Local interactivity requires [opt-in islands](/docs/components.md#islands-and-deferred-javascript). |
 
 The choice covers the page and its layouts. Explicit external scripts still run on server pages. Rendering and navigation are separate settings. Client navigation between hybrid and client pages preserves the document. Entering a server page loads a new document.
 
 In all modes Rust handles route matching, loaders, access checks, initial data and template structure such as loops. Client rendering still needs the Zidren server. Only use public values in browser expressions.
+
+To embed selected public pages in a standalone server, see [Prerendering and regeneration](/docs/deployment.md#prerendering-and-regeneration).
 
 ## Page metadata
 
@@ -503,6 +556,10 @@ Zidren maps files under `app/routes` to URLs. Put shared navigation in a layout 
 | File under app/routes | Behavior |
 | --- | --- |
 | `page.zidren` | Home page |
+| `about/page.md` | [Markdown page](/docs/pages.md#markdown-pages) at `/about` |
+| `people/loading.zidren` | [Loading state](/docs/navigation.md#loading-states) for client navigation under `/people` |
+| `people/404.zidren` | Missing paths under `/people` |
+| `people/error.zidren` | Production render failures under `/people` |
 | `people/new/page.zidren` | Static path with precedence over a parameter |
 | `people/[name]/page.zidren` | Dynamic path with a decoded string in `params.name` |
 | `people/[name]/server.rs` | Rust loader and optional form action for the adjacent page |
@@ -582,6 +639,21 @@ Create `app/routes/404.zidren` for unknown paths and `app/routes/500.zidren` for
   <a href="/">Return home</a>
 </main>
 ```
+
+On the server, `app/routes/docs/404.zidren` handles unknown paths below `/docs`. Use `error.zidren` or `500.zidren` for render failures in production. Keep fallback pages independent of loader data. Development shows diagnostics. A static host uses its own error handling and the root `404.html`.
+
+## Typed routes and link checks
+
+Set `strict_links = true` to check literal root-relative `href` values against routes and assets during project compilation. Runtime expressions still need runtime checks. The language server suggests page paths inside `href` and strategies inside `prefetch`. Rebuild or update the Zidren language server in VS Code to use the new completions.
+
+With strict links enabled the application build also generates Rust helper functions in `crate::urls`. For `app/routes/items/[id]/page.zidren`, call `crate::urls::to_items_by_id("tea pot")` for `Some("/items/tea%20pot")`. Invalid or empty segments return `None`. Each parameter takes one `&str`. The root helper is `to_home()`. Routes that normalize to the same helper name must be renamed.
+
+```rust
+let url = crate::urls::to_items_by_id("tea pot");
+assert_eq!(url.as_deref(), Some("/items/tea%20pot"));
+```
+
+Run `zidren check` after moving a route to find broken literal links.
 
 ## Shared layout
 
@@ -773,6 +845,28 @@ The generated `picture` offers AVIF and WebP variants through `srcset`. The brow
 Zidren applies orientation, preserves aspect ratio and includes intrinsic dimensions. A 900-pixel-wide source produces 320, 640 and 900 pixel variants in each format. Larger images can also use 960, 1280 and 1600 pixel widths. The largest variant is capped at 1920 pixels. Small images are never enlarged.
 
 Use PNG, JPEG or WebP up to 12 megapixels and 8192 pixels per side. All files in `app/images` are processed when the project loads. Keep animations and unchanged files in `public`. For user uploads, see [Resize images](/docs/storage.md#resize-images).
+
+## Islands and deferred JavaScript
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). In `zidren.toml`, choose server rendering and register each interactive component by name.
+
+```toml
+render = "server"
+
+[islands]
+Counter = "visible"
+```
+
+Create `app/components/Counter.zidren`.
+
+```zidren
+<script>
+  let mut count = 0
+</script>
+<button onclick={() => count += 1}>Count {count}</button>
+```
+
+Use `<Counter />` in your server page. The HTML arrives with the page. A small module loads the interactive runtime on demand. Each instance has its own state. Choose `visible`, `idle` or `load` for activation. Use independent components without parent bindings, enhanced actions or layout scripts. Hybrid and client pages continue to mount their own component trees. Serve modules over HTTP for local testing.
 
 ## UI library
 
@@ -1252,6 +1346,38 @@ New pages open at the top. A URL fragment scrolls to the matching ID. Give indep
 ```
 
 Keep shared stylesheets as matching top-level links in a common layout. Zidren leaves them attached while swapping page content.
+
+## Link prefetching
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). Add this table to `zidren.toml`.
+
+```toml
+[navigation_options]
+prefetch = "hover"
+transition_ms = 140
+```
+
+```zidren
+<a href="/docs" prefetch="viewport">Read the guide</a>
+<a href="/news" prefetch="hover">News</a>
+<a href="/settings" prefetch="none">Settings</a>
+```
+
+Prefetch defaults to `none`. Hover also responds to keyboard focus. Viewport uses IntersectionObserver. The helper skips cross-origin links, downloads and browsers reporting Data Saver. It bounds pending hints and reuses a public navigation response for up to ten seconds. History visits still load fresh data. Submissions and completed navigations clear the cache. Static exports and native navigation use browser document hints. Backend projects skip speculative requests. Enabling prefetch adds a small script even to server-rendered pages.
+
+## View transitions
+
+Set `navigation_options.transition_ms = 0` to disable the default transition. For finer control define `@view-transition` in your CSS and style the view-transition pseudo-elements. Respect reduced motion in custom animations.
+
+## Loading states
+
+Place static markup in `app/routes/loading.zidren` or a nested file such as `app/routes/docs/loading.zidren`. Client navigation shows the closest matching status panel after 150 ms. Style `[data-zidren-loading]` in `app/global.css`. For a minimal panel, save the following markup in the loading file.
+
+```zidren
+<p>Loading the next page...</p>
+```
+
+Full document loads use the browser's own loading behavior.
 
 ## Native links
 
@@ -1843,6 +1969,25 @@ Rules run in declaration order. `validate` returns `Error::Fields` with the firs
 
 `form.all("channel")` returns a slice in submission order, empty when absent. `form.get("project")?` returns an optional string slice and rejects repeated values. `form.parse::<Input>()?` rejects repeated names anywhere in the form. Repeated `_csrf`, `_action` or built-in auth fields cause HTTP 400 before the handler runs.
 
+## Declarative validation
+
+In a page's `server.rs`, export `rules` alongside the existing `load` and `action` functions. Zidren validates the submitted values before dispatching the action.
+
+```rust
+use zidren_actions::Rule;
+
+pub fn rules(name: &str) -> Vec<(&'static str, Rule<'static>)> {
+    match name {
+        "signup" => vec![("email", Rule::Required), ("email", Rule::Email)],
+        _ => vec![],
+    }
+}
+```
+
+Render `{form.errors.email}` next to the input. The first failure for each field produces a 422 response. Use `Rule::Url` for an absolute HTTP or HTTPS address. Combine format checks with `Rule::Required` to reject empty input.
+
+For the `signup` action, name the input `email` and submit the form to `{actions.signup}`. Keep database checks such as email uniqueness in your action.
+
 ## Redirect after an action
 
 Use `ctx.redirect` to choose where a successful action takes the user. For example, the Studio account page signs the user out and sends them back to the welcome screen.
@@ -1933,6 +2078,12 @@ Define only the methods the route supports. For `get` and `call`, return `Result
 | `patch(&Context, T)` | PATCH | 200 |
 | `delete(&Context)` | DELETE | 200 |
 
+## OpenAPI and Swagger UI
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
+
+Set `openapi = true` at the top level of `zidren.toml` and restart the server. Visit `/openapi.json` for the OpenAPI 3.1 document and `/swagger` for Swagger UI. This exposes the route inventory. Swagger UI loads its assets from jsDelivr. The generator reads public handlers from `api.rs`, including named `call` arguments and bracket path parameters. Dynamic JSON and unsupported Rust types use open schemas. Existing authentication and CSRF requirements still apply to actual requests.
+
 ## Sessions and CSRF
 
 For writes, send the session cookie and the `X-Zidren-CSRF` header from a successful API GET in the same session. Refresh both after sign-in or sign-out. For POST, PUT and PATCH, send `Content-Type: application/json` and a JSON body matching the public Rust type `T` derived with `Deserialize`. The request limit is 64 KiB.
@@ -1967,6 +2118,135 @@ Start [Studio](/docs/sessions.md) and choose **Try the live demo**. In a second 
 | `PUT /api/tasks/42` | `{"title":"Review notes","category":"Design","done":false}` |
 | `PATCH /api/tasks/42` | `{"done":true}` |
 | `DELETE /api/tasks/42` | No body. Returns the deleted task. |
+
+# Realtime and streaming
+
+Use a WebSocket to send announcements to the server and server-sent events (SSE) to deliver each announcement to every open tab. A separate route sends an HTML report in two chunks.
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). From the framework checkout, run the example.
+
+```sh
+cd examples/realtime
+zidren dev
+```
+
+Open the printed URL in two tabs. Send a message in one tab and watch both outputs update. Select **Stream a report** to see the heading before the result arrives.
+
+## WebSockets and server-sent events
+
+These custom routes run directly on the HTTP router, outside the standard page middleware and session pipeline. Apply your own access checks and limits. The example is a public in-memory feed for one process. It validates browser origins and limits incoming messages. Static exports cannot run realtime endpoints.
+
+To build the example in a minimal project, set `render = "server"` at the top level of `zidren.toml`. Register the three public routes in one module. The WebSocket handler accepts text and publishes it to a Tokio broadcast channel. Each connection to `/feed` subscribes to future messages.
+
+**app/realtime.rs**
+
+```rust
+use axum::{
+    Router,
+    extract::ws::{Message, WebSocketUpgrade},
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
+    routing::get,
+};
+use tokio::sync::broadcast;
+use zidren_server::{events, stream_html};
+
+pub fn routes(router: Router) -> Router {
+    let (tx, _) = broadcast::channel::<String>(64);
+    let feed = tx.clone();
+    router
+        .route(
+            "/feed",
+            get(move || async move { events(feed.subscribe()) }),
+        )
+        .route(
+            "/socket",
+            get(move |headers: HeaderMap, ws: WebSocketUpgrade| async move {
+                let origin = headers.get("origin").and_then(|h| h.to_str().ok());
+                let host = headers
+                    .get("host")
+                    .and_then(|h| h.to_str().ok())
+                    .unwrap_or("");
+                if host.is_empty()
+                    || !origin.is_some_and(|o| {
+                        o == format!("http://{host}") || o == format!("https://{host}")
+                    })
+                {
+                    return StatusCode::FORBIDDEN.into_response();
+                }
+                ws.max_message_size(1024)
+                    .on_upgrade(move |mut socket| async move {
+                        while let Some(Ok(message)) = socket.recv().await {
+                            if let Message::Text(text) = message
+                                && text.chars().count() <= 200
+                            {
+                                let _ = tx.send(text.to_string());
+                            }
+                        }
+                    })
+            }),
+        )
+        .route(
+            "/progress",
+            get(|| async {
+                stream_html(
+                    "<!doctype html><title>Report</title><main><h1>Report</h1>",
+                    |out| async move {
+                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                        let _ = out.send("<p>Finished</p></main>".into()).await;
+                    },
+                )
+            }),
+        )
+}
+```
+
+## Connect the browser
+
+Load the browser script from the layout. The button stays disabled until the socket opens. The event listener writes plain text into the output element.
+
+**app/routes/layout.zidren**
+
+```zidren
+<slot /><script src="/feed.js" defer></script>
+```
+
+**app/routes/page.zidren**
+
+```zidren
+<main>
+<h1>Live announcements</h1>
+<p>Open two tabs and send a message. The public feed is shared by everyone on this server.</p>
+<form><input required maxlength="200" aria-label="Message" /><button disabled>Send</button></form>
+<output aria-live="polite"></output>
+<a href="/progress" data-reload>Stream a report</a>
+</main>
+```
+
+**public/feed.js**
+
+```js
+const events = new EventSource("/feed");
+events.onmessage = event => document.querySelector("output").textContent = event.data;
+const socket = new WebSocket("/socket");
+const button = document.querySelector("button");
+socket.onopen = () => button.disabled = false;
+socket.onclose = () => button.disabled = true;
+document.querySelector("form").onsubmit = event => {
+  event.preventDefault();
+  socket.send(document.querySelector("input").value);
+};
+```
+
+## Streaming HTML
+
+Define `pub fn routes(router: axum::Router) -> axum::Router` in `app/realtime.rs`. Zidren enables Axum WebSockets for this module. Use `zidren_server::events` with a Tokio broadcast receiver and `zidren_server::stream_html` with a shell and an asynchronous producer. The producer receives a bounded sender. Escape text with `zidren_server::html_text` before including it in markup. Streaming is explicit in these endpoints. Ordinary page templates render in one pass.
+
+Use `data-reload` on links to streamed documents. To inspect the response without browser buffering, run this command while the development server is listening on port 3000.
+
+```sh
+curl -N http://127.0.0.1:3000/progress
+```
 
 # Middleware
 
@@ -5399,7 +5679,7 @@ Run `zidren build --static` to generate HTML and assets in `dist/static/`. A sta
 zidren new handbook
 cd handbook
 zidren build --static
-python -m http.server 8080 --bind 127.0.0.1 --directory dist/static
+zidren preview --port 8080
 ```
 
 Open [the guide](http://127.0.0.1:8080/guide/start/). Zidren writes the homepage to `index.html`, nested pages to directories such as `guide/start/index.html`, and a custom `app/routes/404.zidren` to `404.html`. Publish the contents of `dist/static/` at the site root. Enable directory indexes and configure the host to serve `404.html` for missing URLs. Use root-relative links for consistent behavior with trailing slashes.
@@ -5416,13 +5696,34 @@ Put this key before any TOML table headers. Use decoded paths without query stri
 
 ### Rendering and rebuilds
 
-Zidren applies layouts, page metadata, scoped styles, translations and responsive image generation. Files from `public/` keep their URLs. Server-rendered pages need no Zidren browser runtime. Hybrid and client pages retain local interactivity. Links use full page loads on a static host. Query values are empty at build time and cannot change the exported HTML per request.
+Zidren applies layouts, page metadata, scoped styles, translations and responsive image generation. Files from `public/` keep their URLs. Server-rendered pages without [islands](/docs/components.md#islands-and-deferred-javascript) or navigation hints need no Zidren browser runtime. Hybrid and client pages retain local interactivity. Links use full page loads on a static host. Query values are empty at build time and cannot change the exported HTML per request.
 
 Use the executable build for Rust loaders, APIs, middleware, authentication, server actions, workers or schedules. Browser requests still need a reachable endpoint. Static files are public, so keep private data out of pages and assets.
 
 A successful rebuild replaces the generated directory and removes stale pages. Keep manually managed files outside `dist/static/`. If rendering fails or a public file collides with an output page, the previous export stays in place.
 
 Before publishing, check the [canonical URLs and sitemap](/docs/seo.md#verify-the-output). Include the deployment subdirectory in `seo.site_url` when hosting a project on GitHub Pages.
+
+## Route code splitting
+
+Static exports select runtime features for each route, including its layouts, components and slots. Routes with identical JavaScript share the same content-hashed file. Client-routed server applications keep one shared runtime. Use [zidren analyze](/docs/cli.md#preview-and-analyze-a-build) to inspect the generated files.
+
+## Prerendering and regeneration
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). For hybrid rendering with incremental static regeneration (ISR), add this table to `zidren.toml` and run `zidren build`.
+
+```toml
+[hybrid]
+paths = ["/prices"]
+revalidate = 60
+data = { "/prices" = "feeds/prices.json" }
+```
+
+Set `<zidren:options render="server" />` in `app/routes/prices/page.zidren` and create the data file before building.
+
+The standalone build embeds HTML for the selected public paths. Other routes still use their normal request handlers. This setting is independent of the `hybrid` rendering mode for browser interactivity. Choose pages without loaders, enhanced actions, authentication or client-side state. Never include private data in a prerendered page.
+
+For `feeds/prices.json` containing `{"amount": 12}`, use `<p>{data.amount}</p>` in the pricing template. Keep that JSON file at the same relative path under the server's working directory for updates. On the first request after the interval in seconds, Zidren renders the page again from the current file. Requests to that page share the result. A failed refresh retains the last valid HTML. Inspect `X-Zidren-Cache` for `hit`, `regenerated` or `stale`. The default interval of zero preserves the build snapshot. The refreshed cache lives in each server process. A static file host needs a new build to publish changes.
 
 ## Workers
 
@@ -5464,6 +5765,12 @@ zidren dev --port 3100
 
 `zidren doctor` checks the Rust toolchain. The default `minimal` template includes a counter, reusable components and a dynamic route. For accounts, SQLite tasks and JSON routes, use `zidren new dashboard --template studio`. Both commands expect a fresh directory.
 
+## Interactive setup
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
+
+Run `zidren new` for prompts, or `zidren new notes --interactive` to supply the directory up front. The minimal template starts with a small site. Studio includes accounts and SQLite. You can also choose the development port and the default prefetch behavior. Existing scripts can keep using `zidren new notes`.
+
 ## Run and inspect
 
 | Command | Behavior |
@@ -5474,6 +5781,9 @@ zidren dev --port 3100
 | `zidren test` | Run Rust application tests from `tests/*.rs` |
 | `zidren test --browser` | Run [Playwright tests](/docs/development.md#browser-tests-with-playwright) in Chromium. Pass a filename filter, `--list` or `--watch` |
 | `zidren build --static` | [Pre-render a static site](/docs/deployment.md#static-site-generation) in `dist/static/` |
+| `zidren preview` | [Serve a static export locally](/docs/cli.md#preview-and-analyze-a-build) |
+| `zidren analyze` | Inspect output sizes |
+| `zidren plugin docs` | Run a [configured command](/docs/cli.md#command-plugins) |
 | `zidren build` | Generate an optimized executable in dist/ |
 | `zidren schedule list` | Validate and print [recurring job definitions](/docs/scheduler.md) |
 | `zidren schedule run` | Register schedules and enqueue due jobs once |
@@ -5483,6 +5793,31 @@ zidren dev --port 3100
 | `zidren help` | List commands. Use `zidren make --help` for generator options |
 
 With [memory state](/docs/cache.md#choose-a-driver), the web server runs the worker and schedules in the same process. Use `zidren schedule list` to inspect definitions. Separate worker commands and `schedule run` require Redis or SQL.
+
+## Preview and analyze a build
+
+```sh
+zidren new notes
+cd notes
+zidren build --static
+zidren analyze
+zidren preview --port 4173
+```
+
+Open [the preview](http://127.0.0.1:4173/). Preview binds to loopback and serves the files in `dist/static`, including directory indexes and a custom 404. Rebuild after edits. Analyze lists file sizes, the approximate inline style and script bytes in HTML files, and the total size before compression. Pass another directory such as `zidren analyze dist` to include the standalone binary.
+
+## Command plugins
+
+Add trusted programs to `zidren.toml`. This example assumes a Rust documentation generator and two Python scripts in the project. Each array starts with the executable followed by individual arguments. Run a named plugin with `zidren plugin docs`. Additional command-line arguments are forwarded. The process receives its name in `ZIDREN_PLUGIN` and runs in the project directory.
+
+```toml
+[plugins]
+docs = ["cargo", "run", "--manifest-path", "tools/sitegen/Cargo.toml", "--", "generate"]
+before_build = ["python", "scripts/prepare.py"]
+after_build = ["python", "scripts/verify.py"]
+```
+
+The two build hooks run automatically around `zidren build` and `zidren build --static`. A failed hook stops the command. Review the project configuration and scripts before building an unfamiliar checkout.
 
 ## Generate files
 
@@ -5530,7 +5865,7 @@ Open any documentation page and choose **Copy Markdown** to paste just that topi
 ## Prompt for a coding assistant
 
 ```text
-Build a Zidren 0.3.0 app. Read /llms.txt from this docs site
+Build a Zidren 0.4.0 app. Read /llms.txt from this docs site
 and fetch the relevant .md guides, or read the attached docs.md.
 Check the installed CLI version. Use app/routes and .zidren files.
 Use the Zidren expression language in the leading script block.

@@ -27,6 +27,38 @@ New pages open at the top. A URL fragment scrolls to the matching ID. Give indep
 
 Keep shared stylesheets as matching top-level links in a common layout. Zidren leaves them attached while swapping page content.
 
+## Link prefetching
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). Add this table to `zidren.toml`.
+
+```toml
+[navigation_options]
+prefetch = "hover"
+transition_ms = 140
+```
+
+```zidren
+<a href="/docs" prefetch="viewport">Read the guide</a>
+<a href="/news" prefetch="hover">News</a>
+<a href="/settings" prefetch="none">Settings</a>
+```
+
+Prefetch defaults to `none`. Hover also responds to keyboard focus. Viewport uses IntersectionObserver. The helper skips cross-origin links, downloads and browsers reporting Data Saver. It bounds pending hints and reuses a public navigation response for up to ten seconds. History visits still load fresh data. Submissions and completed navigations clear the cache. Static exports and native navigation use browser document hints. Backend projects skip speculative requests. Enabling prefetch adds a small script even to server-rendered pages.
+
+## View transitions
+
+Set `navigation_options.transition_ms = 0` to disable the default transition. For finer control define `@view-transition` in your CSS and style the view-transition pseudo-elements. Respect reduced motion in custom animations.
+
+## Loading states
+
+Place static markup in `app/routes/loading.zidren` or a nested file such as `app/routes/docs/loading.zidren`. Client navigation shows the closest matching status panel after 150 ms. Style `[data-zidren-loading]` in `app/global.css`. For a minimal panel, save the following markup in the loading file.
+
+```zidren
+<p>Loading the next page...</p>
+```
+
+Full document loads use the browser's own loading behavior.
+
 ## Native links
 
 Links with `data-reload`, `download`, `rel="external"`, a different target, or a filename extension use native navigation. Same-page anchors, modified clicks and external links retain normal browser behavior. If the server cannot supply a navigation response, the browser opens the URL normally. To use native navigation throughout the project, add this line to `zidren.toml` and rebuild for deployment.

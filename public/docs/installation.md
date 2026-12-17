@@ -10,6 +10,17 @@ cargo install zidren
 
 Run `zidren doctor` to check your setup. If your shell cannot find `zidren`, check that Cargo's bin directory is on your PATH.
 
+## Development build
+
+The new rendering, navigation, realtime, API and CLI tools in this manual require Zidren 0.4.0. Use a source checkout while the release is in development. From the framework repository root, install the CLI with the locked dependencies.
+
+```sh
+cargo install --locked --path crates/zidren-cli
+zidren preview --help
+```
+
+If the preview command is missing, check which executable your shell finds and whether your checkout includes the new tools.
+
 ## Create an app
 
 ```sh

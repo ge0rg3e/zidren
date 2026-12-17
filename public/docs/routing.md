@@ -7,6 +7,10 @@ Zidren maps files under `app/routes` to URLs. Put shared navigation in a layout 
 | File under app/routes | Behavior |
 | --- | --- |
 | `page.zidren` | Home page |
+| `about/page.md` | [Markdown page](/docs/pages.md#markdown-pages) at `/about` |
+| `people/loading.zidren` | [Loading state](/docs/navigation.md#loading-states) for client navigation under `/people` |
+| `people/404.zidren` | Missing paths under `/people` |
+| `people/error.zidren` | Production render failures under `/people` |
 | `people/new/page.zidren` | Static path with precedence over a parameter |
 | `people/[name]/page.zidren` | Dynamic path with a decoded string in `params.name` |
 | `people/[name]/server.rs` | Rust loader and optional form action for the adjacent page |
@@ -86,6 +90,21 @@ Create `app/routes/404.zidren` for unknown paths and `app/routes/500.zidren` for
   <a href="/">Return home</a>
 </main>
 ```
+
+On the server, `app/routes/docs/404.zidren` handles unknown paths below `/docs`. Use `error.zidren` or `500.zidren` for render failures in production. Keep fallback pages independent of loader data. Development shows diagnostics. A static host uses its own error handling and the root `404.html`.
+
+## Typed routes and link checks
+
+Set `strict_links = true` to check literal root-relative `href` values against routes and assets during project compilation. Runtime expressions still need runtime checks. The language server suggests page paths inside `href` and strategies inside `prefetch`. Rebuild or update the Zidren language server in VS Code to use the new completions.
+
+With strict links enabled the application build also generates Rust helper functions in `crate::urls`. For `app/routes/items/[id]/page.zidren`, call `crate::urls::to_items_by_id("tea pot")` for `Some("/items/tea%20pot")`. Invalid or empty segments return `None`. Each parameter takes one `&str`. The root helper is `to_home()`. Routes that normalize to the same helper name must be renamed.
+
+```rust
+let url = crate::urls::to_items_by_id("tea pot");
+assert_eq!(url.as_deref(), Some("/items/tea%20pot"));
+```
+
+Run `zidren check` after moving a route to find broken literal links.
 
 ## Shared layout
 

@@ -38,7 +38,7 @@ pub fn groups() -> Vec<(&'static str, Vec<&'static str>)> {
         (
             "Backend",
             vec![
-                "requests", "handlers", "api", "middleware", "context", "database", "orm", "cache",
+                "requests", "handlers", "api", "realtime", "middleware", "context", "database", "orm", "cache",
                 "mail", "jobs", "scheduler",
             ],
         ),
@@ -75,6 +75,7 @@ pub fn storage_slug(id: &str) -> &'static str {
 
 pub fn description(slug: &str, title: &str, group: &str) -> String {
     let text = match slug {
+        "realtime" => "Connect WebSockets, broadcast server-sent events and stream HTML responses from a Zidren application.",
         "storage/local" => "Save private uploads on local disk, choose a persistent directory and verify file access.",
         "storage/s3" => "Configure a private Amazon S3 bucket and upload documents with Zidren server credentials.",
         "storage/r2" => "Connect Cloudflare R2 using an S3 API token and store resized images with Zidren.",

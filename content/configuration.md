@@ -16,11 +16,19 @@ render = "hybrid"
 | `port` | `3000` | Default port in development and the compiled server |
 | `render` | `"hybrid"` | Choose `"server"`, `"client"` or `"hybrid"` |
 | `state` | Automatic | Choose `"memory"`, `"redis"` or `"database"` for [cache, jobs and schedule timing](/docs/cache.md#choose-a-driver) |
+| `strict_links` | `false` | Check [literal links and generate typed URLs](/docs/routing.md#typed-routes-and-link-checks) |
+| `openapi` | `false` | Serve [OpenAPI and Swagger UI](/docs/api.md#openapi-and-swagger-ui) |
+| `[navigation_options]` | Optional | Set [prefetch and transition duration](/docs/navigation.md#link-prefetching) |
+| `[hybrid]` | Optional | [Prerender public paths and regenerate HTML](/docs/deployment.md#prerendering-and-regeneration) |
+| `[islands]` | Optional | [Defer interactive components](/docs/components.md#islands-and-deferred-javascript) on server pages |
+| `[plugins]` | Optional | Register [commands and build hooks](/docs/cli.md#command-plugins) |
 | `[seo]` | Optional | Set `site_url` and configure [social previews, the sitemap and robots.txt](/docs/seo.md) |
 | `static.paths` | `[]` | Concrete URLs for [static generation](/docs/deployment.md#dynamic-paths) of dynamic routes |
 | `navigation` | `true` | Set to `false` to use native links and GET forms throughout the project |
 
 See [navigation](/docs/navigation.md) for per-link and per-form overrides. A page may override [rendering](/docs/pages.md#rendering-modes) with `<zidren:options render="server" />`. That page uses native links and forms. Change the development address with `zidren dev --host 127.0.0.1 --port 3100`.
+
+Put top-level keys such as `openapi` and `strict_links` before the first TOML table header. The new options require the [development build](/docs/installation.md#development-build).
 
 ## Environment variables
 

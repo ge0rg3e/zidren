@@ -138,6 +138,25 @@ Rules run in declaration order. `validate` returns `Error::Fields` with the firs
 
 `form.all("channel")` returns a slice in submission order, empty when absent. `form.get("project")?` returns an optional string slice and rejects repeated values. `form.parse::<Input>()?` rejects repeated names anywhere in the form. Repeated `_csrf`, `_action` or built-in auth fields cause HTTP 400 before the handler runs.
 
+## Declarative validation
+
+In a page's `server.rs`, export `rules` alongside the existing `load` and `action` functions. Zidren validates the submitted values before dispatching the action.
+
+```rust
+use zidren_actions::Rule;
+
+pub fn rules(name: &str) -> Vec<(&'static str, Rule<'static>)> {
+    match name {
+        "signup" => vec![("email", Rule::Required), ("email", Rule::Email)],
+        _ => vec![],
+    }
+}
+```
+
+Render `{form.errors.email}` next to the input. The first failure for each field produces a 422 response. Use `Rule::Url` for an absolute HTTP or HTTPS address. Combine format checks with `Rule::Required` to reject empty input.
+
+For the `signup` action, name the input `email` and submit the form to `{actions.signup}`. Keep database checks such as email uniqueness in your action.
+
 ## Redirect after an action
 
 Use `ctx.redirect` to choose where a successful action takes the user. For example, the Studio account page signs the user out and sends them back to the welcome screen.

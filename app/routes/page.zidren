@@ -3,7 +3,7 @@
   <section class="hero overflow-hidden">
     <div class="wrap relative">
       <div class="intro relative z-10">
-        <a class="release inline-flex items-center gap-2" href="/docs/features"><span></span>Zidren v0.3.0 <i></i> Early preview <b>→</b></a>
+        <a class="release inline-flex items-center gap-2" href="/docs/features"><span></span>Zidren v0.4.0 <i></i> Early preview <b>→</b></a>
         <h1>The full-stack<br /><em>Rust</em> framework<span>.</span></h1>
         <p>Build reactive interfaces and JSON APIs in one Rust project, with authentication and an ORM built in.</p>
         <div class="flex flex-wrap gap-3 items-center">

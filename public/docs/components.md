@@ -167,6 +167,28 @@ Zidren applies orientation, preserves aspect ratio and includes intrinsic dimens
 
 Use PNG, JPEG or WebP up to 12 megapixels and 8192 pixels per side. All files in `app/images` are processed when the project loads. Keep animations and unchanged files in `public`. For user uploads, see [Resize images](/docs/storage.md#resize-images).
 
+## Islands and deferred JavaScript
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). In `zidren.toml`, choose server rendering and register each interactive component by name.
+
+```toml
+render = "server"
+
+[islands]
+Counter = "visible"
+```
+
+Create `app/components/Counter.zidren`.
+
+```zidren
+<script>
+  let mut count = 0
+</script>
+<button onclick={() => count += 1}>Count {count}</button>
+```
+
+Use `<Counter />` in your server page. The HTML arrives with the page. A small module loads the interactive runtime on demand. Each instance has its own state. Choose `visible`, `idle` or `load` for activation. Use independent components without parent bindings, enhanced actions or layout scripts. Hybrid and client pages continue to mount their own component trees. Serve modules over HTTP for local testing.
+
 ## UI library
 
 ```sh

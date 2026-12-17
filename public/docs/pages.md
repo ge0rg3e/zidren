@@ -28,6 +28,24 @@ Create `app/routes/people/[name]/page.zidren` and visit `/people/Ada`.
 </style>
 ```
 
+## Markdown pages
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
+
+Write `app/routes/about/page.md` in place of `page.zidren`. Parent layouts, components, static exports and live reload work with Markdown routes. Use trusted project sources because raw HTML and component tags enter the template compiler.
+
+```md
+# About this project
+
+Read the **guide** or inspect the example.
+
+<Card title="Getting started" />
+
+[Back home](/)
+```
+
+Fenced code, inline code, tables and strikethrough are supported. Keep component tags on separate lines with blank lines around them.
+
 ## Rendering modes
 
 Set `render = "hybrid"` in `zidren.toml` to choose the project default. Override it for a route with one top-level tag in `page.zidren`. Put it after the optional leading script block.
@@ -40,11 +58,13 @@ Set `render = "hybrid"` in `zidren.toml` to choose the project default. Override
 | --- | --- | --- |
 | `hybrid` (default) | Full HTML from Rust | Zidren attaches bindings and handlers to the existing DOM. Static production pages with native navigation need no runtime. |
 | `client` | Metadata, styles and a compiled view | The browser evaluates interpolations, builds the page and activates bindings. The body requires JavaScript. |
-| `server` | Full HTML from Rust | No Zidren browser runtime. Links and forms use native requests. Local events, reactive state updates and live previews are disabled. |
+| `server` | Full HTML from Rust | Native links and forms. Local interactivity requires [opt-in islands](/docs/components.md#islands-and-deferred-javascript). |
 
 The choice covers the page and its layouts. Explicit external scripts still run on server pages. Rendering and navigation are separate settings. Client navigation between hybrid and client pages preserves the document. Entering a server page loads a new document.
 
 In all modes Rust handles route matching, loaders, access checks, initial data and template structure such as loops. Client rendering still needs the Zidren server. Only use public values in browser expressions.
+
+To embed selected public pages in a standalone server, see [Prerendering and regeneration](/docs/deployment.md#prerendering-and-regeneration).
 
 ## Page metadata
 

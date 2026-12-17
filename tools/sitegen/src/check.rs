@@ -499,6 +499,11 @@ pub fn run(root_dir: &Path, root_url: &str) -> Result<(), String> {
     let _ = root_url;
 
     let queries = [
+        ("link prefetching", "/docs/navigation#link-prefetching"),
+        ("streaming html", "/docs/realtime#streaming-html"),
+        ("openapi and swagger ui", "/docs/api#openapi-and-swagger-ui"),
+        ("typed routes and link checks", "/docs/routing#typed-routes-and-link-checks"),
+        ("declarative validation", "/docs/handlers#declarative-validation"),
         ("google", "/docs/authentication/google"),
         ("github", "/docs/authentication/github"),
         ("oidc", "/docs/authentication/oidc"),

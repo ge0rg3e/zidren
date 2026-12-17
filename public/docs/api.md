@@ -72,6 +72,12 @@ Define only the methods the route supports. For `get` and `call`, return `Result
 | `patch(&Context, T)` | PATCH | 200 |
 | `delete(&Context)` | DELETE | 200 |
 
+## OpenAPI and Swagger UI
+
+For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
+
+Set `openapi = true` at the top level of `zidren.toml` and restart the server. Visit `/openapi.json` for the OpenAPI 3.1 document and `/swagger` for Swagger UI. This exposes the route inventory. Swagger UI loads its assets from jsDelivr. The generator reads public handlers from `api.rs`, including named `call` arguments and bracket path parameters. Dynamic JSON and unsupported Rust types use open schemas. Existing authentication and CSRF requirements still apply to actual requests.
+
 ## Sessions and CSRF
 
 For writes, send the session cookie and the `X-Zidren-CSRF` header from a successful API GET in the same session. Refresh both after sign-in or sign-out. For POST, PUT and PATCH, send `Content-Type: application/json` and a JSON body matching the public Rust type `T` derived with `Deserialize`. The request limit is 64 KiB.

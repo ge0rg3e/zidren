@@ -11,7 +11,7 @@ Open any documentation page and choose **Copy Markdown** to paste just that topi
 ## Prompt for a coding assistant
 
 ```text
-Build a Zidren 0.3.0 app. Read /llms.txt from this docs site
+Build a Zidren 0.4.0 app. Read /llms.txt from this docs site
 and fetch the relevant .md guides, or read the attached docs.md.
 Check the installed CLI version. Use app/routes and .zidren files.
 Use the Zidren expression language in the leading script block.
