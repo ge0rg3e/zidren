@@ -266,7 +266,16 @@ Put top-level keys such as `openapi` and `strict_links` before the first TOML ta
 
 ## Environment variables
 
-Examples use `NAME=value` for server settings. In a POSIX shell, run `set -a` before pasting the assignments and `set +a` afterwards so child processes receive the values. Zidren does not automatically load a project .env file. Keep credentials outside templates, public assets and version control.
+With the [development build](/docs/installation.md#development-build), put `NAME=value` pairs in `.env` in the project root and restart Zidren after editing them.
+
+```sh
+ZIDREN_AUTH_URL="http://localhost:3000"
+ZIDREN_DB="./database/app.sqlite3"
+```
+
+Zidren loads `.env`, then `.env.development` for local commands or `.env.production` for builds, deployments and standalone executables. Finally, `.env.local` overrides both files. Variables already set by the shell or hosting platform always take priority.
+
+Standalone executables read settings from the working directory at startup. Supply the files or environment variables on the host. Keep credentials outside templates, public assets and version control.
 
 | Variable | Use |
 | --- | --- |
@@ -529,7 +538,7 @@ Both `canonical` and `image` accept a path starting with one slash or an absolut
 
 ## Sitemap and robots.txt
 
-The `sitemap` and `robots` switches are independent and both default to `false`. A generated `sitemap.xml` includes page routes, installed locales and concrete dynamic URLs listed in [static.paths](/docs/deployment.md#dynamic-paths). For a route such as `/posts/[slug]`, list the posts you want to publish.
+The `sitemap` and `robots` switches are independent and both default to `false`. A generated `sitemap.xml` includes page routes, installed locales and concrete dynamic URLs listed in [static.paths](/docs/deployment.md#dynamic-paths). Static exports from the [development build](/docs/installation.md#development-build) also include dynamic URLs discovered from rendered links.
 
 ```toml
 static.paths = ["/posts/hello", "/posts/second"]
@@ -3232,7 +3241,7 @@ ZIDREN_AUTH_PROVIDERS="github,google" \
 zidren dev
 ```
 
-A missing credential stops startup. Remove an ID and restart the server to disable its routes. Credentials alone do not enable a provider. Set variables in the process environment or your deployment's secret manager. Zidren does not automatically load a .env file.
+A missing credential stops startup. Remove an ID and restart the server to disable its routes. Credentials alone do not enable a provider. Set variables in the process environment or your deployment's secret manager. For local development, see [environment files](/docs/configuration.md#environment-variables).
 
 ## Built-in client
 
@@ -5716,13 +5725,15 @@ Open [the guide](http://127.0.0.1:8080/guide/start/). Zidren writes the homepage
 
 ### Dynamic paths
 
-Fixed routes are automatic. For a page such as `app/routes/guide/[topic]/page.zidren`, list the URLs to render in `zidren.toml`. The minimal starter already includes this setting. Edit the existing list when adding or removing topics.
+With the [development build](/docs/installation.md#development-build), Zidren follows rendered links that start with `/` to discover dynamic pages. For example, an index linking to `/posts/hello` and `/posts/news` generates both pages for `app/routes/posts/[slug]/page.zidren`. Links from layouts, Markdown and rendered loops work too. The build skips external links, ignores queries and fragments, and visits each URL once. Discovery stops with an error above 10,000 discovered pages or 64 levels.
+
+Use `static.paths` for pages reachable only through client-side code or to restrict a route to specific URLs. An explicit list takes precedence for that route pattern. Other patterns can still be discovered automatically.
 
 ```toml
 static.paths = ["/guide/start", "/guide/components", "/guide/routing", "/guide/cli"]
 ```
 
-Put this key before any TOML table headers. Use decoded paths without query strings, fragments, trailing slashes or route group names. Each dynamic route needs at least one matching URL. Only the listed values are available after deployment. A route whose only parameter is `[locale]` expands automatically for every installed dictionary. For `/[locale]/posts/[slug]`, list each combination explicitly, for example `/en/posts/hello` and `/ro/posts/salut`.
+Put this key before any TOML table headers. Use decoded paths without query strings, fragments, trailing slashes or route group names. Each dynamic route needs at least one linked, prerendered or listed URL. A route whose only parameter is `[locale]` expands automatically for every installed dictionary. For `/[locale]/posts/[slug]`, link or list each combination, for example `/en/posts/hello` and `/ro/posts/salut`.
 
 ### Rendering and rebuilds
 

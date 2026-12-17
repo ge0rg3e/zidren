@@ -32,7 +32,16 @@ Put top-level keys such as `openapi` and `strict_links` before the first TOML ta
 
 ## Environment variables
 
-Examples use `NAME=value` for server settings. In a POSIX shell, run `set -a` before pasting the assignments and `set +a` afterwards so child processes receive the values. Zidren does not automatically load a project .env file. Keep credentials outside templates, public assets and version control.
+With the [development build](/docs/installation.md#development-build), put `NAME=value` pairs in `.env` in the project root and restart Zidren after editing them.
+
+```sh
+ZIDREN_AUTH_URL="http://localhost:3000"
+ZIDREN_DB="./database/app.sqlite3"
+```
+
+Zidren loads `.env`, then `.env.development` for local commands or `.env.production` for builds, deployments and standalone executables. Finally, `.env.local` overrides both files. Variables already set by the shell or hosting platform always take priority.
+
+Standalone executables read settings from the working directory at startup. Supply the files or environment variables on the host. Keep credentials outside templates, public assets and version control.
 
 | Variable | Use |
 | --- | --- |

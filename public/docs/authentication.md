@@ -51,7 +51,7 @@ ZIDREN_AUTH_PROVIDERS="github,google" \
 zidren dev
 ```
 
-A missing credential stops startup. Remove an ID and restart the server to disable its routes. Credentials alone do not enable a provider. Set variables in the process environment or your deployment's secret manager. Zidren does not automatically load a .env file.
+A missing credential stops startup. Remove an ID and restart the server to disable its routes. Credentials alone do not enable a provider. Set variables in the process environment or your deployment's secret manager. For local development, see [environment files](/docs/configuration.md#environment-variables).
 
 ## Built-in client
 
