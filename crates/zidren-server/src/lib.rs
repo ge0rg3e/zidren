@@ -436,12 +436,12 @@ impl Site {
             self.navigation && self.render_modes.get(template) != Some(&RenderMode::Server);
         let hints = self.hints.replacen(
             "ROUTER_MODE",
-            if !router {
-                "no"
-            } else if self.prefetch_public {
+            if !self.prefetch_public {
+                "backend"
+            } else if router {
                 "yes"
             } else {
-                "backend"
+                "no"
             },
             1,
         );

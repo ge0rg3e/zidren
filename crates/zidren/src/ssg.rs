@@ -171,6 +171,7 @@ fn prepare(root: &Path) -> Result<Site> {
     }
     // A file host cannot return Zidren navigation payloads. Keep local bindings.
     site.navigation = false;
+    site.prefetch_public = true;
     let fallback = (!site.styles.is_empty()).then_some(&mut site.styles);
     for styles in site.route_styles.values_mut().chain(fallback) {
         *styles = optimize::css(styles)?;
