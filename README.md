@@ -25,7 +25,17 @@ The optional [Chrome extension](extensions/zidren-devtools/README.md) adds a **Z
 
 For syntax highlighting, completion and compiler diagnostics as you type, [set up Zed, VS Code or another LSP client](docs/editors.md).
 
+### Upgrade a project
+
+Run `zidren upgrade --dry-run` inside the application to validate templates and Rust handlers and preview the changes. Run `zidren upgrade` to update `zidren_version` in `zidren.toml`. In CI, `zidren upgrade --check` exits nonzero for invalid projects or pending migrations. `--version 0.3.0` requires that exact CLI. New applications record the version automatically.
+
+The last configuration backup lives in `.zidren/upgrade.toml`. Use `zidren upgrade --rollback` before editing the upgraded file. Rollback restores only the configuration. Database migrations and CLI installation are separate operations.
+
+To compare the running CLI with a trusted source checkout use `zidren upgrade --cli /path/to/zidren --check`. Omit `--check` to rebuild and install the checkout with Cargo. This also supports unreleased changes with the same version. An older CLI without this command needs the installation command above.
+
 ### Upgrading from 0.2
+
+For an unversioned 0.2 project use `zidren upgrade --from 0.2.0` to preserve native navigation unless you already chose a navigation setting. Without `--from`, unversioned projects keep the current defaults.
 
 Reinstall the CLI from this checkout and verify that `zidren --version` prints `zidren 0.3.0`. Restart the dev server and rebuild standalone apps. For apps using authentication, run the new binary's `migrate` command before serving requests.
 

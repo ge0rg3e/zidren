@@ -1,5 +1,6 @@
 mod dev;
 mod make;
+mod upgrade;
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 use std::{
@@ -51,13 +52,8 @@ enum Action {
         check: bool,
         path: Option<PathBuf>,
     },
-    /// Upgrade a project and report migration guidance.
-    Upgrade {
-        #[arg(long)]
-        check: bool,
-        #[arg(long)]
-        dry_run: bool,
-    },
+    /// Migrate zidren.toml to this CLI or update the CLI from a trusted checkout.
+    Upgrade(upgrade::Options),
     /// Build a production artifact and optional container files.
     Deploy {
         #[arg(long)]
@@ -175,7 +171,10 @@ fn new(path: &Path, template: Template) -> Result<()> {
     }
     fs::write(
         path.join("zidren.toml"),
-        format!("name = \"{name}\"\nport = 3000\n"),
+        format!(
+            "name = \"{name}\"\nport = 3000\nzidren_version = \"{}\"\n",
+            env!("CARGO_PKG_VERSION")
+        ),
     )?;
     fs::write(path.join(".gitignore"), ".zidren/\ndist/\n.env\n")?;
     println!(
@@ -337,16 +336,7 @@ async fn main() -> Result<()> {
                 "Run zidren fmt to format {changed} file(s)"
             );
         }
-        Action::Upgrade { check, dry_run } => {
-            let version = env!("CARGO_PKG_VERSION");
-            println!("Zidren project is compatible with CLI {version}.");
-            if check || dry_run {
-                return Ok(());
-            }
-            println!(
-                "No automatic migrations are registered for {version}. Review the release notes before upgrading."
-            );
-        }
+        Action::Upgrade(options) => upgrade::run(&root, options)?,
         Action::Deploy { docker } => {
             let site = load(&root)?;
             let artifact = zidren::build(&root, &site, config(&root)?.port)?;

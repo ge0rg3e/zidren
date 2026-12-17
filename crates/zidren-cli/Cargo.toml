@@ -7,10 +7,10 @@ edition.workspace = true
 name = "zidren"
 path = "src/main.rs"
 
-[dev-dependencies]
-tempfile = "3"
-
 [dependencies]
+tempfile = "3"
+toml_edit = "0.22"
+semver = "1"
 zidren-lsp = { path = "../zidren-lsp" }
 zidren.workspace = true
 anyhow.workspace = true

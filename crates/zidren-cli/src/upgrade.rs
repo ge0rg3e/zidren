@@ -1,0 +1,223 @@
+use anyhow::{Context, Result, ensure};
+use clap::Args;
+use semver::Version;
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use toml_edit::{DocumentMut, value};
+
+#[derive(Args)]
+pub struct Options {
+    /// Validate and report pending migrations. Exit nonzero if changes are needed.
+    #[arg(long, conflicts_with_all=["dry_run","rollback"])]
+    check: bool,
+    /// Preview changes without writing to the project.
+    #[arg(long, conflicts_with = "rollback")]
+    dry_run: bool,
+    /// Restore the previous project configuration unless it has since changed.
+    #[arg(long, conflicts_with_all=["from","version","cli"])]
+    rollback: bool,
+    /// Original version of a project created before version tracking.
+    #[arg(long, conflicts_with = "cli")]
+    from: Option<Version>,
+    /// Require this exact target version.
+    #[arg(long)]
+    version: Option<Version>,
+    /// Install the CLI from a trusted Zidren repository checkout instead of migrating a project.
+    #[arg(long, value_name = "CHECKOUT")]
+    cli: Option<PathBuf>,
+}
+
+fn replace(path: &Path, content: &str) -> Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+    if let Ok(meta) = path.metadata() {
+        file.as_file().set_permissions(meta.permissions())?;
+    }
+    file.write_all(content.as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist(path)?;
+    Ok(())
+}
+
+pub fn run(root: &Path, options: Options) -> Result<()> {
+    let installed = Version::parse(env!("CARGO_PKG_VERSION"))?;
+    if let Some(checkout) = &options.cli {
+        let manifest = fs::read_to_string(checkout.join("Cargo.toml"))
+            .context("Expected a Zidren workspace")?
+            .parse::<DocumentMut>()?;
+        let source = manifest
+            .get("workspace")
+            .and_then(|w| w.get("package"))
+            .and_then(|p| p.get("version"))
+            .and_then(|v| v.as_str())
+            .context("Missing workspace.package.version")?;
+        let target = Version::parse(source)?;
+        let path = checkout.join("crates/zidren-cli");
+        ensure!(
+            path.join("Cargo.toml").is_file() && checkout.join("Cargo.lock").is_file(),
+            "Expected a locked Zidren checkout"
+        );
+        ensure!(
+            target >= installed,
+            "Refusing to downgrade the CLI from {installed} to {target}"
+        );
+        ensure!(
+            options.version.as_ref().is_none_or(|v| v == &target),
+            "Checkout contains CLI {target}"
+        );
+        println!(
+            "Running CLI {installed}. Checkout {target} at {}",
+            path.display()
+        );
+        if options.check {
+            ensure!(target == installed, "CLI upgrade available");
+            return Ok(());
+        }
+        if options.dry_run {
+            println!("Would rebuild and install CLI {target} with Cargo");
+            return Ok(());
+        }
+        ensure!(
+            Command::new("cargo")
+                .args(["install", "--locked", "--force", "--path"])
+                .arg(path)
+                .status()?
+                .success(),
+            "CLI installation failed"
+        );
+        println!("Installed CLI {target}. Run zidren upgrade in each application.");
+        return Ok(());
+    }
+
+    let path = root.join("zidren.toml");
+    let original = fs::read_to_string(&path)
+        .context("Run zidren upgrade in a project containing zidren.toml")?;
+    ensure!(
+        !path.is_symlink(),
+        "Refusing to replace a symlinked zidren.toml"
+    );
+    let backup = root.join(".zidren/upgrade.toml");
+    if options.rollback {
+        let saved = fs::read_to_string(&backup)
+            .context("No previous project upgrade to restore")?
+            .parse::<DocumentMut>()?;
+        let before = saved
+            .get("before")
+            .and_then(|v| v.as_str())
+            .context("Invalid backup")?;
+        ensure!(
+            saved.get("after").and_then(|v| v.as_str()) == Some(&original),
+            "zidren.toml has changed since upgrade. Keep your edits or restore manually from {}",
+            backup.display()
+        );
+        before.parse::<DocumentMut>()?;
+        replace(&path, before)?;
+        println!("Restored the previous zidren.toml");
+        return Ok(());
+    }
+    ensure!(
+        options.version.as_ref().is_none_or(|v| v == &installed),
+        "This CLI targets {installed}. Install the requested CLI first."
+    );
+    let mut doc = original.parse::<DocumentMut>()?;
+    let recorded = doc
+        .get("zidren_version")
+        .map(|v| {
+            Version::parse(
+                v.as_str()
+                    .context("zidren_version must be a version string")?,
+            )
+            .context("Invalid zidren_version")
+        })
+        .transpose()?;
+    if let (Some(a), Some(b)) = (&recorded, &options.from) {
+        ensure!(a == b, "--from conflicts with zidren_version {a}");
+    }
+    if let Some(current) = recorded.as_ref().or(options.from.as_ref()) {
+        println!("Project {current}. CLI {installed}.");
+        ensure!(
+            current <= &installed,
+            "Project requires a newer CLI. Refusing to downgrade."
+        );
+        ensure!(
+            current >= &Version::new(0, 2, 0),
+            "No migration available before 0.2.0"
+        );
+        if current < &Version::new(0, 3, 0) && !doc.contains_key("navigation") {
+            doc["navigation"] = value(false);
+            println!("Preserve 0.2 navigation with navigation = false");
+        }
+    } else {
+        println!(
+            "Unversioned project. Keeping current defaults. For 0.2 projects use --from 0.2.0."
+        );
+    }
+    let pending = recorded.as_ref() != Some(&installed);
+    if pending {
+        let mut item = value(installed.to_string());
+        if let Some(old) = doc.get("zidren_version").and_then(|v| v.as_value()) {
+            *item.as_value_mut().unwrap().decor_mut() = old.decor().clone();
+        }
+        doc["zidren_version"] = item;
+        println!("Set zidren_version = \"{installed}\"");
+    }
+    let mut next = if pending {
+        doc.to_string()
+    } else {
+        original.clone()
+    };
+    if original.contains("\r\n") {
+        next = next.replace("\r\n", "\n").replace('\n', "\r\n");
+    }
+    // Validate the proposed configuration and handlers away from live build caches.
+    let scratch = tempfile::tempdir()?;
+    for folder in ["app", "database", "public"] {
+        let base = root.join(folder);
+        if !base.exists() {
+            continue;
+        }
+        for entry in walkdir::WalkDir::new(&base).follow_root_links(false) {
+            let entry = entry?;
+            let dest = scratch.path().join(entry.path().strip_prefix(root)?);
+            if entry.file_type().is_dir() {
+                fs::create_dir_all(dest)?;
+            } else if entry.file_type().is_file() {
+                fs::copy(entry.path(), dest)?;
+            }
+        }
+    }
+    fs::write(scratch.path().join("zidren.toml"), &next)?;
+    let site = zidren::load(scratch.path())?;
+    if zidren::has_backend(scratch.path())? {
+        zidren::backend(scratch.path(), zidren::Mode::Check)?;
+        if zidren::uses_database(scratch.path(), &site)? {
+            println!("Run the new release binary with migrate before serving.");
+        }
+    }
+    if !pending {
+        println!("Project validated and current at {installed}.");
+        return Ok(());
+    }
+    ensure!(!options.check, "Migration pending. Run zidren upgrade");
+    if options.dry_run {
+        println!("Validated. No project files changed.");
+        return Ok(());
+    }
+    ensure!(
+        fs::read_to_string(&path)? == original,
+        "Configuration changed during validation. Retry."
+    );
+    let mut saved = DocumentMut::new();
+    saved["before"] = value(original);
+    saved["after"] = value(next.clone());
+    fs::create_dir_all(root.join(".zidren"))?;
+    replace(&backup, &saved.to_string())?;
+    replace(&path, &next)?;
+    println!(
+        "Upgraded to {installed}. Use zidren upgrade --rollback to undo the configuration change."
+    );
+    Ok(())
+}
