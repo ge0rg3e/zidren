@@ -1,6 +1,7 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zidren-lab/zidren/main/brand/zidren-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/zidren-lab/zidren/main/brand/zidren.svg">
     <img src="https://raw.githubusercontent.com/zidren-lab/zidren/main/brand/zidren.svg" alt="Zidren" width="290">
   </picture>
 
