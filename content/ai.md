@@ -11,18 +11,9 @@ Open any documentation page and choose **Copy Markdown** to paste just that topi
 ## Prompt for a coding assistant
 
 ```text
-Build a Zidren 0.4.0 app. Read /llms.txt from this docs site
-and fetch the relevant .md guides, or read the attached docs.md.
-Check the installed CLI version. Use app/routes and .zidren files.
-Use the Zidren expression language in the leading script block.
-Place Rust loaders and actions in the adjacent server.rs.
-Use api.rs for JSON endpoints and app/lib.rs for shared Rust code.
-Use ctx.orm for portable models and ctx.db for local SQLite.
-Choose database/orm or database/migrations to match the connection.
-Use a stable key in each blocks for editable rows that can move.
-Keep authorization on the server. Add migrations for schema changes.
-Run zidren check, then test the route and validation in zidren dev.
-Report the files changed, commands run and any untested behavior.
+Build [describe your app] with Zidren.
+Read https://zidren.org/llms.txt and follow the relevant guides.
+Run zidren check and test the changed routes with zidren dev.
 ```
 
 ## Check generated code
