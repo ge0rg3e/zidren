@@ -44,6 +44,10 @@ Reinstall the CLI from this checkout and verify that `zidren --version` prints `
 - For Rust integrations matching runtime operations exhaustively, handle `Op::Poll(name, interval_ms)` immediately after its resource declaration.
 - For Rust integrations that construct runtime operations directly, replace tuple `Op::Each` and `Op::KeyedEach` with `Op::Each { list, name, index: None, key, body, empty: vec![] }`. Use `None` for positional lists or `Some((site, expr))` for keyed lists. Existing template loops keep their syntax.
 
+### Deploy an application
+
+Run `zidren deploy` in your project to prepare a native release in `dist/`. Use `zidren deploy --docker` to export a Linux build context or `zidren deploy --image my-app:v1` to build an image locally. See [deployment and rollback](docs/deployment.md) for migrations, persistent storage and startup commands.
+
 ### A first component
 
 ```svelte

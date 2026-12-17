@@ -1,3 +1,4 @@
+mod deploy;
 mod dev;
 mod make;
 mod upgrade;
@@ -54,11 +55,8 @@ enum Action {
     },
     /// Migrate zidren.toml to this CLI or update the CLI from a trusted checkout.
     Upgrade(upgrade::Options),
-    /// Build a production artifact and optional container files.
-    Deploy {
-        #[arg(long)]
-        docker: bool,
-    },
+    /// Package a native executable or a portable Docker build context.
+    Deploy(deploy::Options),
     /// Validate routes, expressions, components and styles.
     Check,
     /// Generate pages, layouts, components, APIs, Rust handlers and migrations.
@@ -337,25 +335,7 @@ async fn main() -> Result<()> {
             );
         }
         Action::Upgrade(options) => upgrade::run(&root, options)?,
-        Action::Deploy { docker } => {
-            let site = load(&root)?;
-            let artifact = zidren::build(&root, &site, config(&root)?.port)?;
-            println!("Built {}", artifact.display());
-            if docker {
-                let dockerfile = root.join("Dockerfile");
-                if !dockerfile.exists() {
-                    fs::write(
-                        &dockerfile,
-                        format!(
-                            r#"FROM debian:bookworm-slim`nCOPY dist/{} /usr/local/bin/zidren-app`nEXPOSE {}`nENTRYPOINT ["/usr/local/bin/zidren-app"]`n"#,
-                            artifact.file_name().unwrap().to_string_lossy(),
-                            config(&root)?.port
-                        ),
-                    )?;
-                    println!("Created {}", dockerfile.display());
-                }
-            }
-        }
+        Action::Deploy(options) => deploy::run(&root, options)?,
         Action::Test {
             filter,
             list,

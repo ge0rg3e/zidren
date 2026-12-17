@@ -143,10 +143,18 @@ fn state_config(root: &Path, site: &Site) -> Result<(StateDriver, bool)> {
 
 pub fn backend(root: &Path, mode: Mode) -> Result<PathBuf> {
     let site = super::load(root)?;
-    generate(root, &site, super::config(root)?.port, mode, None)
+    generate(root, &site, super::config(root)?.port, mode, None, None)
 }
 pub fn build(root: &Path, site: &Site, port: u16) -> Result<PathBuf> {
-    generate(root, site, port, Mode::Release, None)
+    let binary = release(root, site, port)?;
+    let output = root.join("dist").join(binary.file_name().unwrap());
+    fs::create_dir_all(root.join("dist"))?;
+    fs::copy(binary, &output)?;
+    Ok(output)
+}
+
+pub fn release(root: &Path, site: &Site, port: u16) -> Result<PathBuf> {
+    generate(root, site, port, Mode::Release, None, None)
 }
 
 pub fn test(root: &Path, filter: Option<&str>, list: bool) -> Result<()> {
@@ -178,7 +186,7 @@ pub fn test(root: &Path, filter: Option<&str>, list: bool) -> Result<()> {
         count > 0,
         "No Rust tests in tests/. Run zidren make test home"
     );
-    let dir = generate(&root, &site, 0, Mode::Dev, Some(&suite))?;
+    let dir = generate(&root, &site, 0, Mode::Dev, Some(&suite), None)?;
     let mut cargo = Command::new("cargo");
     cargo
         .current_dir(dir)
@@ -202,12 +210,23 @@ pub fn test(root: &Path, filter: Option<&str>, list: bool) -> Result<()> {
     Ok(())
 }
 
+/// Generate a self-contained release workspace for compilation on another system.
+pub fn export(root: &Path, site: &Site, port: u16, dir: &Path) -> Result<()> {
+    ensure!(
+        dir.is_dir() && dir.read_dir()?.next().is_none(),
+        "Expected an empty export directory"
+    );
+    generate(root, site, port, Mode::Release, None, Some(dir))?;
+    Ok(())
+}
+
 fn generate(
     root: &Path,
     site: &Site,
     port: u16,
     mode: Mode,
     suite: Option<&str>,
+    export: Option<&Path>,
 ) -> Result<PathBuf> {
     let root = root.canonicalize()?;
     let servers = handlers(&root)?;
@@ -229,13 +248,31 @@ fn generate(
         driver = StateDriver::Memory;
     }
     let dev = mode != Mode::Release;
-    let dir = root.join(if suite.is_some() {
-        ".zidren/test"
-    } else if dev {
-        ".zidren/dev"
+    let dir = if let Some(dest) = export {
+        dest.to_owned()
     } else {
-        ".zidren/build"
-    });
+        root.join(if suite.is_some() {
+            ".zidren/test"
+        } else if dev {
+            ".zidren/dev"
+        } else {
+            ".zidren/build"
+        })
+    };
+    let module_path = |file: &Path| -> Result<String> {
+        if export.is_some() {
+            let relative = file.strip_prefix(&root)?;
+            Ok(format!(
+                "../{}",
+                relative
+                    .to_str()
+                    .context("Expected UTF-8 module path")?
+                    .replace('\\', "/")
+            ))
+        } else {
+            Ok(file.to_str().context("Expected UTF-8 path")?.to_owned())
+        }
+    };
     let mut manifest = MANIFEST.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
     if native {
         manifest.push_str(
@@ -422,24 +459,16 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
             include_str!("../../zidren-actions/src/jobs/schedule.rs"),
         )?;
         if schedule.is_file() {
-            writeln!(
-                src,
-                "#[path={:?}] mod schedule;",
-                schedule.to_str().context("Expected UTF-8 path")?
-            )?;
+            writeln!(src, "#[path={:?}] mod schedule;", module_path(&schedule)?)?;
         }
         if jobs.is_file() {
-            writeln!(
-                src,
-                "#[path={:?}] mod jobs;",
-                jobs.to_str().context("Expected UTF-8 path")?
-            )?;
+            writeln!(src, "#[path={:?}] mod jobs;", module_path(&jobs)?)?;
         }
         if middleware.is_file() {
             writeln!(
                 src,
                 "#[path={:?}] mod middleware;",
-                middleware.to_str().context("Expected UTF-8 path")?
+                module_path(&middleware)?
             )?;
         }
         write(
@@ -536,18 +565,10 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
         )?;
         let shared = root.join("app/lib.rs");
         if shared.is_file() {
-            writeln!(
-                src,
-                "#[path={:?}] mod app;",
-                shared.to_str().context("Expected UTF-8 path")?
-            )?;
+            writeln!(src, "#[path={:?}] mod app;", module_path(&shared)?)?;
         }
         for (i, path) in servers.iter().enumerate() {
-            writeln!(
-                src,
-                "#[path={:?}] mod page{i};",
-                path.to_str().context("Expected UTF-8 path")?
-            )?;
+            writeln!(src, "#[path={:?}] mod page{i};", module_path(path)?)?;
         }
     }
     if dev {
@@ -1030,6 +1051,23 @@ let addr=format!("{host}:{port}");
     }
     src.push_str("Ok(())\n}\n");
     write(&dir.join("src/main.rs"), src)?;
+    if export.is_some() {
+        for file in files(&root.join("app"))? {
+            if file.extension().is_some_and(|ext| ext == "rs") {
+                write(&dir.join(file.strip_prefix(&root)?), fs::read(file)?)?;
+            }
+        }
+        // Resolve the generated workspace once so Docker can enforce --locked.
+        ensure!(
+            Command::new("cargo")
+                .current_dir(&dir)
+                .args(["tree", "--depth", "0", "--prefix", "none"])
+                .status()?
+                .success(),
+            "Cannot resolve deployment dependencies"
+        );
+        return Ok(dir);
+    }
     if suite.is_some() {
         return Ok(dir);
     }
@@ -1061,8 +1099,5 @@ let addr=format!("{host}:{port}");
     if dev {
         return Ok(dir.join("target/debug").join(name));
     }
-    let output = root.join("dist").join(&name);
-    fs::create_dir_all(root.join("dist"))?;
-    fs::copy(dir.join("target/release").join(name), &output)?;
-    Ok(output)
+    Ok(dir.join("target/release").join(name))
 }
