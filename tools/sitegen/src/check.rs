@@ -237,7 +237,7 @@ pub fn run(root_dir: &Path, root_url: &str) -> Result<(), String> {
     let index: Vec<SearchSection> =
         serde_json::from_str(&search_text).map_err(|e| format!("search.json: {e}"))?;
     let sections: HashSet<String> = index.iter().map(|section| section.url.clone()).collect();
-    let mut page_set: HashSet<String> = ["/", "/examples", "/pricing"]
+    let mut page_set: HashSet<String> = ["/", "/pricing"]
         .iter()
         .map(|s| s.to_string())
         .collect();

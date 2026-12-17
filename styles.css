@@ -8,7 +8,7 @@ header .wrap{height:74px}
 header nav{margin-left:55px;gap:32px;font-size:14px;color:#b9b9be;font-weight:500}
 a,button{transition:color .16s,background-color .16s,border-color .16s;cursor:pointer}
 header nav a:hover,header nav a.active,footer a:hover{color:white}
-.github:hover,.features>.flex a:hover,.examples a:hover{color:var(--orange)}
+.github:hover,.features>.flex a:hover{color:var(--orange)}
 .command,.tools a{border:1px solid #303034;border-radius:8px;background:#141416}
 .hero{border-bottom:1px solid var(--line)}
 .intro{padding:clamp(72px,7vw,107px) 0 clamp(80px,8vw,117px);width:59%}
@@ -21,7 +21,7 @@ header nav a:hover,header nav a.active,footer a:hover{color:white}
 .arrow[data-direction="up-right"]{transform:rotate(-45deg)}
 .release .arrow{color:#aaa;margin-left:4px;width:16px;height:16px}
 .intro h1{font-size:clamp(44px,5.55vw,74px);font-weight:660;letter-spacing:-.066em;line-height:1.07;margin:25px 0 21px}
-.intro em,.intro h1 span,.card svg,.command span,.features>.flex .arrow,.tools span,.examples a{color:var(--orange);font-style:normal}
+.intro em,.intro h1 span,.card svg,.command span,.features>.flex .arrow,.tools span{color:var(--orange);font-style:normal}
 .intro p{font-size:clamp(17px,1.42vw,20px);color:#acacb3;max-width:26em;line-height:1.6;margin-bottom:32px}
 .primary,.command{height:48px;border-radius:9px;padding:0 19px;font-weight:580;font-size:15px}
 .primary{display:inline-flex;align-items:center;gap:18px;background:#ff601e;color:#120c08;box-shadow:inset 0 1px #ff9957}
@@ -38,7 +38,7 @@ header nav a:hover,header nav a.active,footer a:hover{color:white}
 .card:hover{border-color:#59595e}
 .card:hover>.arrow{color:var(--orange)}
 .card h3{margin:22px 0 7px;font-size:20px;font-weight:580;letter-spacing:-.035em}
-.card p,.examples p{color:var(--dim)}
+.card p{color:var(--dim)}
 footer.wrap{padding:26px 0;border-top:1px solid var(--line);color:#99999f;font-size:13px}
 html{scrollbar-gutter:stable}
 .docs-toggle,.docs-toggle+label{display:none}
@@ -54,7 +54,7 @@ html{scrollbar-gutter:stable}
 .full{margin-top:18px;border-top:1px solid var(--line);padding-top:16px!important}
 .tools{font-size:13px}
 .tools a{padding:5px 10px;color:#ddd}
-.docs h1,.examples h1{font-size:clamp(32px,3.8vw,46px);font-weight:650;letter-spacing:-.055em;line-height:1.15;margin:23px 0}
+.docs h1{font-size:clamp(32px,3.8vw,46px);font-weight:650;letter-spacing:-.055em;line-height:1.15;margin:23px 0}
 .docs h2{font-size:24px;line-height:1.3;font-weight:610;letter-spacing:-.04em;margin:40px 0 15px}
 .docs p,.docs li,.docs table{color:#c3c3ca;font-size:16px;line-height:1.8;overflow-wrap:anywhere}
 .docs p,.docs ul,.docs ol{margin:16px 0}
@@ -71,14 +71,6 @@ html{scrollbar-gutter:stable}
 .docs td{padding:9px;border:1px solid var(--line);font-size:14px}
 .docs tr:first-child{background:#19191b}
 .pager{margin-top:48px;padding-top:22px;border-top:1px solid var(--line)}
-.examples{padding:60px 0;min-height:80vh}
-.demo-section{margin-top:42px}
-.demo-section>h2{font-size:clamp(23px,3vw,30px);letter-spacing:-.04em;font-weight:600;margin-bottom:8px}
-.demo-list{margin-top:20px;border-top:1px solid var(--line)}
-.demo-list a{display:grid;grid-template-columns:215px 1fr;padding:16px 0;gap:8px;border-bottom:1px solid var(--line)}
-.demo-list span{color:#c3c3ca}
-.demo-list a:hover span{color:white}
-@media(max-width:700px){.demo-list a{grid-template-columns:1fr}}
 .docs aside nav{scrollbar-color:#404044 transparent;overflow-anchor:none;scrollbar-gutter:stable}
 .docs aside .docs-group:has([aria-current]){scroll-initial-target:nearest;scroll-snap-align:center}
 @media(max-height:720px){

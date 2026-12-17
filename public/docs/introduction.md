@@ -2,7 +2,7 @@
 
 Zidren is an experimental full-stack Rust framework with single-file components. Choose server, client or hybrid rendering for each page. Write the UI in `.zidren`, keep Rust handlers in a neighboring `server.rs`, and ship the server and assets as one executable. Interactive components generate browser JavaScript. Hybrid and client pages use client-side navigation by default. Server-only pages skip the Zidren runtime.
 
-Browse the [feature index](/docs/features.md) to find a specific capability or open [Examples](/examples) to try the UI and explore backend projects.
+Browse the [feature index](/docs/features.md) to find a specific capability and its guide.
 
 ## Build your first app
 

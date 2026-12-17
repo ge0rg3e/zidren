@@ -7,7 +7,6 @@
 </svg>Zidren</a>
     <nav class="flex items-center">
       <a href="/docs">Docs</a>
-      <a href="/examples">Examples</a>
       <a class="extra" href="/docs/ai">AI Guide</a>
     </nav>
     <a href="https://github.com/zidren-lab/zidren" class="github ml-auto" aria-label="GitHub">
