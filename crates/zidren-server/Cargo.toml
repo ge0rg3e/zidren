@@ -2,6 +2,9 @@
 name = "zidren-server"
 version.workspace = true
 edition.workspace = true
+description = "HTTP server for Zidren applications"
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 zidren-router.workspace = true

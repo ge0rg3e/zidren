@@ -5708,24 +5708,14 @@ name = "zidren"
 version = "0.3.0"
 dependencies = [
  "anyhow",
- "flate2",
- "lightningcss",
- "mime_guess",
- "notify",
- "oxc_allocator",
- "oxc_codegen",
- "oxc_minifier",
- "oxc_parser",
- "oxc_span",
- "serde",
- "sha2 0.10.9",
- "syn 2.0.119",
- "toml",
+ "clap",
+ "semver",
+ "tempfile",
+ "tokio",
+ "toml_edit",
  "walkdir",
- "zidren-compiler",
- "zidren-router",
- "zidren-runtime",
- "zidren-server",
+ "zidren-core",
+ "zidren-lsp",
 ]
 
 [[package]]
@@ -5764,21 +5754,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zidren-cli"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "clap",
- "semver",
- "tempfile",
- "tokio",
- "toml_edit",
- "walkdir",
- "zidren",
- "zidren-lsp",
-]
-
-[[package]]
 name = "zidren-compiler"
 version = "0.3.0"
 dependencies = [
@@ -5787,6 +5762,31 @@ dependencies = [
  "url",
  "zidren-router",
  "zidren-runtime",
+]
+
+[[package]]
+name = "zidren-core"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "lightningcss",
+ "mime_guess",
+ "notify",
+ "oxc_allocator",
+ "oxc_codegen",
+ "oxc_minifier",
+ "oxc_parser",
+ "oxc_span",
+ "serde",
+ "sha2 0.10.9",
+ "syn 2.0.119",
+ "toml",
+ "walkdir",
+ "zidren-compiler",
+ "zidren-router",
+ "zidren-runtime",
+ "zidren-server",
 ]
 
 [[package]]

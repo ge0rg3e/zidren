@@ -16,6 +16,8 @@ resolver = "3"
 [workspace.package]
 version = "{zidren_version}"
 edition = "2024"
+license = "MIT"
+repository = "https://github.com/zidren-lab/zidren"
 
 [workspace.dependencies]
 zidren-router = { path = "zidren-router" }

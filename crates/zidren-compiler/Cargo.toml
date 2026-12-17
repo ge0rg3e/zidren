@@ -2,6 +2,9 @@
 name = "zidren-compiler"
 version.workspace = true
 edition.workspace = true
+description = "Template and expression compiler for Zidren"
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 zidren-runtime.workspace = true

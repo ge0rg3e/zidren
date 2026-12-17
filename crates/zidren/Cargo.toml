@@ -1,7 +1,10 @@
 [package]
-name = "zidren"
+name = "zidren-core"
 version.workspace = true
 edition.workspace = true
+description = "Project loading and application builds for the Zidren framework"
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 zidren-compiler.workspace = true

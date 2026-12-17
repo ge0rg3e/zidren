@@ -1,7 +1,10 @@
 [package]
-name = "zidren-cli"
+name = "zidren"
 version.workspace = true
 edition.workspace = true
+description = "Full-stack Rust web framework with single-file components and live reload"
+license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "zidren"
@@ -11,7 +14,7 @@ path = "src/main.rs"
 tempfile = "3"
 toml_edit = "0.22"
 semver = "1"
-zidren-lsp = { path = "../zidren-lsp" }
+zidren-lsp.workspace = true
 zidren.workspace = true
 anyhow.workspace = true
 tokio.workspace = true

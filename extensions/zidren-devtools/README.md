@@ -9,7 +9,7 @@
 After updating, reload the unpacked extension, close and reopen DevTools, then restart the app with the matching CLI. From the repository root in PowerShell, try the two independent Plan instances at [the pricing page](http://127.0.0.1:3005/pricing).
 
 ```powershell
-cargo build --locked -p zidren-cli
+cargo build --locked -p zidren
 cd examples/playground
 ..\..\target\debug\zidren.exe dev --port 3005
 ```
