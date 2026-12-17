@@ -20,8 +20,6 @@
 
 ## Features
 
-- [Markdown pages, typed routes, islands and incremental regeneration](docs/application-tools.md)
-- [WebSockets, server events and streaming HTML](examples/realtime/app/realtime.rs)
 - Single-file `.zidren` components with reactive state, derived values and scoped CSS
 - File-based routing with nested layouts and dynamic URLs
 - Server, client or hybrid rendering for each page
@@ -34,6 +32,8 @@
 - [Static site generation](docs/deployment.md#static-site-generation) with `zidren build --static`
 - [Native SEO](docs/components.md#seo-and-social-previews) with canonical links, social previews, sitemaps and robots.txt
 - [Deployment](docs/deployment.md) as a standalone executable or Docker image
+- [Markdown pages, typed routes, islands and incremental regeneration](docs/application-tools.md)
+- [WebSockets, server events and streaming HTML](examples/realtime/app/realtime.rs)
 
 ## Documentation
 
