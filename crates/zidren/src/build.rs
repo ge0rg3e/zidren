@@ -1075,7 +1075,13 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
                 path.display()
             );
             let action = if defines("action") {
-                format!("Some(page{i}::action)")
+                if defines("rules") {
+                    format!(
+                        "Some(|ctx,name,form|{{form.validate(&page{i}::rules(name))?;page{i}::action(ctx,name,form)}})"
+                    )
+                } else {
+                    format!("Some(page{i}::action)")
+                }
             } else {
                 "None".into()
             };

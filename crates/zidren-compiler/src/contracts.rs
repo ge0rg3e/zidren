@@ -49,6 +49,21 @@ pub(super) enum Shape {
 }
 
 impl Shape {
+    fn openapi(&self) -> serde_json::Value {
+        use serde_json::json;
+        match self {
+            Self::Unknown => json!({}),
+            Self::List(item) => json!({"type":"array","items":item.openapi()}),
+            Self::Record(fields) => {
+                json!({"type":"object","properties":fields.iter().map(|(key,value)|(key,value.openapi())).collect::<BTreeMap<_,_>>()})
+            }
+            Self::Text => json!({"type":"string"}),
+            Self::Boolean => json!({"type":"boolean"}),
+            Self::Integer => json!({"type":"integer"}),
+            Self::Number => json!({"type":"number"}),
+        }
+    }
+
     fn label(&self) -> String {
         match self {
             Self::Unknown => "unknown",
@@ -342,6 +357,7 @@ struct Contract {
 #[derive(Default)]
 pub struct Contracts {
     routes: Vec<String>,
+    pub operations: BTreeMap<String, serde_json::Value>,
     handlers: BTreeMap<String, Option<Contract>>,
     reads: BTreeMap<String, Shape>,
 }
@@ -395,6 +411,50 @@ impl Contracts {
 
     fn register(&mut self, route: &str, file: File, mut schema: Schema) -> Result<()> {
         let args = server_arguments(&file)?;
+        use serde_json::json;
+        let mut path = String::new();
+        let mut parameters = Vec::new();
+        for part in route.split('/').skip(1) {
+            path.push('/');
+            if let Some(name) = part.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                path.push_str(&format!("{{{name}}}"));
+                parameters.push(
+                    json!({"name":name,"in":"path","required":true,"schema":{"type":"string"}}),
+                );
+            } else {
+                path.push_str(part);
+            }
+        }
+        let mut operations = json!({});
+        for method in ["get", "post", "put", "patch", "delete", "call", "webhook"] {
+            let Some(handler) = function(&file, method) else {
+                continue;
+            };
+            let output = schema.output(&file, handler).openapi();
+            let mut op = json!({"parameters":parameters,"responses":{"200":{"description":"Success","content":{"application/json":{"schema":output}}}}});
+            let input = if method == "call" {
+                let fields = args.as_ref().unwrap();
+                Some(json!({"type":"object","additionalProperties":false,
+                  "required":fields.iter().map(|(k,_)|k).collect::<Vec<_>>(),
+                  "properties":fields.iter().map(|(key,t)|(key,schema.shape(&file,t,false).openapi())).collect::<BTreeMap<_,_>>() }))
+            } else if matches!(method, "post" | "put" | "patch")
+                && let Some(FnArg::Typed(arg)) = handler.sig.inputs.iter().nth(1)
+            {
+                Some(schema.shape(&file, &arg.ty, true).openapi())
+            } else {
+                None
+            };
+            if let Some(body) = input {
+                op["requestBody"] =
+                    json!({"required":true,"content":{"application/json":{"schema":body}}});
+            }
+            operations[if matches!(method, "call" | "webhook") {
+                "post"
+            } else {
+                method
+            }] = op;
+        }
+        self.operations.insert(path, operations);
         if let Some(get) = function(&file, "get") {
             let output = schema.output(&file, get);
             if output != Shape::Unknown {

@@ -5780,6 +5780,7 @@ name = "zidren-compiler"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "serde_json",
  "syn 2.0.119",
  "url",
  "zidren-router",

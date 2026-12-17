@@ -35,6 +35,8 @@ impl Upload {
 
 pub enum Rule<'a> {
     Required,
+    Email,
+    Url,
     Min(usize),
     Max(usize),
     OneOf(&'a [&'a str]),
@@ -183,6 +185,27 @@ impl Form {
             let message = match rule {
                 Rule::Required if values.is_empty() || any(&|s| s.trim().is_empty()) => {
                     "This field is required.".into()
+                }
+                Rule::Email
+                    if any(&|s| {
+                        !s.is_empty()
+                            && (s.chars().any(char::is_whitespace)
+                                || !s.split_once('@').is_some_and(|(local, domain)| {
+                                    !local.is_empty()
+                                        && !domain.contains('@')
+                                        && domain.contains('.')
+                                        && domain.split('.').all(|piece| !piece.is_empty())
+                                }))
+                    }) =>
+                {
+                    "Enter an email address.".into()
+                }
+                Rule::Url
+                    if any(&|s| {
+                        !s.is_empty() && (s.starts_with('/') || !zidren_runtime::seo_url(s))
+                    }) =>
+                {
+                    "Enter an absolute HTTP or HTTPS URL.".into()
                 }
                 Rule::Min(n) if any(&|s| s.chars().count() < *n) => {
                     format!("Use at least {n} characters.")

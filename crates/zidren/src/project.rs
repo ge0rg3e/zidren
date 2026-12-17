@@ -64,6 +64,8 @@ pub struct Config {
     pub navigation_options: NavigationOptions,
     #[serde(default)]
     pub strict_links: bool,
+    #[serde(default)]
+    pub openapi: bool,
     pub seo: Option<SeoConfig>,
     #[serde(default, rename = "static")]
     pub static_site: StaticConfig,
@@ -554,6 +556,28 @@ pub fn load(root: &Path) -> Result<Site> {
             use sha2::{Digest, Sha256};
             site.asset_tags
                 .insert(url.clone(), format!("\"{:x}\"", Sha256::digest(bytes)));
+        }
+    }
+    if config.openapi {
+        let spec = serde_json::json!({"openapi":"3.1.0","info":{"title":site.title,"version":"1.0.0"},"paths":contracts.operations});
+        let ui = r##"<!doctype html><meta charset="utf-8"><title>API reference</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"><div id="api"></div><script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script><script>SwaggerUIBundle({url:"/openapi.json",dom_id:"#api",validatorUrl:null})</script>"##;
+        for (path, mime, bytes) in [
+            (
+                "/openapi.json",
+                "application/json",
+                serde_json::to_vec_pretty(&spec)?,
+            ),
+            (
+                "/swagger",
+                "text/html; charset=utf-8",
+                ui.as_bytes().to_vec(),
+            ),
+        ] {
+            ensure!(
+                !site.assets.contains_key(path) && !site.routes.iter().any(|r| r == path),
+                "OpenAPI path conflict: {path}"
+            );
+            site.assets.insert(path.into(), (mime.into(), bytes));
         }
     }
     if config.strict_links {
