@@ -111,7 +111,7 @@ fn sidebar(pages: &[Page], groups: &[(&str, Vec<&str>)], current: &Page) -> Stri
             format!("<img src=\"{}\" alt=\"\" width=\"16\" height=\"16\" />", asset)
         };
         out.push_str(&format!(
-            "<details class=\"docs-group\" data-group=\"{}\" open><summary>{}{}</summary>",
+            "<details class=\"docs-group\" data-group=\"{}\" open><summary>{}{}<Chevron /></summary>",
             markdown::escape_html(group),
             icon,
             markdown::escape_html(group)
@@ -217,7 +217,7 @@ pub fn generate(root: &Path) -> Result<(), String> {
             "<zidren:head title={{{title}}} description={{{description}}} markdown=\"{raw}\" />\n\
 <main class=\"wrap docs\">\n\
     <aside><input class=\"docs-toggle\" id=\"docs-toggle\" type=\"checkbox\" aria-controls=\"docs-links\" />\n\
-    <label for=\"docs-toggle\">Documentation menu</label>\n\
+    <label for=\"docs-toggle\">Documentation menu<Chevron /></label>\n\
     <nav id=\"docs-links\" aria-label=\"Documentation\" data-scroll-key=\"docs\">{sidebar}</nav></aside>\n\
     <article class=\"min-w-0\">\n\
       <div class=\"tools flex gap-3 items-center flex-wrap\"><span class=\"mr-auto\">{group}</span><a href=\"{raw}\">.md <Arrow direction=\"up-right\" /></a></div>\n\

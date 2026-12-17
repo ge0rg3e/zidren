@@ -71,7 +71,7 @@ header nav a:hover,header nav a.active,footer a:hover{color:white}
 .arrow[data-direction="up-right"]{transform:rotate(-45deg)}
 .release .arrow{color:#aaa;margin-left:4px;width:16px;height:16px}
 .intro h1{font-size:clamp(44px,5.55vw,74px);font-weight:660;letter-spacing:-.066em;line-height:1.07;margin:25px 0 21px}
-.intro em,.intro h1 span,.card svg,.command span,.features>.flex .arrow,.tools span{color:var(--orange);font-style:normal}
+.intro em,.intro h1 span,.card svg,.command svg,.features>.flex .arrow,.tools span{color:var(--orange);font-style:normal}
 .intro p{font-size:clamp(17px,1.42vw,20px);color:#acacb3;max-width:26em;line-height:1.6;margin-bottom:32px}
 .primary,.command{height:48px;border-radius:9px;padding:0 19px;font-weight:580;font-size:15px}
 .primary{display:inline-flex;align-items:center;gap:18px;background:#ff601e;color:#120c08;box-shadow:inset 0 1px #ff9957}
@@ -138,8 +138,9 @@ html:has(.docs)::view-transition{pointer-events:none}
 .docs-group summary{display:flex;align-items:center;gap:8px;list-style:none;color:#fff;font-weight:570;cursor:pointer;margin-bottom:6px}
 .docs-group summary:hover,.docs-group summary:focus-visible{color:var(--orange)}
 .docs-group summary::-webkit-details-marker{display:none}
-.docs-group summary:after{content:"";width:6px;height:6px;margin:0 12px 3px auto;border:solid #a4a4ab;border-width:0 1px 1px 0;transform:rotate(45deg)}
-.docs-group[open] summary:after{transform:rotate(225deg);margin-bottom:-3px}
+.chevron{margin-left:auto;flex:none;color:var(--dim);pointer-events:none}
+.docs-group summary .chevron{margin-right:8px}
+.docs-group[open] summary .chevron,.docs-toggle:checked+label .chevron{transform:rotate(180deg)}
 .docs .docs-group a{display:flex;align-items:center;gap:10px}
 .docs-group summary img{flex:none}
 .docs-group a img{opacity:.68}
@@ -186,8 +187,7 @@ header nav{margin-left:36px;gap:20px}.card{padding:22px}
 .docs{display:block;padding-top:20px}.docs aside{margin-bottom:24px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 .docs-toggle{display:block;position:absolute;opacity:0;width:1px;height:1px}
 .docs-toggle+label{display:flex;align-items:center;justify-content:space-between;font-size:14px;cursor:pointer;padding:10px 0}
-.docs-toggle+label:after{content:"";width:8px;height:8px;margin-right:6px;border:solid var(--dim);border-width:0 1px 1px 0;transform:rotate(45deg)}
-.docs-toggle:checked+label:after{transform:rotate(225deg)}
+.docs-toggle+label .chevron{margin-right:4px}
 .docs-toggle:focus-visible+label{outline:2px solid var(--orange);outline-offset:3px}
 .docs aside nav{display:none;position:static;max-height:60dvh;margin-top:12px}
 .docs-toggle:checked~nav{display:block}
