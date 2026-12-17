@@ -122,16 +122,9 @@ html{scrollbar-gutter:stable}
 .docs tr:first-child{background:#19191b}
 .pager{margin-top:48px;padding-top:22px;border-top:1px solid var(--line)}
 .docs aside nav{scrollbar-color:#404044 transparent;overflow-anchor:none;scrollbar-gutter:stable}
-.docs aside .docs-group:has([aria-current]){scroll-initial-target:nearest;scroll-snap-align:center}
-@media(max-height:720px){
-.docs aside .docs-group:has([aria-current]){scroll-initial-target:none}
-.docs aside a[aria-current]{scroll-initial-target:nearest;scroll-snap-align:center}
-}
+#docs-links:not([data-restored]) a[aria-current]{scroll-initial-target:nearest;scroll-snap-align:center}
 @media(prefers-reduced-motion:no-preference){
-@view-transition{navigation:auto}
-/* Keep the live sidebar clickable during cross-document transitions. */
-html:has(.docs){scroll-behavior:smooth;view-transition-name:none}
-html:has(.docs)::view-transition{pointer-events:none}
+html:has(.docs){scroll-behavior:smooth}
 }
 .docs td a{color:#ff864f}
 .docs-group + .docs-group{margin-top:20px}

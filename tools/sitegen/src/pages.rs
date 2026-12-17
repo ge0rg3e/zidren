@@ -9,6 +9,16 @@ const ANALYTICS: &str = r#"<script defer data-website-id="f481f656-8db7-4ddd-b86
 // also show the directory URL before analytics reads the location.
 const CLEAN_INDEX: &str = r#"<script>if(location.protocol!=="file:"&&location.pathname.endsWith("/index.html")){const u=new URL(location.href);u.pathname=u.pathname.slice(0,-10);history.replaceState(history.state,"",u.href)}</script>"#;
 
+// Restore the sidebar before first paint without intercepting link navigation.
+fn add_sidebar_state(html: &mut String) {
+    const SCRIPT: &str = include_str!("sidebar.js");
+    if html.contains(r#"id="docs-links""#) {
+        if let Some(end) = html.rfind("</body>") {
+            html.insert_str(end, &format!("<script>{SCRIPT}</script>"));
+        }
+    }
+}
+
 fn directory_links(html: &mut String) {
     // Zidren's relative export uses ./ or ../ for every local page.
     let mut removals = Vec::new();
@@ -80,6 +90,7 @@ fn rewrite(dir: &Path, base: &str) -> Result<(), Box<dyn std::error::Error>> {
                     html = error_page(&html, base);
                 }
                 directory_links(&mut html);
+                add_sidebar_state(&mut html);
                 if path.ends_with("index.html") {
                     let end = html.find("</head>").ok_or("Missing closing head tag")?;
                     html.insert_str(end, CLEAN_INDEX);
@@ -185,4 +196,15 @@ fn clean_only_generated_page_links() {
         directory_links(&mut html);
         assert_eq!(html, link);
     }
+}
+
+#[test]
+fn sidebar_state_only_on_documentation_pages() {
+    let mut home = String::from("<body><nav></nav></body>");
+    add_sidebar_state(&mut home);
+    assert!(!home.contains("<script>"));
+    let mut docs = String::from(r#"<body><nav id="docs-links"></nav></body>"#);
+    add_sidebar_state(&mut docs);
+    assert!(docs.contains("</nav><script>"));
+    assert!(docs.ends_with("</script></body>"));
 }
