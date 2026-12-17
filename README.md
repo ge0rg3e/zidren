@@ -23,8 +23,8 @@
 - File-based routing with nested layouts and dynamic URLs
 - Server, client or hybrid rendering for each page
 - [Typed Rust calls](docs/requests.md), form actions and JSON APIs
-- [Authentication](docs/auth.md), sessions and middleware
-- [Stripe payments](docs/payments.md) with one-time purchases, subscriptions and a customer portal
+- [**Auth**](docs/auth.md) - GitHub, Google, Discord, GitLab, LinkedIn, Slack and Dropbox
+- [**Payments**](docs/payments.md) - Stripe
 - [Database access](docs/orm.md) with SQLite, PostgreSQL, MySQL or MariaDB
 - [Background jobs](docs/jobs.md), [scheduled tasks](docs/scheduler.md) and [file storage](docs/storage.md)
 - Live reload, automatic formatting and [integration tests](docs/testing.md)
