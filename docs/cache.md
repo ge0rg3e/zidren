@@ -68,8 +68,8 @@ Use keys of 1 to 256 bytes and values of at most 16 KiB of serialized JSON. Keys
 Set `state = "redis"` and supply these environment variables to both the server and worker. This example uses a local Redis instance. Use a disposable instance for development.
 
 ```sh
-export ZIDREN_REDIS_URL=redis://127.0.0.1:6379/
-export ZIDREN_REDIS_PREFIX=playground_dev
+ZIDREN_REDIS_URL=redis://127.0.0.1:6379/ \
+ZIDREN_REDIS_PREFIX=playground_dev \
 zidren dev
 ```
 

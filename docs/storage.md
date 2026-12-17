@@ -101,8 +101,8 @@ let link = storage.temporary_url(&document.id, 900)?;
 Zidren uses `.zidren/storage` relative to the server's working directory. To persist files across releases, set `ZIDREN_STORAGE_DIR` to a stable, private directory outside the web root and deployment artifacts. Grant access only to the server account.
 
 ```sh
-export ZIDREN_STORAGE_DRIVER=local
-export ZIDREN_STORAGE_DIR=/srv/myapp/files
+ZIDREN_STORAGE_DRIVER=local
+ZIDREN_STORAGE_DIR=/srv/myapp/files
 ```
 
 ## Amazon S3
@@ -110,11 +110,11 @@ export ZIDREN_STORAGE_DIR=/srv/myapp/files
 Create a private bucket. Set these server environment variables before starting the process. Supply the actual bucket, region and credentials through your deployment environment. Temporary credentials also need `ZIDREN_STORAGE_SESSION_TOKEN`.
 
 ```sh
-export ZIDREN_STORAGE_DRIVER=s3
-export ZIDREN_STORAGE_BUCKET=myapp-private
-export ZIDREN_STORAGE_REGION=eu-central-1
-export ZIDREN_STORAGE_ACCESS_KEY_ID='YOUR_ACCESS_KEY_ID'
-export ZIDREN_STORAGE_SECRET_ACCESS_KEY='YOUR_SECRET_ACCESS_KEY'
+ZIDREN_STORAGE_DRIVER=s3
+ZIDREN_STORAGE_BUCKET=myapp-private
+ZIDREN_STORAGE_REGION=eu-central-1
+ZIDREN_STORAGE_ACCESS_KEY_ID='YOUR_ACCESS_KEY_ID'
+ZIDREN_STORAGE_SECRET_ACCESS_KEY='YOUR_SECRET_ACCESS_KEY'
 ```
 
 The driver uses the regional S3 endpoint by default. Allow object reads, writes and deletes under `zidren/`. Keep public access disabled. The server signs path-style requests and sends file bytes through the app.
@@ -124,9 +124,9 @@ The driver uses the regional S3 endpoint by default. Allow object reads, writes 
 Use the same bucket and credential variables with R2 S3 API credentials. Supply your account endpoint without the bucket name. The default region for this driver is `auto`.
 
 ```sh
-export ZIDREN_STORAGE_DRIVER=r2
-export ZIDREN_STORAGE_REGION=auto
-export ZIDREN_STORAGE_ENDPOINT=https://ACCOUNT_ID.r2.cloudflarestorage.com
+ZIDREN_STORAGE_DRIVER=r2
+ZIDREN_STORAGE_REGION=auto
+ZIDREN_STORAGE_ENDPOINT=https://ACCOUNT_ID.r2.cloudflarestorage.com
 ```
 
 ## MinIO
@@ -134,9 +134,9 @@ export ZIDREN_STORAGE_ENDPOINT=https://ACCOUNT_ID.r2.cloudflarestorage.com
 Supply the bucket and access keys as above. Point the endpoint at the S3 API. Use the region configured on your server.
 
 ```sh
-export ZIDREN_STORAGE_DRIVER=minio
-export ZIDREN_STORAGE_REGION=us-east-1
-export ZIDREN_STORAGE_ENDPOINT=http://127.0.0.1:9000
+ZIDREN_STORAGE_DRIVER=minio
+ZIDREN_STORAGE_REGION=us-east-1
+ZIDREN_STORAGE_ENDPOINT=http://127.0.0.1:9000
 ```
 
 Remote endpoints require HTTPS. Loopback development endpoints also accept HTTP. Configure the origin only, without credentials, object paths, query strings or fragments. Redirects fail the operation.

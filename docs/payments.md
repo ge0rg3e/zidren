@@ -14,14 +14,14 @@ stripe listen --forward-to localhost:3016/webhooks/stripe
 
 Set these **server process** environment variables before starting Zidren. Replace the sample values with your sandbox key, the signing secret printed by the listener and your actual Price IDs.
 
-```powershell
-$env:STRIPE_SECRET_KEY = "sk_test_REPLACE_ME"
-$env:STRIPE_WEBHOOK_SECRET = "whsec_REPLACE_ME"
-$env:ZIDREN_STRIPE_PLANS = "pro:subscription:price_PRO,basic:subscription:price_BASIC,pack:payment:price_PACK"
-$env:ZIDREN_STRIPE_TRIALS = "pro=14"
-$env:ZIDREN_STRIPE_CREDITS = "pack=100"
-$env:ZIDREN_PLAN_LIMITS = "pro.projects=10"
-$env:ZIDREN_STRIPE_RETURN_URL = "http://localhost:3016/"
+```sh
+STRIPE_SECRET_KEY="sk_test_REPLACE_ME" \
+STRIPE_WEBHOOK_SECRET="whsec_REPLACE_ME" \
+ZIDREN_STRIPE_PLANS="pro:subscription:price_PRO,basic:subscription:price_BASIC,pack:payment:price_PACK" \
+ZIDREN_STRIPE_TRIALS="pro=14" \
+ZIDREN_STRIPE_CREDITS="pack=100" \
+ZIDREN_PLAN_LIMITS="pro.projects=10" \
+ZIDREN_STRIPE_RETURN_URL="http://localhost:3016/" \
 zidren dev
 ```
 
@@ -58,8 +58,8 @@ All configured aliases are available to signed-in non-guest users of a checkout 
 
 Create [coupons and promotion codes in Stripe](https://docs.stripe.com/payments/checkout/discounts). Set a single discount rule per plan on the server. With the three aliases from the demo, you could use the following configuration after replacing the two example IDs.
 
-```powershell
-$env:ZIDREN_STRIPE_DISCOUNTS = "pro=codes,basic=coupon:launch-25,pack=promotion:promo_EXAMPLE"
+```sh
+ZIDREN_STRIPE_DISCOUNTS="pro=codes,basic=coupon:launch-25,pack=promotion:promo_EXAMPLE"
 ```
 
 | Rule | Checkout experience |
@@ -103,9 +103,9 @@ Use the list in `app/routes/billing/page.zidren`. Both actions verify subscripti
 
 Sell units for features such as exports or image processing. Map a one-time price to a positive number of credits in server configuration. Rebuild the app and run its `migrate` command before accepting payments.
 
-```powershell
-$env:ZIDREN_STRIPE_PLANS = "pack:payment:price_PACK"
-$env:ZIDREN_STRIPE_CREDITS = "pack=100"
+```sh
+ZIDREN_STRIPE_PLANS="pack:payment:price_PACK"
+ZIDREN_STRIPE_CREDITS="pack=100"
 ```
 
 Use comma-separated entries for multiple packs. Choose 1 to 1,000,000,000 credits per pack. Only `stripe.checkout` and `checkout_plan("pack")` record orders. The low-level `checkout` method leaves fulfillment to your application. Use one fixed price in one currency. A server-applied discount fixes the initial total. For a code entered during Checkout, the Stripe session and single line item must account for the entire reduction. A fully discounted order must show a verified discount and zero total. Currency changes fail verification.
@@ -140,8 +140,8 @@ A full refund reverses one pack, even if its webhook arrives before the payment 
 
 Rebuild your application and run the executable with `migrate` to install the merchant operations table. By default nobody has merchant access. Allow only trusted staff by pairing each existing Zidren user ID with its verified email address in server configuration. Use the exact email stored on the account.
 
-```powershell
-$env:ZIDREN_STRIPE_OPERATORS = "42:billing@example.org,73:support@example.org"
+```sh
+ZIDREN_STRIPE_OPERATORS="42:billing@example.org,73:support@example.org"
 ```
 
 Operators can act across customer accounts. Zidren checks the signed-in session and verified identity. Organization roles alone never grant these rights. Use a protected POST handler with CSRF protection, require confirmation and authorize the support case before calling the API. Read the customer, PaymentIntent, approved amount and operation ID from trusted server records. Never let a browser supply arbitrary refund instructions.

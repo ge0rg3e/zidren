@@ -202,13 +202,13 @@ Use `auth.mail_enabled` to decide whether to offer email delivery and `auth.mail
 
 Choose providers in the server environment. Studio renders a button for each selection in the order given. Restart the server after changing the environment. Unlisted providers stay disabled even when credentials are present.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "github,google"
-$env:ZIDREN_GITHUB_CLIENT_ID = $env:GITHUB_CLIENT_ID
-$env:ZIDREN_GITHUB_CLIENT_SECRET = $env:GITHUB_CLIENT_SECRET
-$env:ZIDREN_GOOGLE_CLIENT_ID = $env:GOOGLE_CLIENT_ID
-$env:ZIDREN_GOOGLE_CLIENT_SECRET = $env:GOOGLE_CLIENT_SECRET
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000" \
+ZIDREN_AUTH_PROVIDERS="github,google" \
+ZIDREN_GITHUB_CLIENT_ID="$GITHUB_CLIENT_ID" \
+ZIDREN_GITHUB_CLIENT_SECRET="$GITHUB_CLIENT_SECRET" \
+ZIDREN_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" \
+ZIDREN_GOOGLE_CLIENT_SECRET="$GOOGLE_CLIENT_SECRET" \
 zidren dev
 ```
 
@@ -242,12 +242,12 @@ Zidren reads the profile with the access token obtained directly from the token 
 
 For a compatible provider with OpenID Connect discovery, add a named entry such as `oidc:work` to the list. Choose a unique lowercase alias using letters, digits and underscores. Register `/_zidren/auth/work/callback` on your site's public origin.
 
-```powershell
-$env:ZIDREN_AUTH_PROVIDERS = "google,oidc:work"
-$env:ZIDREN_WORK_NAME = "Company account"
-$env:ZIDREN_WORK_ISSUER = "https://login.example.org/realms/company"
-$env:ZIDREN_WORK_CLIENT_ID = $env:WORK_CLIENT_ID
-$env:ZIDREN_WORK_CLIENT_SECRET = $env:WORK_CLIENT_SECRET
+```sh
+ZIDREN_AUTH_PROVIDERS="google,oidc:work"
+ZIDREN_WORK_NAME="Company account"
+ZIDREN_WORK_ISSUER="https://login.example.org/realms/company"
+ZIDREN_WORK_CLIENT_ID="$WORK_CLIENT_ID"
+ZIDREN_WORK_CLIENT_SECRET="$WORK_CLIENT_SECRET"
 ```
 
 Only configure issuers trusted by your application. At startup Zidren reads the issuer's discovery document and requires an exact issuer match, S256 support and same-origin HTTPS authorization, token and UserInfo endpoints. The token endpoint must accept client secret POST or Basic authentication. The UserInfo response must include a string `sub`, an email and boolean `email_verified: true`. The identity namespace includes the alias and issuer. Renaming either changes that identity namespace.
