@@ -16,13 +16,13 @@ mc mb dev/myapp-private
 
 Set these variables in the server environment and restart the app. Use the region configured on MinIO and replace both key placeholders with the application credentials.
 
-```text
+```sh
 ZIDREN_STORAGE_DRIVER=minio
 ZIDREN_STORAGE_BUCKET=myapp-private
 ZIDREN_STORAGE_REGION=us-east-1
 ZIDREN_STORAGE_ENDPOINT=http://127.0.0.1:9000
-ZIDREN_STORAGE_ACCESS_KEY_ID=<minio-access-key>
-ZIDREN_STORAGE_SECRET_ACCESS_KEY=<minio-secret-key>
+ZIDREN_STORAGE_ACCESS_KEY_ID="<minio-access-key>"
+ZIDREN_STORAGE_SECRET_ACCESS_KEY="<minio-secret-key>"
 ```
 
 > **Remote access** Zidren accepts HTTP on loopback only. For a remote server use an HTTPS origin such as `https://objects.example.com` without a bucket path, query or credentials. Zidren uses path-style requests and rejects redirects.

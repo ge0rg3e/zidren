@@ -4,10 +4,13 @@ Use `ctx.db` for direct SQLite access. For portable Rust models or remote Postgr
 
 ## Choose a SQLite file
 
-Leave `ZIDREN_AUTH_STORAGE` and `ZIDREN_DATABASE_URL` unset for the SQLite ORM driver. The default file is `.zidren/app.sqlite3`. Both `ctx.db` and the local ORM use the path in `ZIDREN_DB`. Set it before migration and serving. Run this in PowerShell inside a [database build](/docs/cache.md#automatic-selection). Use `state = "database"` to enable SQL explicitly.
+Leave `ZIDREN_AUTH_STORAGE` and `ZIDREN_DATABASE_URL` unset for the SQLite ORM driver. The default file is `.zidren/app.sqlite3`. Both `ctx.db` and the local ORM use the path in `ZIDREN_DB`. Set it before migration and serving. Run this inside a [database build](/docs/cache.md#automatic-selection). Use `state = "database"` to enable SQL explicitly.
 
-```powershell
-$env:ZIDREN_DB = "./database/app.sqlite3"
+```sh
+set -a
+ZIDREN_DB="./database/app.sqlite3"
+set +a
+
 zidren db migrate
 zidren db check
 zidren dev

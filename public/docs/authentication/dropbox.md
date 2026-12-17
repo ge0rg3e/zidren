@@ -22,11 +22,11 @@ http://127.0.0.1:3000/_zidren/auth/dropbox/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "dropbox"
-$env:ZIDREN_DROPBOX_CLIENT_ID = $env:DROPBOX_CLIENT_ID
-$env:ZIDREN_DROPBOX_CLIENT_SECRET = $env:DROPBOX_CLIENT_SECRET
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000"
+ZIDREN_AUTH_PROVIDERS="dropbox"
+ZIDREN_DROPBOX_CLIENT_ID="$DROPBOX_CLIENT_ID"
+ZIDREN_DROPBOX_CLIENT_SECRET="$DROPBOX_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `dropbox` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `account_info.read`.

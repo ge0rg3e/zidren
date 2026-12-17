@@ -45,9 +45,9 @@ Choose a provider for setup instructions, callback URLs and code examples. The o
 
 For multiple providers, combine their IDs and supply both credentials for each one. The example below assumes you already set the variables in the GitHub and Google guides.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "github,google"
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000" \
+ZIDREN_AUTH_PROVIDERS="github,google" \
 zidren dev
 ```
 

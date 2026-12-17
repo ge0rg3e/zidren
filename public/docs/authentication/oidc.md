@@ -27,14 +27,14 @@ Open the issuer's [discovery document](https://openid.net/specs/openid-connect-d
 
 Replace both example domains and supply the credentials through the server environment. Use the issuer URL itself for `ZIDREN_WORK_ISSUER`. Preserve the public Host header through your HTTPS proxy.
 
-```powershell
-$env:ZIDREN_HTTPS = "1"
-$env:ZIDREN_AUTH_URL = "https://app.example.com"
-$env:ZIDREN_AUTH_PROVIDERS = "oidc:work"
-$env:ZIDREN_WORK_NAME = "Company account"
-$env:ZIDREN_WORK_ISSUER = "https://login.example.org/realms/company"
-$env:ZIDREN_WORK_CLIENT_ID = $env:WORK_CLIENT_ID
-$env:ZIDREN_WORK_CLIENT_SECRET = $env:WORK_CLIENT_SECRET
+```sh
+ZIDREN_HTTPS="1"
+ZIDREN_AUTH_URL="https://app.example.com"
+ZIDREN_AUTH_PROVIDERS="oidc:work"
+ZIDREN_WORK_NAME="Company account"
+ZIDREN_WORK_ISSUER="https://login.example.org/realms/company"
+ZIDREN_WORK_CLIENT_ID="$WORK_CLIENT_ID"
+ZIDREN_WORK_CLIENT_SECRET="$WORK_CLIENT_SECRET"
 ```
 
 Restart the server. For two issuers, use distinct aliases such as `oidc:work,oidc:partners` and configure both prefixes separately.

@@ -23,10 +23,13 @@ Create a database at your provider. Set **one** of these example URLs in the ser
 | MySQL | `mysql://app:PASSWORD@db.example.com:3306/books` |
 | MariaDB | `mariadb://app:PASSWORD@db.example.com:3306/books` |
 
-For example, in PowerShell with a connection URL already supplied through a private environment variable, run
+If your secret manager supplies `BOOKS_DATABASE_URL`, use the same connection for the check, migrations and development server.
 
-```powershell
-$env:ZIDREN_DATABASE_URL = $env:BOOKS_DATABASE_URL
+```sh
+set -a
+ZIDREN_DATABASE_URL="$BOOKS_DATABASE_URL"
+set +a
+
 zidren db check
 zidren db migrate
 zidren dev
@@ -48,11 +51,14 @@ SQLite is the default when `ZIDREN_DATABASE_URL` is absent. [Choose a local file
 | Only `ZIDREN_DATABASE_URL` set | Remote | SQLite |
 | Remote URL and `ZIDREN_AUTH_STORAGE=orm` | Remote | Same remote database |
 
-To try the third option, open `examples/auth` in PowerShell with a fresh PostgreSQL, MySQL or MariaDB database. Use the same environment for migrations and serving.
+To try the third option, open `examples/auth` with a fresh PostgreSQL, MySQL or MariaDB database. Use the same environment for migrations and serving.
 
-```powershell
-$env:ZIDREN_DATABASE_URL = $env:ACCOUNTS_DATABASE_URL
-$env:ZIDREN_AUTH_STORAGE = "orm"
+```sh
+set -a
+ZIDREN_DATABASE_URL="$ACCOUNTS_DATABASE_URL"
+ZIDREN_AUTH_STORAGE="orm"
+set +a
+
 zidren db check
 zidren db migrate
 zidren dev

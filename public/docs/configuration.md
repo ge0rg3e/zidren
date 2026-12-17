@@ -32,7 +32,7 @@ Put top-level keys such as `openapi` and `strict_links` before the first TOML ta
 
 ## Environment variables
 
-Set these in the process environment. Zidren does not automatically load a project .env file. Keep credentials outside templates, public assets and version control.
+Examples use `NAME=value` for server settings. In a POSIX shell, run `set -a` before pasting the assignments and `set +a` afterwards so child processes receive the values. Zidren does not automatically load a project .env file. Keep credentials outside templates, public assets and version control.
 
 | Variable | Use |
 | --- | --- |
@@ -56,11 +56,11 @@ Set these in the process environment. Zidren does not automatically load a proje
 
 ## Local and remote storage
 
-For a custom SQLite path in PowerShell, run these commands from an app with [database support](/docs/cache.md#automatic-selection). These changes apply to the current shell.
+For a custom SQLite path, run these commands from an app with [database support](/docs/cache.md#automatic-selection). The database path applies to this server process.
 
-```powershell
-Remove-Item Env:ZIDREN_DATABASE_URL, Env:ZIDREN_AUTH_STORAGE -ErrorAction SilentlyContinue
-$env:ZIDREN_DB = "./database/app.sqlite3"
+```sh
+unset ZIDREN_DATABASE_URL ZIDREN_AUTH_STORAGE
+ZIDREN_DB="./database/app.sqlite3" \
 zidren dev
 ```
 

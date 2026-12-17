@@ -88,14 +88,17 @@ For writes, send the session cookie and the `X-Zidren-CSRF` header from a succes
 
 ## Send a request
 
-With the public notes endpoint above running on port 3000, use PowerShell to read the response headers and keep the session cookie for a write. Change the port if necessary.
+With the public notes endpoint running on port 3000, use `curl` to save the session cookie and read the CSRF token. Send both with the POST request.
 
-```powershell
-$url = "http://127.0.0.1:3000/api/notes"
-$read = Invoke-WebRequest -Uri $url -SessionVariable session -UseBasicParsing
-$headers = @{ "X-Zidren-CSRF" = [string]$read.Headers["X-Zidren-CSRF"] }
-$body = @{ body = "First note" } | ConvertTo-Json
-Invoke-RestMethod -Uri $url -Method Post -WebSession $session -Headers $headers -ContentType "application/json" -Body $body
+```sh
+url="http://127.0.0.1:3000/api/notes"
+jar=$(mktemp)
+csrf=$(curl -fsS -c "$jar" -D - -o /dev/null "$url" |
+  awk 'tolower($1) == "x-zidren-csrf:" { sub(/\r$/, "", $2); print $2 }')
+curl -fsS -b "$jar" -H "X-Zidren-CSRF: $csrf" \
+  -H "Content-Type: application/json" \
+  -d '{"body":"First note"}' "$url"
+rm -f "$jar"
 ```
 
 The POST returns status 201 and the saved record. Send a blank body field to trigger validation. The Studio endpoints below additionally require a signed-in session.

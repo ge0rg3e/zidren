@@ -22,12 +22,12 @@ https://app.example.com/_zidren/auth/linkedin/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_HTTPS = "1"
-$env:ZIDREN_AUTH_URL = "https://app.example.com"
-$env:ZIDREN_AUTH_PROVIDERS = "linkedin"
-$env:ZIDREN_LINKEDIN_CLIENT_ID = $env:LINKEDIN_CLIENT_ID
-$env:ZIDREN_LINKEDIN_CLIENT_SECRET = $env:LINKEDIN_CLIENT_SECRET
+```sh
+ZIDREN_HTTPS="1"
+ZIDREN_AUTH_URL="https://app.example.com"
+ZIDREN_AUTH_PROVIDERS="linkedin"
+ZIDREN_LINKEDIN_CLIENT_ID="$LINKEDIN_CLIENT_ID"
+ZIDREN_LINKEDIN_CLIENT_SECRET="$LINKEDIN_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `linkedin` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `openid profile email`.

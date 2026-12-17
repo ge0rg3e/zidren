@@ -8,16 +8,11 @@ The default path is `.zidren/storage` under the server's working directory. For 
 
 ## 2. Configure Zidren
 
-Skip this step to keep the default. To set a custom location, choose the example for your shell and restart the server from that shell.
-
-```powershell
-$env:ZIDREN_STORAGE_DRIVER = "local"
-$env:ZIDREN_STORAGE_DIR = "C:\ZidrenData\myapp\files"
-```
+Skip this step to keep the default. For a custom location, set these values in the server environment and restart Zidren.
 
 ```sh
-export ZIDREN_STORAGE_DRIVER=local
-export ZIDREN_STORAGE_DIR=/srv/myapp/files
+ZIDREN_STORAGE_DRIVER=local
+ZIDREN_STORAGE_DIR=/srv/myapp/files
 ```
 
 > **Persistent storage** Keep the same absolute path across releases. Changing it leaves old objects at their original location. Back up the directory together with the identity database.

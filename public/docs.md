@@ -266,7 +266,7 @@ Put top-level keys such as `openapi` and `strict_links` before the first TOML ta
 
 ## Environment variables
 
-Set these in the process environment. Zidren does not automatically load a project .env file. Keep credentials outside templates, public assets and version control.
+Examples use `NAME=value` for server settings. In a POSIX shell, run `set -a` before pasting the assignments and `set +a` afterwards so child processes receive the values. Zidren does not automatically load a project .env file. Keep credentials outside templates, public assets and version control.
 
 | Variable | Use |
 | --- | --- |
@@ -290,11 +290,11 @@ Set these in the process environment. Zidren does not automatically load a proje
 
 ## Local and remote storage
 
-For a custom SQLite path in PowerShell, run these commands from an app with [database support](/docs/cache.md#automatic-selection). These changes apply to the current shell.
+For a custom SQLite path, run these commands from an app with [database support](/docs/cache.md#automatic-selection). The database path applies to this server process.
 
-```powershell
-Remove-Item Env:ZIDREN_DATABASE_URL, Env:ZIDREN_AUTH_STORAGE -ErrorAction SilentlyContinue
-$env:ZIDREN_DB = "./database/app.sqlite3"
+```sh
+unset ZIDREN_DATABASE_URL ZIDREN_AUTH_STORAGE
+ZIDREN_DB="./database/app.sqlite3" \
 zidren dev
 ```
 
@@ -2100,14 +2100,17 @@ For writes, send the session cookie and the `X-Zidren-CSRF` header from a succes
 
 ## Send a request
 
-With the public notes endpoint above running on port 3000, use PowerShell to read the response headers and keep the session cookie for a write. Change the port if necessary.
+With the public notes endpoint running on port 3000, use `curl` to save the session cookie and read the CSRF token. Send both with the POST request.
 
-```powershell
-$url = "http://127.0.0.1:3000/api/notes"
-$read = Invoke-WebRequest -Uri $url -SessionVariable session -UseBasicParsing
-$headers = @{ "X-Zidren-CSRF" = [string]$read.Headers["X-Zidren-CSRF"] }
-$body = @{ body = "First note" } | ConvertTo-Json
-Invoke-RestMethod -Uri $url -Method Post -WebSession $session -Headers $headers -ContentType "application/json" -Body $body
+```sh
+url="http://127.0.0.1:3000/api/notes"
+jar=$(mktemp)
+csrf=$(curl -fsS -c "$jar" -D - -o /dev/null "$url" |
+  awk 'tolower($1) == "x-zidren-csrf:" { sub(/\r$/, "", $2); print $2 }')
+curl -fsS -b "$jar" -H "X-Zidren-CSRF: $csrf" \
+  -H "Content-Type: application/json" \
+  -d '{"body":"First note"}' "$url"
+rm -f "$jar"
 ```
 
 The POST returns status 201 and the saved record. Send a blank body field to trigger validation. The Studio endpoints below additionally require a signed-in session.
@@ -2401,10 +2404,13 @@ Use `ctx.db` for direct SQLite access. For portable Rust models or remote Postgr
 
 ## Choose a SQLite file
 
-Leave `ZIDREN_AUTH_STORAGE` and `ZIDREN_DATABASE_URL` unset for the SQLite ORM driver. The default file is `.zidren/app.sqlite3`. Both `ctx.db` and the local ORM use the path in `ZIDREN_DB`. Set it before migration and serving. Run this in PowerShell inside a [database build](/docs/cache.md#automatic-selection). Use `state = "database"` to enable SQL explicitly.
+Leave `ZIDREN_AUTH_STORAGE` and `ZIDREN_DATABASE_URL` unset for the SQLite ORM driver. The default file is `.zidren/app.sqlite3`. Both `ctx.db` and the local ORM use the path in `ZIDREN_DB`. Set it before migration and serving. Run this inside a [database build](/docs/cache.md#automatic-selection). Use `state = "database"` to enable SQL explicitly.
 
-```powershell
-$env:ZIDREN_DB = "./database/app.sqlite3"
+```sh
+set -a
+ZIDREN_DB="./database/app.sqlite3"
+set +a
+
 zidren db migrate
 zidren db check
 zidren dev
@@ -2476,10 +2482,13 @@ Create a database at your provider. Set **one** of these example URLs in the ser
 | MySQL | `mysql://app:PASSWORD@db.example.com:3306/books` |
 | MariaDB | `mariadb://app:PASSWORD@db.example.com:3306/books` |
 
-For example, in PowerShell with a connection URL already supplied through a private environment variable, run
+If your secret manager supplies `BOOKS_DATABASE_URL`, use the same connection for the check, migrations and development server.
 
-```powershell
-$env:ZIDREN_DATABASE_URL = $env:BOOKS_DATABASE_URL
+```sh
+set -a
+ZIDREN_DATABASE_URL="$BOOKS_DATABASE_URL"
+set +a
+
 zidren db check
 zidren db migrate
 zidren dev
@@ -2501,11 +2510,14 @@ SQLite is the default when `ZIDREN_DATABASE_URL` is absent. [Choose a local file
 | Only `ZIDREN_DATABASE_URL` set | Remote | SQLite |
 | Remote URL and `ZIDREN_AUTH_STORAGE=orm` | Remote | Same remote database |
 
-To try the third option, open `examples/auth` in PowerShell with a fresh PostgreSQL, MySQL or MariaDB database. Use the same environment for migrations and serving.
+To try the third option, open `examples/auth` with a fresh PostgreSQL, MySQL or MariaDB database. Use the same environment for migrations and serving.
 
-```powershell
-$env:ZIDREN_DATABASE_URL = $env:ACCOUNTS_DATABASE_URL
-$env:ZIDREN_AUTH_STORAGE = "orm"
+```sh
+set -a
+ZIDREN_DATABASE_URL="$ACCOUNTS_DATABASE_URL"
+ZIDREN_AUTH_STORAGE="orm"
+set +a
+
 zidren db check
 zidren db migrate
 zidren dev
@@ -2711,8 +2723,8 @@ Use keys of 1 to 256 bytes and values of at most 16 KiB of serialized JSON. Keys
 Set `state = "redis"` and supply these environment variables to both the server and worker. This example uses a local Redis instance. Use a disposable instance for development.
 
 ```sh
-export ZIDREN_REDIS_URL=redis://127.0.0.1:6379/
-export ZIDREN_REDIS_PREFIX=playground_dev
+ZIDREN_REDIS_URL=redis://127.0.0.1:6379/ \
+ZIDREN_REDIS_PREFIX=playground_dev \
 zidren dev
 ```
 
@@ -3214,9 +3226,9 @@ Choose a provider for setup instructions, callback URLs and code examples. The o
 
 For multiple providers, combine their IDs and supply both credentials for each one. The example below assumes you already set the variables in the GitHub and Google guides.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "github,google"
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000" \
+ZIDREN_AUTH_PROVIDERS="github,google" \
 zidren dev
 ```
 
@@ -4272,11 +4284,11 @@ http://127.0.0.1:3000/_zidren/auth/discord/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "discord"
-$env:ZIDREN_DISCORD_CLIENT_ID = $env:DISCORD_CLIENT_ID
-$env:ZIDREN_DISCORD_CLIENT_SECRET = $env:DISCORD_CLIENT_SECRET
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000"
+ZIDREN_AUTH_PROVIDERS="discord"
+ZIDREN_DISCORD_CLIENT_ID="$DISCORD_CLIENT_ID"
+ZIDREN_DISCORD_CLIENT_SECRET="$DISCORD_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `discord` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `identify email`.
@@ -4343,11 +4355,11 @@ http://127.0.0.1:3000/_zidren/auth/dropbox/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "dropbox"
-$env:ZIDREN_DROPBOX_CLIENT_ID = $env:DROPBOX_CLIENT_ID
-$env:ZIDREN_DROPBOX_CLIENT_SECRET = $env:DROPBOX_CLIENT_SECRET
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000"
+ZIDREN_AUTH_PROVIDERS="dropbox"
+ZIDREN_DROPBOX_CLIENT_ID="$DROPBOX_CLIENT_ID"
+ZIDREN_DROPBOX_CLIENT_SECRET="$DROPBOX_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `dropbox` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `account_info.read`.
@@ -4414,11 +4426,11 @@ http://127.0.0.1:3000/_zidren/auth/github/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "github"
-$env:ZIDREN_GITHUB_CLIENT_ID = $env:GITHUB_CLIENT_ID
-$env:ZIDREN_GITHUB_CLIENT_SECRET = $env:GITHUB_CLIENT_SECRET
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000"
+ZIDREN_AUTH_PROVIDERS="github"
+ZIDREN_GITHUB_CLIENT_ID="$GITHUB_CLIENT_ID"
+ZIDREN_GITHUB_CLIENT_SECRET="$GITHUB_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `github` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `read:user user:email`.
@@ -4485,11 +4497,11 @@ http://127.0.0.1:3000/_zidren/auth/gitlab/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "gitlab"
-$env:ZIDREN_GITLAB_CLIENT_ID = $env:GITLAB_CLIENT_ID
-$env:ZIDREN_GITLAB_CLIENT_SECRET = $env:GITLAB_CLIENT_SECRET
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000"
+ZIDREN_AUTH_PROVIDERS="gitlab"
+ZIDREN_GITLAB_CLIENT_ID="$GITLAB_CLIENT_ID"
+ZIDREN_GITLAB_CLIENT_SECRET="$GITLAB_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `gitlab` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `openid profile email`.
@@ -4556,11 +4568,11 @@ http://127.0.0.1:3000/_zidren/auth/google/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "google"
-$env:ZIDREN_GOOGLE_CLIENT_ID = $env:GOOGLE_CLIENT_ID
-$env:ZIDREN_GOOGLE_CLIENT_SECRET = $env:GOOGLE_CLIENT_SECRET
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000"
+ZIDREN_AUTH_PROVIDERS="google"
+ZIDREN_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID"
+ZIDREN_GOOGLE_CLIENT_SECRET="$GOOGLE_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `google` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `openid profile email`.
@@ -4627,12 +4639,12 @@ https://app.example.com/_zidren/auth/linkedin/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_HTTPS = "1"
-$env:ZIDREN_AUTH_URL = "https://app.example.com"
-$env:ZIDREN_AUTH_PROVIDERS = "linkedin"
-$env:ZIDREN_LINKEDIN_CLIENT_ID = $env:LINKEDIN_CLIENT_ID
-$env:ZIDREN_LINKEDIN_CLIENT_SECRET = $env:LINKEDIN_CLIENT_SECRET
+```sh
+ZIDREN_HTTPS="1"
+ZIDREN_AUTH_URL="https://app.example.com"
+ZIDREN_AUTH_PROVIDERS="linkedin"
+ZIDREN_LINKEDIN_CLIENT_ID="$LINKEDIN_CLIENT_ID"
+ZIDREN_LINKEDIN_CLIENT_SECRET="$LINKEDIN_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `linkedin` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `openid profile email`.
@@ -4699,12 +4711,12 @@ https://app.example.com/_zidren/auth/slack/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_HTTPS = "1"
-$env:ZIDREN_AUTH_URL = "https://app.example.com"
-$env:ZIDREN_AUTH_PROVIDERS = "slack"
-$env:ZIDREN_SLACK_CLIENT_ID = $env:SLACK_CLIENT_ID
-$env:ZIDREN_SLACK_CLIENT_SECRET = $env:SLACK_CLIENT_SECRET
+```sh
+ZIDREN_HTTPS="1"
+ZIDREN_AUTH_URL="https://app.example.com"
+ZIDREN_AUTH_PROVIDERS="slack"
+ZIDREN_SLACK_CLIENT_ID="$SLACK_CLIENT_ID"
+ZIDREN_SLACK_CLIENT_SECRET="$SLACK_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `slack` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `openid profile email`.
@@ -4776,14 +4788,14 @@ Open the issuer's [discovery document](https://openid.net/specs/openid-connect-d
 
 Replace both example domains and supply the credentials through the server environment. Use the issuer URL itself for `ZIDREN_WORK_ISSUER`. Preserve the public Host header through your HTTPS proxy.
 
-```powershell
-$env:ZIDREN_HTTPS = "1"
-$env:ZIDREN_AUTH_URL = "https://app.example.com"
-$env:ZIDREN_AUTH_PROVIDERS = "oidc:work"
-$env:ZIDREN_WORK_NAME = "Company account"
-$env:ZIDREN_WORK_ISSUER = "https://login.example.org/realms/company"
-$env:ZIDREN_WORK_CLIENT_ID = $env:WORK_CLIENT_ID
-$env:ZIDREN_WORK_CLIENT_SECRET = $env:WORK_CLIENT_SECRET
+```sh
+ZIDREN_HTTPS="1"
+ZIDREN_AUTH_URL="https://app.example.com"
+ZIDREN_AUTH_PROVIDERS="oidc:work"
+ZIDREN_WORK_NAME="Company account"
+ZIDREN_WORK_ISSUER="https://login.example.org/realms/company"
+ZIDREN_WORK_CLIENT_ID="$WORK_CLIENT_ID"
+ZIDREN_WORK_CLIENT_SECRET="$WORK_CLIENT_SECRET"
 ```
 
 Restart the server. For two issuers, use distinct aliases such as `oidc:work,oidc:partners` and configure both prefixes separately.
@@ -4937,14 +4949,14 @@ stripe listen --forward-to localhost:3016/webhooks/stripe
 
 Set these **server process** environment variables before starting Zidren. Replace the sample values with your sandbox key, the signing secret printed by the listener and your actual Price IDs.
 
-```powershell
-$env:STRIPE_SECRET_KEY = "sk_test_REPLACE_ME"
-$env:STRIPE_WEBHOOK_SECRET = "whsec_REPLACE_ME"
-$env:ZIDREN_STRIPE_PLANS = "pro:subscription:price_PRO,basic:subscription:price_BASIC,pack:payment:price_PACK"
-$env:ZIDREN_STRIPE_TRIALS = "pro=14"
-$env:ZIDREN_STRIPE_CREDITS = "pack=100"
-$env:ZIDREN_PLAN_LIMITS = "pro.projects=10"
-$env:ZIDREN_STRIPE_RETURN_URL = "http://localhost:3016/"
+```sh
+STRIPE_SECRET_KEY="sk_test_REPLACE_ME" \
+STRIPE_WEBHOOK_SECRET="whsec_REPLACE_ME" \
+ZIDREN_STRIPE_PLANS="pro:subscription:price_PRO,basic:subscription:price_BASIC,pack:payment:price_PACK" \
+ZIDREN_STRIPE_TRIALS="pro=14" \
+ZIDREN_STRIPE_CREDITS="pack=100" \
+ZIDREN_PLAN_LIMITS="pro.projects=10" \
+ZIDREN_STRIPE_RETURN_URL="http://localhost:3016/" \
 zidren dev
 ```
 
@@ -4981,8 +4993,8 @@ All configured aliases are available to signed-in non-guest users of a checkout 
 
 Create [coupons and promotion codes in Stripe](https://docs.stripe.com/payments/checkout/discounts). Set a single discount rule per plan on the server. With the three aliases from the demo, you could use the following configuration after replacing the two example IDs.
 
-```powershell
-$env:ZIDREN_STRIPE_DISCOUNTS = "pro=codes,basic=coupon:launch-25,pack=promotion:promo_EXAMPLE"
+```sh
+ZIDREN_STRIPE_DISCOUNTS="pro=codes,basic=coupon:launch-25,pack=promotion:promo_EXAMPLE"
 ```
 
 | Rule | Checkout experience |
@@ -5026,9 +5038,9 @@ Use the list in `app/routes/billing/page.zidren`. Both actions verify subscripti
 
 Sell units for features such as exports or image processing. Map a one-time price to a positive number of credits in server configuration. Rebuild the app and run its `migrate` command before accepting payments.
 
-```powershell
-$env:ZIDREN_STRIPE_PLANS = "pack:payment:price_PACK"
-$env:ZIDREN_STRIPE_CREDITS = "pack=100"
+```sh
+ZIDREN_STRIPE_PLANS="pack:payment:price_PACK"
+ZIDREN_STRIPE_CREDITS="pack=100"
 ```
 
 Use comma-separated entries for multiple packs. Choose 1 to 1,000,000,000 credits per pack. Only `stripe.checkout` and `checkout_plan("pack")` record orders. The low-level `checkout` method leaves fulfillment to your application. Use one fixed price in one currency. A server-applied discount fixes the initial total. For a code entered during Checkout, the Stripe session and single line item must account for the entire reduction. A fully discounted order must show a verified discount and zero total. Currency changes fail verification.
@@ -5063,8 +5075,8 @@ A full refund reverses one pack, even if its webhook arrives before the payment 
 
 Rebuild your application and run the executable with `migrate` to install the merchant operations table. By default nobody has merchant access. Allow only trusted staff by pairing each existing Zidren user ID with its verified email address in server configuration. Use the exact email stored on the account.
 
-```powershell
-$env:ZIDREN_STRIPE_OPERATORS = "42:billing@example.org,73:support@example.org"
+```sh
+ZIDREN_STRIPE_OPERATORS="42:billing@example.org,73:support@example.org"
 ```
 
 Operators can act across customer accounts. Zidren checks the signed-in session and verified identity. Organization roles alone never grant these rights. Use a protected POST handler with CSRF protection, require confirmation and authorize the support case before calling the API. Read the customer, PaymentIntent, approved amount and operation ID from trusted server records. Never let a browser supply arbitrary refund instructions.
@@ -5430,16 +5442,11 @@ The default path is `.zidren/storage` under the server's working directory. For 
 
 ## 2. Configure Zidren
 
-Skip this step to keep the default. To set a custom location, choose the example for your shell and restart the server from that shell.
-
-```powershell
-$env:ZIDREN_STORAGE_DRIVER = "local"
-$env:ZIDREN_STORAGE_DIR = "C:\ZidrenData\myapp\files"
-```
+Skip this step to keep the default. For a custom location, set these values in the server environment and restart Zidren.
 
 ```sh
-export ZIDREN_STORAGE_DRIVER=local
-export ZIDREN_STORAGE_DIR=/srv/myapp/files
+ZIDREN_STORAGE_DRIVER=local
+ZIDREN_STORAGE_DIR=/srv/myapp/files
 ```
 
 > **Persistent storage** Keep the same absolute path across releases. Changing it leaves old objects at their original location. Back up the directory together with the identity database.
@@ -5492,12 +5499,12 @@ Store private documents in an Amazon S3 bucket. The Zidren server signs object r
 
 Set these variables in the server environment. Replace the sample bucket and region, supply the keys through your secret manager and restart the app. Leave `ZIDREN_STORAGE_ENDPOINT` unset for the standard regional endpoint.
 
-```text
+```sh
 ZIDREN_STORAGE_DRIVER=s3
 ZIDREN_STORAGE_BUCKET=myapp-private
 ZIDREN_STORAGE_REGION=eu-central-1
-ZIDREN_STORAGE_ACCESS_KEY_ID=<access-key-id>
-ZIDREN_STORAGE_SECRET_ACCESS_KEY=<secret-access-key>
+ZIDREN_STORAGE_ACCESS_KEY_ID="<access-key-id>"
+ZIDREN_STORAGE_SECRET_ACCESS_KEY="<secret-access-key>"
 ```
 
 > **Temporary credentials** Also set `ZIDREN_STORAGE_SESSION_TOKEN` to the matching session token. Refresh all three values before expiry and restart the process. Keep credentials on the server.
@@ -5552,13 +5559,13 @@ Use an R2 bucket for private uploads. This example converts a profile image to W
 
 Set these variables in the server environment and restart the app. Replace the sample bucket, endpoint and key placeholders. The R2 driver defaults to region `auto`.
 
-```text
+```sh
 ZIDREN_STORAGE_DRIVER=r2
 ZIDREN_STORAGE_BUCKET=myapp-private
 ZIDREN_STORAGE_REGION=auto
 ZIDREN_STORAGE_ENDPOINT=https://ACCOUNT_ID.r2.cloudflarestorage.com
-ZIDREN_STORAGE_ACCESS_KEY_ID=<r2-access-key-id>
-ZIDREN_STORAGE_SECRET_ACCESS_KEY=<r2-secret-access-key>
+ZIDREN_STORAGE_ACCESS_KEY_ID="<r2-access-key-id>"
+ZIDREN_STORAGE_SECRET_ACCESS_KEY="<r2-secret-access-key>"
 ```
 
 > **Endpoint** Use the S3 API origin without a bucket path. For example, an EU jurisdiction bucket uses `https://ACCOUNT_ID.eu.r2.cloudflarestorage.com`. Leave public access disabled.
@@ -5621,13 +5628,13 @@ mc mb dev/myapp-private
 
 Set these variables in the server environment and restart the app. Use the region configured on MinIO and replace both key placeholders with the application credentials.
 
-```text
+```sh
 ZIDREN_STORAGE_DRIVER=minio
 ZIDREN_STORAGE_BUCKET=myapp-private
 ZIDREN_STORAGE_REGION=us-east-1
 ZIDREN_STORAGE_ENDPOINT=http://127.0.0.1:9000
-ZIDREN_STORAGE_ACCESS_KEY_ID=<minio-access-key>
-ZIDREN_STORAGE_SECRET_ACCESS_KEY=<minio-secret-key>
+ZIDREN_STORAGE_ACCESS_KEY_ID="<minio-access-key>"
+ZIDREN_STORAGE_SECRET_ACCESS_KEY="<minio-secret-key>"
 ```
 
 > **Remote access** Zidren accepts HTTP on loopback only. For a remote server use an HTTPS origin such as `https://objects.example.com` without a bucket path, query or credentials. Zidren uses path-style requests and rejects redirects.

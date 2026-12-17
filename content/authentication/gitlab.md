@@ -22,11 +22,11 @@ http://127.0.0.1:3000/_zidren/auth/gitlab/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "gitlab"
-$env:ZIDREN_GITLAB_CLIENT_ID = $env:GITLAB_CLIENT_ID
-$env:ZIDREN_GITLAB_CLIENT_SECRET = $env:GITLAB_CLIENT_SECRET
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000"
+ZIDREN_AUTH_PROVIDERS="gitlab"
+ZIDREN_GITLAB_CLIENT_ID="$GITLAB_CLIENT_ID"
+ZIDREN_GITLAB_CLIENT_SECRET="$GITLAB_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `gitlab` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `openid profile email`.

@@ -22,12 +22,12 @@ https://app.example.com/_zidren/auth/slack/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_HTTPS = "1"
-$env:ZIDREN_AUTH_URL = "https://app.example.com"
-$env:ZIDREN_AUTH_PROVIDERS = "slack"
-$env:ZIDREN_SLACK_CLIENT_ID = $env:SLACK_CLIENT_ID
-$env:ZIDREN_SLACK_CLIENT_SECRET = $env:SLACK_CLIENT_SECRET
+```sh
+ZIDREN_HTTPS="1"
+ZIDREN_AUTH_URL="https://app.example.com"
+ZIDREN_AUTH_PROVIDERS="slack"
+ZIDREN_SLACK_CLIENT_ID="$SLACK_CLIENT_ID"
+ZIDREN_SLACK_CLIENT_SECRET="$SLACK_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `slack` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `openid profile email`.

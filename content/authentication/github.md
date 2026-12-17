@@ -22,11 +22,11 @@ http://127.0.0.1:3000/_zidren/auth/github/callback
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
 
-```powershell
-$env:ZIDREN_AUTH_URL = "http://127.0.0.1:3000"
-$env:ZIDREN_AUTH_PROVIDERS = "github"
-$env:ZIDREN_GITHUB_CLIENT_ID = $env:GITHUB_CLIENT_ID
-$env:ZIDREN_GITHUB_CLIENT_SECRET = $env:GITHUB_CLIENT_SECRET
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000"
+ZIDREN_AUTH_PROVIDERS="github"
+ZIDREN_GITHUB_CLIENT_ID="$GITHUB_CLIENT_ID"
+ZIDREN_GITHUB_CLIENT_SECRET="$GITHUB_CLIENT_SECRET"
 ```
 
 To keep other providers enabled, add `github` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `read:user user:email`.
