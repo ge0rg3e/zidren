@@ -1,3 +1,5 @@
+mod stream;
+pub use axum;
 use axum::{
     Router,
     body::Body,
@@ -7,7 +9,9 @@ use axum::{
     routing::get,
 };
 use std::{collections::BTreeMap, sync::Arc};
+pub use stream::{events, extend_router, install_routes, stream_html};
 use zidren_router::{Params, decode, resolve};
+pub use zidren_runtime::escape as html_text;
 use zidren_runtime::{Fragment, ParamsData, Query, RenderMode, Renderer, Templates, escape};
 
 #[derive(Default)]
@@ -600,7 +604,7 @@ pub async fn serve(site: LiveSite, addr: &str, dev: bool) -> std::io::Result<()>
             },
         ))
         .with_state(site);
-    axum::serve(listener, app)
+    axum::serve(listener, extend_router(app))
         .with_graceful_shutdown(shutdown_signal())
         .await
 }

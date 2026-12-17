@@ -224,7 +224,8 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut graph = BTreeMap::new();
     let routes = root.join("app/routes");
     let mut hints = false;
-    let mut backend = root.join("app/middleware.rs").exists();
+    let mut backend =
+        root.join("app/middleware.rs").exists() || root.join("app/realtime.rs").exists();
     let components = root.join("app/components");
     let images = root.join("app/images");
     for path in files(&components)?.into_iter().chain(files(&images)?) {

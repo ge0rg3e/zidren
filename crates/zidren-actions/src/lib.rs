@@ -940,7 +940,7 @@ async fn listen(
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
     };
-    let router = Router::new().fallback(any(handle));
+    let router = zidren_server::extend_router(Router::new().fallback(any(handle)));
     println!("Zidren listening on http://{}", listener.local_addr()?);
     axum::serve(
         listener,

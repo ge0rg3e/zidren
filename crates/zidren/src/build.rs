@@ -67,7 +67,8 @@ fn handlers(root: &Path) -> Result<Vec<PathBuf>> {
 }
 pub fn has_backend(root: &Path) -> Result<bool> {
     // Let the live compiler report invalid templates in the browser as usual.
-    Ok(root.join("app/emails").is_dir()
+    Ok(root.join("app/realtime.rs").is_file()
+        || root.join("app/emails").is_dir()
         || root.join("app/jobs.rs").is_file()
         || root.join("app/schedule.rs").is_file()
         || root.join("app/middleware.rs").is_file()
@@ -340,7 +341,11 @@ fn generate(
             Ok(file.to_str().context("Expected UTF-8 path")?.to_owned())
         }
     };
+    let realtime = root.join("app/realtime.rs");
     let mut manifest = MANIFEST.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
+    if realtime.is_file() {
+        manifest.push_str("\n[dependencies.axum]\nworkspace=true\nfeatures=[\"ws\"]\n");
+    }
     if native {
         manifest.push_str(
             r#"
@@ -450,6 +455,10 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
         };
     }
     bundle!("zidren-server");
+    write(
+        &dir.join("zidren-server/src/stream.rs"),
+        include_str!("../../zidren-server/src/stream.rs"),
+    )?;
     bundle!("zidren-router");
     bundle!("zidren-runtime");
     write(
@@ -689,7 +698,13 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
     } else {
         src.push_str("use std::sync::Arc;\nuse zidren_server::Site;\n#[allow(unused_imports)] use zidren_runtime::{Op,Expr,Value};\n");
     }
+    if realtime.is_file() {
+        writeln!(src, "#[path={:?}] mod realtime;", module_path(&realtime)?)?;
+    }
     src.push_str("#[tokio::main]\nasync fn main()->Result<(),Box<dyn std::error::Error>>{\n");
+    if realtime.is_file() {
+        src.push_str("zidren_server::install_routes(realtime::routes);\n");
+    }
     if native && dev {
         src.push_str(
             r#"
@@ -1171,7 +1186,7 @@ let addr=format!("{host}:{port}");
     } else {
         src.push_str(r#"if std::env::args().nth(1).as_deref()==Some("worker"){return Err("Create app/jobs.rs first.".into())}
 "#);
-        src.push_str("zidren_server::serve(state,&addr,false).await?;\n")
+        writeln!(src, "zidren_server::serve(state,&addr,{dev}).await?;")?
     }
     src.push_str("Ok(())\n}\n");
     write(&dir.join("src/main.rs"), src)?;

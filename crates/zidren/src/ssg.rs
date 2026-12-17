@@ -141,7 +141,7 @@ fn prepare(root: &Path) -> Result<Site> {
             path.display()
         );
     }
-    for name in ["middleware.rs", "schedule.rs", "jobs.rs"] {
+    for name in ["middleware.rs", "schedule.rs", "jobs.rs", "realtime.rs"] {
         ensure!(
             !root.join("app").join(name).exists(),
             "app/{name} needs a running server. Use zidren build"
