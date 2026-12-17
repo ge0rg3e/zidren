@@ -5834,6 +5834,7 @@ name = "zidren-core"
 version = "0.4.0"
 dependencies = [
  "anyhow",
+ "dotenvy",
  "flate2",
  "image",
  "lightningcss",

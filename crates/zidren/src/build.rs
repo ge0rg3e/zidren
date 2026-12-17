@@ -34,6 +34,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+dotenvy = "0.15"
 tokio.workspace = true
 zidren-runtime.workspace = true
 zidren-server = {path="zidren-server"}
@@ -789,7 +790,22 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
     if realtime.is_file() {
         writeln!(src, "#[path={:?}] mod realtime;", module_path(&realtime)?)?;
     }
-    src.push_str("#[tokio::main]\nasync fn main()->Result<(),Box<dyn std::error::Error>>{\n");
+    write(
+        &dir.join("src/environment.rs"),
+        include_str!("environment.rs"),
+    )?;
+    writeln!(
+        src,
+        r#"mod environment;
+fn main() -> Result<(), Box<dyn std::error::Error>> {{
+    // SAFETY: this runs before Tokio or any other threads start.
+    unsafe {{ environment::load_environment(std::path::Path::new("."), {})? }};
+    run()
+}}
+#[tokio::main]
+async fn run()->Result<(),Box<dyn std::error::Error>>{{"#,
+        !dev
+    )?;
     if realtime.is_file() {
         src.push_str("zidren_server::install_routes(realtime::routes);\n");
     }

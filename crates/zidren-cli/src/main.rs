@@ -212,7 +212,10 @@ fn new(path: &Path, template: Template) -> Result<()> {
             env!("CARGO_PKG_VERSION")
         ),
     )?;
-    fs::write(path.join(".gitignore"), ".zidren/\ndist/\n.env\n")?;
+    fs::write(
+        path.join(".gitignore"),
+        ".zidren/\ndist/\n.env\n.env.*\n!.env.example\n",
+    )?;
     println!(
         "Created {}\n  cd \"{}\"\n  zidren dev",
         path.display(),
@@ -283,10 +286,31 @@ fn mail(root: &Path) -> Result<()> {
     Ok(())
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     let root = std::env::current_dir()?;
     let command = Cli::parse().command;
+    let production = match command {
+        Action::Build { .. } | Action::Deploy(_) => Some(true),
+        Action::Dev { .. }
+        | Action::Test { .. }
+        | Action::Plugin { .. }
+        | Action::Db { .. }
+        | Action::Worker { .. }
+        | Action::Schedule { .. }
+        | Action::Check => Some(false),
+        _ => None,
+    };
+    if let Some(production) = production
+        && root.join("zidren.toml").is_file()
+    {
+        // SAFETY: no runtime or worker threads have been started yet.
+        unsafe { zidren::load_environment(&root, production)? };
+    }
+    run(root, command)
+}
+
+#[tokio::main]
+async fn run(root: PathBuf, command: Action) -> Result<()> {
     let build = matches!(command, Action::Build { .. });
     if build && root.join("zidren.toml").is_file() {
         tools::plugin("before_build", &[], true)?;

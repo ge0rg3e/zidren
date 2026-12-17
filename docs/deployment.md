@@ -1,5 +1,21 @@
 ﻿# Deployment
 
+## Environment files
+
+Zidren reads settings from the working directory at startup. From lowest to highest priority, the sources are:
+
+1. `.env` for shared defaults.
+2. `.env.development` for dev, check, test, database commands, workers, schedules and direct plugins, or `.env.production` for build, deploy and standalone executables.
+3. `.env.local` for machine-specific overrides.
+4. Variables already set by the shell or hosting platform.
+
+```sh
+ZIDREN_DB="./database/app.sqlite3"
+ZIDREN_AUTH_URL="http://localhost:3000"
+```
+
+Restart after edits. Keep secrets out of version control and outside `public/`. Build hooks inherit the build environment. The executable reads files again when launched, so supply production settings on the host. Static hosting has no runtime environment loader.
+
 ## Build and run
 
 Run `zidren deploy` inside the project to compile a release for the current machine and retain the previous executable in `dist/`. On Windows the new file is `dist/zidren-app.exe`. Stop any process locking the executable before replacement. Keep secrets and database files outside `public/`.
