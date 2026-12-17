@@ -66,6 +66,8 @@ pub struct Config {
     pub strict_links: bool,
     #[serde(default)]
     pub openapi: bool,
+    #[serde(default)]
+    pub islands: BTreeMap<String, String>,
     pub seo: Option<SeoConfig>,
     #[serde(default, rename = "static")]
     pub static_site: StaticConfig,
@@ -558,6 +560,39 @@ pub fn load(root: &Path) -> Result<Site> {
                 .insert(url.clone(), format!("\"{:x}\"", Sha256::digest(bytes)));
         }
     }
+    if !config.islands.is_empty() {
+        for (name, when) in &config.islands {
+            ensure!(
+                signatures.contains_key(name),
+                "Unknown island component {name}"
+            );
+            ensure!(
+                matches!(when.as_str(), "visible" | "idle" | "load"),
+                "Expected visible, idle or load for island {name}"
+            );
+        }
+        site.islands = config.islands;
+        let bindings = zidren_runtime::BINDINGS_JS.replace(
+            "attach(document.querySelectorAll",
+            "attach(root.querySelectorAll",
+        );
+        let runtime = format!(
+            "export default function hydrate(root,program){{\n{bindings}\nmount(program);return ()=>listeners.abort();\n}}"
+        );
+        for (url, js) in [
+            ("/_zidren/islands.js", zidren_runtime::ISLANDS_JS),
+            ("/_zidren/island-runtime.js", &runtime),
+        ] {
+            ensure!(
+                !site.assets.contains_key(url) && !site.routes.iter().any(|r| r == url),
+                "Reserved island asset {url}"
+            );
+            site.assets.insert(
+                url.into(),
+                ("text/javascript".into(), js.as_bytes().to_vec()),
+            );
+        }
+    }
     if config.openapi {
         let spec = serde_json::json!({"openapi":"3.1.0","info":{"title":site.title,"version":"1.0.0"},"paths":contracts.operations});
         let ui = r##"<!doctype html><meta charset="utf-8"><title>API reference</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"><div id="api"></div><script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script><script>SwaggerUIBundle({url:"/openapi.json",dom_id:"#api",validatorUrl:null})</script>"##;
@@ -612,7 +647,7 @@ pub fn load(root: &Path) -> Result<Site> {
         let data = zidren_runtime::escape(&serde_json::to_string(&screens)?);
         site.hints = format!(
             r#"<script data-router="ROUTER_MODE" data-prefetch="{strategy}" data-loading="{data}">{}</script>"#,
-            include_str!("../../zidren-runtime/src/hints.js")
+            zidren_runtime::HINTS_JS
         );
     }
     if let Some(seo) = config.seo {

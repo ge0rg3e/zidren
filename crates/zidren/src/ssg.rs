@@ -99,6 +99,7 @@ fn render(
     dir: &Path,
     path: &str,
     relative: Option<&BTreeSet<String>>,
+    bundles: &mut std::collections::BTreeMap<String, String>,
 ) -> Result<()> {
     let (route, params) = if path == "404" {
         ("404", Default::default())
@@ -118,10 +119,15 @@ fn render(
         .map_err(anyhow::Error::msg)
         .with_context(|| format!("Cannot render {path}"))?;
     let route = route.to_owned();
-    if !fragment.program.is_empty() && site.runtime.is_none() {
-        let (url, js) = optimize::static_runtime(site)?;
-        write(dir, &url, js.as_bytes())?;
-        site.runtime = Some(url);
+    if !fragment.program.is_empty() {
+        if !bundles.contains_key(&route) {
+            let (url, js) = optimize::static_runtime(site, &route)?;
+            if !bundles.values().any(|v| v == &url) {
+                write(dir, &url, js.as_bytes())?;
+            }
+            bundles.insert(route.clone(), url);
+        }
+        site.runtime = bundles.get(&route).cloned();
     }
     let mut html = site.page_html_with_preload(&route, fragment, relative.is_none());
     let output = match path {
@@ -198,17 +204,18 @@ pub fn build_static(root: &Path) -> Result<PathBuf> {
             optimize::public(url, bytes).with_context(|| format!("Cannot optimize {url}"))?;
         write(&dir, url, &bytes)?;
     }
+    let mut bundles = std::collections::BTreeMap::new();
     for path in &pages {
-        render(&mut site, &dir, path, relative)?;
+        render(&mut site, &dir, path, relative, &mut bundles)?;
     }
     if site.templates.contains_key("404") {
-        render(&mut site, &dir, "404", relative)?;
+        render(&mut site, &dir, "404", relative, &mut bundles)?;
     }
     publish(stage, &output)?;
     println!(
         "Generated {} pages and {} assets",
         pages.len() + usize::from(site.templates.contains_key("404")),
-        site.assets.len() + usize::from(site.runtime.is_some())
+        site.assets.len() + bundles.values().collect::<BTreeSet<_>>().len()
     );
     Ok(output)
 }

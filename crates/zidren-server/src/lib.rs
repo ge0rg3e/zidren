@@ -36,6 +36,7 @@ pub struct Site {
     pub locales: BTreeMap<String, BTreeMap<String, String>>,
     pub title: String,
     pub seo: zidren_runtime::Seo,
+    pub islands: BTreeMap<String, String>,
     pub navigation: bool,
     pub prerender: BTreeMap<String, Prerender>,
     pub hints: String,
@@ -151,7 +152,7 @@ impl Site {
                 .get_key_value("en")
                 .or_else(|| self.locales.first_key_value())
         };
-        let mut fragment = renderer.render_localized(
+        let mut fragment = renderer.render_islands(
             route,
             "",
             self.layouts
@@ -163,6 +164,7 @@ impl Site {
             query,
             inspect,
             locale.map(|(_, messages)| messages),
+            &self.islands,
         )?;
         fragment.lang = locale.map(|(key, _)| key.clone());
         self.seo.apply(&mut fragment, &self.title, route, params);

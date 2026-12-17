@@ -3,6 +3,9 @@ mod seo;
 pub use seo::{Seo, seo_url};
 mod mail;
 pub use client::Fragment;
+pub const HINTS_JS: &str = include_str!("hints.js");
+pub const BINDINGS_JS: &str = include_str!("bindings.js");
+pub const ISLANDS_JS: &str = include_str!("islands.js");
 use client::{Client, Scope};
 pub use mail::{MailTemplate, RenderedMail};
 use std::collections::{BTreeMap, BTreeSet};
@@ -544,7 +547,34 @@ impl Renderer<'_> {
         inspect: bool,
         messages: Option<&BTreeMap<String, String>>,
     ) -> Result<Fragment> {
+        self.render_islands(
+            name,
+            slot,
+            layouts,
+            data,
+            mode,
+            query,
+            inspect,
+            messages,
+            &BTreeMap::new(),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_islands(
+        &self,
+        name: &str,
+        slot: &str,
+        layouts: &[String],
+        data: ParamsData,
+        mode: RenderMode,
+        query: &Query,
+        inspect: bool,
+        messages: Option<&BTreeMap<String, String>>,
+        islands: &BTreeMap<String, String>,
+    ) -> Result<Fragment> {
         let session = Session {
+            islands,
             auth: data.get("$auth").cloned().zip(data.get("form").cloned()),
             templates: self.templates,
             request: Request {
@@ -592,6 +622,7 @@ impl Renderer<'_> {
 }
 
 struct Session<'a> {
+    islands: &'a BTreeMap<String, String>,
     auth: Option<(Value, Value)>,
     templates: &'a Templates,
     request: Request<'a>,
@@ -1260,6 +1291,39 @@ impl Frame<'_, '_> {
                             }
                         };
                         props_scope.values.insert(key.clone(), value);
+                    }
+                    if mode == RenderMode::Server
+                        && let Some(when) = self.renderer.islands.get(name)
+                    {
+                        if props.iter().any(|(_, p)| matches!(p, Prop::Bind(_))) {
+                            return Err("Island props must be independent of parent state".into());
+                        }
+                        let mut island = Client::default();
+                        props_scope.refs.clear();
+                        let content = self.renderer.template(
+                            name,
+                            props_scope,
+                            &inner,
+                            self.depth + 1,
+                            &mut island,
+                        )?;
+                        if island.fragment.actions || !island.fragment.scripts.is_empty() {
+                            return Err(
+                                "Islands cannot own enhanced forms or layout scripts".into()
+                            );
+                        }
+                        let program =
+                            escape(&serde_json::to_string(&island.fragment.program).unwrap());
+                        markup.html.push_str(&format!(r#"<zidren-island data-when="{when}" data-program="{program}">{}</zidren-island>"#,content.html));
+                        let scripts = &mut self.client.fragment.scripts;
+                        if !scripts.iter().any(|(s, _, _)| s == "/_zidren/islands.js") {
+                            scripts.push((
+                                "/_zidren/islands.js".into(),
+                                Some("module".into()),
+                                false,
+                            ));
+                        }
+                        continue;
                     }
                     let start = self.client.fragment.program.len();
                     let component = self.renderer.template(

@@ -516,6 +516,10 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
     bundle!("zidren-router");
     bundle!("zidren-runtime");
     write(
+        &dir.join("zidren-runtime/src/islands.js"),
+        include_str!("../../zidren-runtime/src/islands.js"),
+    )?;
+    write(
         &dir.join("zidren-runtime/src/hints.js"),
         include_str!("../../zidren-runtime/src/hints.js"),
     )?;
@@ -1119,6 +1123,12 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
                 "site.prerender.insert({path:?}.into(),zidren_server::Prerender::new({source},{},{:?}.into()));",
                 page.seconds,
                 page.snapshot()
+            )?;
+        }
+        for (name, strategy) in &site.islands {
+            writeln!(
+                src,
+                "site.islands.insert({name:?}.into(),{strategy:?}.into());"
             )?;
         }
         for (locale, messages) in &site.locales {
