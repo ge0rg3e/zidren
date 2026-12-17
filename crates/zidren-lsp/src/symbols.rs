@@ -228,6 +228,15 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
         add("message", 10, "Request error message");
         add("status", 10, "HTTP status or zero for a network failure");
     } else if let Some(value) = initializer
+        && (value.starts_with("websocket(") || value.starts_with("sse("))
+    {
+        for field in ["connected", "loading", "data", "error"] {
+            add(field, 10, "Realtime connection state");
+        }
+        if value.starts_with("websocket(") {
+            add("send", 2, "Send a text message");
+        }
+    } else if let Some(value) = initializer
         && (value.starts_with("resource(")
             || value.starts_with("server(")
             || value.starts_with("http("))

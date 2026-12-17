@@ -149,6 +149,9 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
         change(14, '<script>let users = http("api").get()</script>\n<button onclick={() => http("api").delete()}>Delete</button>'),
         request(51, "completion", line=0, char=len('<script>let users = http("api").')),
         request(52, "completion", line=1, char=len('<button onclick={() => http("api").')),
+        change(15, '<script>\nlet chat = websocket("/socket")\nlet feed = sse("/feed")\n</script>\n{chat.data}\n{feed.data}'),
+        request(103, "completion", line=4, char=len("{chat.")),
+        request(104, "completion", line=5, char=len("{feed.")),
         {"method": "textDocument/didClose", "params": {"textDocument": {"uri": uri}}},
         {"method":"textDocument/didOpen", "params":{"textDocument":mail_doc}},
         {"id":56, "method":"textDocument/completion", "params":{
@@ -171,6 +174,9 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
             diagnostics.append(msg["params"])
         elif msg["params"]["uri"] == email.as_uri():
             assert not msg["params"]["diagnostics"], msg
+    fields = {"data", "error", "loading", "connected"}
+    assert {it["label"] for it in replies[103]["result"]} == fields | {"send"}
+    assert {it["label"] for it in replies[104]["result"]} == fields
     assert {it["label"] for it in replies[56]["result"]} == {"subject","text"}
     assert "zidren:mail" in {it["label"] for it in replies[57]["result"]}
     assert replies[0]["result"]["capabilities"]["textDocumentSync"]["change"] == 1
@@ -245,7 +251,7 @@ pub fn get(_: &Context) -> Result<Vec<Quote>> { todo!() }
     assert {"has_password", "two_factor_enabled"} <= {entry["label"] for entry in replies[11]["result"]}
     assert {"mail_enabled", "mail_preview", "sessions"} <= fields and not fields & actions
     assert replies[7]["error"]["code"] == -32601 and replies[8]["result"] is None
-    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0], diagnostics
+    assert [len(d["diagnostics"]) for d in diagnostics] == [0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0], diagnostics
     assert [it["label"] for it in replies[51]["result"]] == ["get"]
     assert {it["label"] for it in replies[52]["result"]} == {"get", "post", "put", "patch", "delete"}
     assert {it["label"] for it in replies[50]["result"]} == {
