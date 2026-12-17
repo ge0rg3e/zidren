@@ -22,7 +22,6 @@
 
 - [Markdown pages, typed routes, islands and incremental regeneration](docs/application-tools.md)
 - [WebSockets, server events and streaming HTML](examples/realtime/app/realtime.rs)
-
 - Single-file `.zidren` components with reactive state, derived values and scoped CSS
 - File-based routing with nested layouts and dynamic URLs
 - Server, client or hybrid rendering for each page
