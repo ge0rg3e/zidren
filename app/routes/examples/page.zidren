@@ -7,8 +7,8 @@
     <p>Choose a driver to preview its server settings. The Rust query stays the same.</p>
     <DriverPreview />
     <div class="flex flex-wrap gap-5">
-      <a href="/docs/orm">Set up the ORM →</a>
-      <a href="/docs/api#query-a-model">Read the API handler →</a>
+      <a href="/docs/orm">Set up the ORM <Arrow /></a>
+      <a href="/docs/api#query-a-model">Read the API handler <Arrow /></a>
     </div>
   </section>
   <section class="demo-section">
@@ -37,9 +37,9 @@
     <Plan title="Studio" rate={18} />
   </div>
   <div class="flex flex-wrap gap-5">
-    <a href="/docs/components">Learn about components →</a>
-    <a href="https://github.com/zidren-lab/zidren/tree/main/examples/playground">Playground source ↗</a>
-    <a href="https://github.com/zidren-lab/zidren/tree/main/examples/studio">Studio full-stack app ↗</a>
+    <a href="/docs/components">Learn about components <Arrow /></a>
+    <a href="https://github.com/zidren-lab/zidren/tree/main/examples/playground">Playground source <Arrow direction="up-right" /></a>
+    <a href="https://github.com/zidren-lab/zidren/tree/main/examples/studio">Studio full-stack app <Arrow direction="up-right" /></a>
   </div>
   </section>
 </main>

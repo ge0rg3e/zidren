@@ -3777,7 +3777,7 @@ Owners and admins with verified email addresses can send invitations. The recipi
 
 To add a new member to a team on acceptance, include the optional `team_id` in `auth.invite_member`. Leave it empty or omit it for an organization-only invitation. Sending another invitation replaces the code and the team selection. The team must belong to the active organization.
 
-Under **Members → Pending invitations**, choose **Resend invitation** to keep the same email address and team. Send only `organization_id` and `invitation_id`. Zidren looks up the recipient and team in the active organization and records the verified owner or admin who resends as the new sender.
+In **Members**, open **Pending invitations** and choose **Resend invitation** to keep the same email address and team. Send only `organization_id` and `invitation_id`. Zidren looks up the recipient and team in the active organization and records the verified owner or admin who resends as the new sender.
 
 Once the local inbox or mail queue accepts the message, the new ID and code replace the old ones and expire in 15 minutes. A queue error leaves the original invitation intact. A later SMTP delivery failure does not restore the old code. Sends and resends share a limit of eight attempts per sender every five minutes.
 

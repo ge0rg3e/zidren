@@ -8,7 +8,7 @@
   <h1>Quickstart</h1>
   <p>Open <code>app/routes/page.zidren</code> and change the value of <code>framework</code>. Save, then reload the homepage.</p>
   <p>Next, create <code>app/routes/about/page.zidren</code> with a heading and visit <code>/about</code>. The root layout wraps every page.</p>
-  <a href="/guide/components">Explore components →</a>
+  <a href="/guide/components">Explore components <Arrow /></a>
 {:else}
   {#if topic == "components"}
     <h1>Components</h1>
@@ -16,7 +16,7 @@
     <pre>&lt;Card number="04" title="Home" href="/"&gt;
   Return to your app.
 &lt;/Card&gt;</pre>
-    <a href="/guide/routing">Explore routing →</a>
+    <a href="/guide/routing">Explore routing <Arrow /></a>
   {:else}
     {#if topic == "cli"}
       <h1>Command line</h1>
@@ -27,7 +27,7 @@
       <h1>Dynamic routes</h1>
       <p>This page lives at <code>app/routes/guide/[topic]/page.zidren</code>.</p>
       <p>The value of <code>params.topic</code> is <strong>{topic}</strong>. Change the last part of the URL to try it out.</p>
-      <a href="/guide/cli">Explore the CLI →</a>
+      <a href="/guide/cli">Explore the CLI <Arrow /></a>
     {/if}
   {/if}
 {/if}

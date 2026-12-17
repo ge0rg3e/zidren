@@ -1,7 +1,7 @@
 <zidren:head title="Plan pricing · Zidren" description="Compare monthly and annual pricing for a team using server-rendered Zidren components." />
 
 <main>
-  <a href="/">← All examples</a>
+  <a href="/"><Arrow direction="left" /> All examples</a>
   <h1>Plan pricing</h1>
   <p>Two plans rendered from the same Zidren component. Monthly and annual totals are calculated in Rust on the server.</p>
   <section>

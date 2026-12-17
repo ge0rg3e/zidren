@@ -66,14 +66,17 @@ header nav a:hover,header nav a.active,footer a:hover{color:white}
 .release{font-size:12px;font-weight:500;color:#d9d9db;padding:5px 11px;background:#141416;border:1px solid #303034;border-radius:24px}
 .release span{width:7px;height:7px;border-radius:100%;background:var(--orange);box-shadow:0 0 10px #ff5b1477}
 .release i{height:12px;border-left:1px solid #414145;margin:0 2px}
-.release b{font:18px/1 Arial;color:#aaa;margin-left:4px}
+.arrow{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;flex:none;pointer-events:none}
+.arrow[data-direction="left"]{transform:rotate(180deg)}
+.arrow[data-direction="up-right"]{transform:rotate(-45deg)}
+.release .arrow{color:#aaa;margin-left:4px;width:16px;height:16px}
 .intro h1{font-size:clamp(44px,5.55vw,74px);font-weight:660;letter-spacing:-.066em;line-height:1.07;margin:25px 0 21px}
-.intro em,.intro h1 span,.card svg,.command span,.features>.flex span,.tools span,.examples a{color:var(--orange);font-style:normal}
+.intro em,.intro h1 span,.card svg,.command span,.features>.flex .arrow,.tools span,.examples a{color:var(--orange);font-style:normal}
 .intro p{font-size:clamp(17px,1.42vw,20px);color:#acacb3;max-width:26em;line-height:1.6;margin-bottom:32px}
 .primary,.command{height:48px;border-radius:9px;padding:0 19px;font-weight:580;font-size:15px}
 .primary{display:inline-flex;align-items:center;gap:18px;background:#ff601e;color:#120c08;box-shadow:inset 0 1px #ff9957}
 .primary:hover{background:#ff803c}
-.primary span,.features>.flex span{font-size:21px;font-weight:400}
+.primary .arrow,.features>.flex .arrow{width:20px;height:20px}
 .command{font:14px ui-monospace,Consolas,monospace;color:#dedee1}
 .command:hover,.release:hover,.tools a:hover{border-color:#666}
 .features{padding:54px 0 90px}
@@ -81,9 +84,9 @@ header nav a:hover,header nav a.active,footer a:hover{color:white}
 .features h2{font-size:clamp(24px,2.4vw,34px);font-weight:610;letter-spacing:-.05em}
 .features>.flex a{display:flex;align-items:center;gap:10px;font-size:14px;color:#ccc}
 .card{background:linear-gradient(120deg,#141416,#101012);border:1px solid var(--line);border-radius:14px;padding:28px}
-.card:after{content:"↗";position:absolute;top:21px;right:24px;color:#74747b;font-size:18px}
+.card>.arrow{position:absolute;top:21px;right:24px;color:#74747b;width:18px;height:18px}
 .card:hover{border-color:#59595e}
-.card:hover:after{color:var(--orange)}
+.card:hover>.arrow{color:var(--orange)}
 .card h3{margin:22px 0 7px;font-size:20px;font-weight:580;letter-spacing:-.035em}
 .card p,.examples p{color:var(--dim)}
 footer.wrap{padding:26px 0;border-top:1px solid var(--line);color:#99999f;font-size:13px}

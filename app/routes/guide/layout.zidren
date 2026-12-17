@@ -1,5 +1,5 @@
 <main>
-  <a href="/">← Back to home</a>
+  <a href="/"><Arrow direction="left" /> Back to home</a>
   <slot />
 </main>
 <style>

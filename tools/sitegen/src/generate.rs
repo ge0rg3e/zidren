@@ -198,14 +198,14 @@ pub fn generate(root: &Path) -> Result<(), String> {
         let mut pager = Vec::new();
         if let Some(prev) = prev {
             pager.push(format!(
-                "<a href=\"{}\">\u{2190} {}</a>",
+                "<a href=\"{}\"><Arrow direction=\"left\" /> {}</a>",
                 prev.url,
                 markdown::escape_html(&prev.title)
             ));
         }
         if let Some(next) = next {
             pager.push(format!(
-                "<a class=\"ml-auto\" href=\"{}\">{} \u{2192}</a>",
+                "<a class=\"ml-auto\" href=\"{}\">{} <Arrow /></a>",
                 next.url,
                 markdown::escape_html(&next.title)
             ));
@@ -220,13 +220,13 @@ pub fn generate(root: &Path) -> Result<(), String> {
     <label for=\"docs-toggle\">Documentation menu</label>\n\
     <nav id=\"docs-links\" aria-label=\"Documentation\" data-scroll-key=\"docs\">{sidebar}</nav></aside>\n\
     <article class=\"min-w-0\">\n\
-      <div class=\"tools flex gap-3 items-center flex-wrap\"><span class=\"mr-auto\">{group}</span><a href=\"{raw}\">.md \u{2197}</a></div>\n\
+      <div class=\"tools flex gap-3 items-center flex-wrap\"><span class=\"mr-auto\">{group}</span><a href=\"{raw}\">.md <Arrow direction=\"up-right\" /></a></div>\n\
       {content}\n\
       <div class=\"pager flex justify-between gap-5\">\n\
         {pager}\n\
       </div>\n\
     </article>\n\
-    <nav class=\"toc\"><strong>On this page</strong>{toc}<a class=\"full\" href=\"/docs.md\">Full Markdown \u{2197}</a></nav>\n\
+    <nav class=\"toc\"><strong>On this page</strong>{toc}<a class=\"full\" href=\"/docs.md\">Full Markdown <Arrow direction=\"up-right\" /></a></nav>\n\
   </main>",
             title = serde_json::to_string(&head_title).unwrap(),
             description = serde_json::to_string(&description).unwrap(),
