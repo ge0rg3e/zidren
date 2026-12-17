@@ -48,8 +48,18 @@ pub struct NavigationOptions {
     pub prefetch: Option<String>,
     pub transition_ms: Option<u16>,
 }
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Hybrid {
+    pub paths: BTreeSet<String>,
+    pub revalidate: u64,
+    pub data: BTreeMap<String, PathBuf>,
+}
+
 #[derive(Deserialize)]
 pub struct Config {
+    #[serde(default)]
+    pub hybrid: Hybrid,
     #[serde(default)]
     pub navigation_options: NavigationOptions,
     pub seo: Option<SeoConfig>,
@@ -547,6 +557,41 @@ pub fn load(root: &Path) -> Result<Site> {
     }
     if let Some(seo) = config.seo {
         install_seo(&mut site, seo, &config.static_site.paths)?;
+    }
+    for path in config.hybrid.data.keys() {
+        ensure!(
+            config.hybrid.paths.contains(path),
+            "Add {path} to hybrid.paths before assigning data"
+        );
+    }
+    for path in config.hybrid.paths {
+        let (route, _) = site
+            .resolve(&path)
+            .with_context(|| format!("Unknown hybrid path {path}"))?;
+        let dir = page_dirs.get(route).context("Cannot prerender an API")?;
+        ensure!(
+            !routes.join(dir).join("server.rs").exists()
+                && !site.auth_routes.contains_key(route)
+                && !site.upload_routes.contains_key(route)
+                && !site.assets.contains_key(&path),
+            "Only public pages without handlers can be prerendered: {path}"
+        );
+        let source = config.hybrid.data.get(&path);
+        if let Some(file) = source {
+            ensure!(
+                file.components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+                    && file.extension().is_some_and(|s| s == "json"),
+                "Expected a relative JSON file for {path}"
+            );
+        }
+        let file = source.map(|p| root.join(p));
+        let html = zidren_server::Prerender::render(&site, &path, file.as_deref())
+            .map_err(anyhow::Error::msg)?;
+        site.prerender.insert(
+            path,
+            zidren_server::Prerender::new(file, config.hybrid.revalidate, html),
+        );
     }
     Ok(site)
 }

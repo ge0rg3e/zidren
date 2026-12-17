@@ -1,3 +1,5 @@
+mod prerender;
+pub use prerender::Prerender;
 mod stream;
 pub use axum;
 use axum::{
@@ -20,6 +22,7 @@ pub struct Site {
     pub title: String,
     pub seo: zidren_runtime::Seo,
     pub navigation: bool,
+    pub prerender: BTreeMap<String, Prerender>,
     pub hints: String,
     pub prefetch_public: bool,
     pub transition_ms: Option<u16>,
@@ -109,6 +112,17 @@ impl Site {
         data: ParamsData,
         query: &Query,
     ) -> Result<Fragment, String> {
+        self.render_fragment(route, params, data, query, self.dev_revision.is_some())
+    }
+
+    fn render_fragment(
+        &self,
+        route: &str,
+        params: &Params,
+        data: ParamsData,
+        query: &Query,
+        inspect: bool,
+    ) -> Result<Fragment, String> {
         let renderer = Renderer {
             templates: &self.templates,
             params,
@@ -132,7 +146,7 @@ impl Site {
             data,
             self.render_modes.get(route).copied().unwrap_or_default(),
             query,
-            self.dev_revision.is_some(),
+            inspect,
             locale.map(|(_, messages)| messages),
         )?;
         fragment.lang = locale.map(|(key, _)| key.clone());
@@ -210,7 +224,9 @@ impl Site {
             && !self.assets.contains_key(&path)
             && let Some((route, params)) = self.resolve(&path)
         {
-            if self.render_modes.get(route) == Some(&RenderMode::Server) {
+            if self.prerender.contains_key(&path)
+                || self.render_modes.get(route) == Some(&RenderMode::Server)
+            {
                 return (
                     StatusCode::NO_CONTENT,
                     [("x-zidren-render", "server"), ("cache-control", "no-store")],
@@ -297,6 +313,11 @@ impl Site {
         };
         if let Some((mime, bytes)) = self.assets.get(&path) {
             return self.asset(&path, mime, Body::from(bytes.clone()));
+        }
+        if data.is_ok()
+            && let Some(page) = self.prerender.get(&path)
+        {
+            return page.response(self, &path);
         }
         let fallback = |code: &'static str| {
             let prefix = format!("!{code}");

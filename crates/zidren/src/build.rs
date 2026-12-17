@@ -456,6 +456,10 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
     }
     bundle!("zidren-server");
     write(
+        &dir.join("zidren-server/src/prerender.rs"),
+        include_str!("../../zidren-server/src/prerender.rs"),
+    )?;
+    write(
         &dir.join("zidren-server/src/stream.rs"),
         include_str!("../../zidren-server/src/stream.rs"),
     )?;
@@ -1041,6 +1045,21 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
             "site.hints={:?}.into();site.transition_ms={:?};site.prefetch_public={};",
             site.hints, site.transition_ms, site.prefetch_public
         )?;
+        for (path, page) in &site.prerender {
+            let source = match &page.source {
+                None => "None".to_owned(),
+                Some(p) => format!(
+                    "Some(std::path::PathBuf::from({:?}))",
+                    p.strip_prefix(&root).unwrap_or(p)
+                ),
+            };
+            writeln!(
+                src,
+                "site.prerender.insert({path:?}.into(),zidren_server::Prerender::new({source},{},{:?}.into()));",
+                page.seconds,
+                page.snapshot()
+            )?;
+        }
         for (locale, messages) in &site.locales {
             writeln!(
                 src,

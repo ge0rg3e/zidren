@@ -111,8 +111,10 @@ fn render(
         site.resolve(path)
             .with_context(|| format!("Unknown page {path}"))?
     };
+    let source = site.prerender.get(path).and_then(|p| p.source.as_deref());
+    let data = zidren_server::Prerender::data(source).map_err(anyhow::Error::msg)?;
     let fragment = site
-        .fragment(route, &params, Default::default())
+        .fragment(route, &params, data)
         .map_err(anyhow::Error::msg)
         .with_context(|| format!("Cannot render {path}"))?;
     let route = route.to_owned();
