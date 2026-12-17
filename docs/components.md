@@ -545,3 +545,17 @@ Wrap a component or a group of siblings in a boundary to keep the rest of the pa
 ```
 
 The renderer discards partial output and bindings on failure. A failing catch block propagates to the enclosing boundary. In interactive pages the browser also replaces a failed binding or template event handler with a static snapshot of the catch block. Keep that block simple and independent of the failing data. Its markup is sent to the browser even on success. Reload or navigate to retry. Boundaries do not intercept route loader errors, global effects or arbitrary JavaScript.
+
+## Translated routes
+
+Create `app/locales/en.toml` with `hello = "Hello"` and `app/locales/ro.toml` with `hello = "Salut"`. In `app/routes/[locale]/page.zidren`, write
+
+```html
+<h1>{t("hello")}</h1>
+<a href="/en">English</a>
+<a href="/ro">Română</a>
+```
+
+The same page serves `/en` and `/ro`. Use `params.locale` to build links. Once a dictionary exists, `[locale]` only matches an installed filename stem, including regional names such as `pt-BR`. Matching is case-sensitive. Unsupported locales return 404. The document language follows the route on full loads and client navigation.
+
+Pages without a locale parameter use `en` when available, otherwise the first locale in alphabetical order. Components and layouts share the page language. The argument to `t` must be a string literal. Missing translations display the key. Messages are escaped as text. Use flat string dictionaries and quote dotted TOML keys such as `"home.title"`.

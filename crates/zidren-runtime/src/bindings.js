@@ -36,7 +36,8 @@ function listen(node, spec, run, signal) {
   node.addEventListener(type, handle, { signal });
 }
 
-function updateHead({title, description, markdown}) {
+function updateHead({title, description, markdown, lang}) {
+  document.documentElement.lang = lang || "en";
   document.title = title;
   const head = document.head;
   let meta = head.querySelector('meta[name="description"]');

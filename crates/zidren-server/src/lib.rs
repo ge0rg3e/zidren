@@ -12,6 +12,7 @@ use zidren_runtime::{Fragment, ParamsData, Query, RenderMode, Renderer, Template
 
 #[derive(Default)]
 pub struct Site {
+    pub locales: BTreeMap<String, BTreeMap<String, String>>,
     pub title: String,
     pub navigation: bool,
     pub render_modes: BTreeMap<String, RenderMode>,
@@ -61,6 +62,15 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
 }
 
 impl Site {
+    pub fn resolve(&self, path: &str) -> Option<(&str, Params)> {
+        resolve(&self.routes, path).filter(|(_, params)| {
+            self.locales.is_empty()
+                || params
+                    .get("locale")
+                    .is_none_or(|key| self.locales.contains_key(key))
+        })
+    }
+
     pub fn render(&self, route: &str, params: &Params) -> Result<String, String> {
         Ok(self.document(self.fragment(route, params, ParamsData::new())?))
     }
@@ -94,7 +104,16 @@ impl Site {
             templates: &self.templates,
             params,
         };
-        renderer.render_fragment(
+        let locale = if self.locales.is_empty() {
+            None
+        } else if let Some(key) = params.get("locale") {
+            Some(self.locales.get_key_value(key).ok_or("Unknown locale")?)
+        } else {
+            self.locales
+                .get_key_value("en")
+                .or_else(|| self.locales.first_key_value())
+        };
+        let mut fragment = renderer.render_localized(
             route,
             "",
             self.layouts
@@ -105,7 +124,10 @@ impl Site {
             self.render_modes.get(route).copied().unwrap_or_default(),
             query,
             self.dev_revision.is_some(),
-        )
+            locale.map(|(_, messages)| messages),
+        )?;
+        fragment.lang = locale.map(|(key, _)| key.clone());
+        Ok(fragment)
     }
 
     pub fn page(&self, uri: &Uri, dev: bool) -> Response {
@@ -149,7 +171,7 @@ impl Site {
             || headers.get("x-zidren-navigation").is_some_and(|v| v == "1"))
             && let Some(path) = decode(uri.path())
             && !self.assets.contains_key(&path)
-            && let Some((route, params)) = resolve(&self.routes, &path)
+            && let Some((route, params)) = self.resolve(&path)
         {
             if self.render_modes.get(route) == Some(&RenderMode::Server) {
                 return (
@@ -234,7 +256,7 @@ impl Site {
         if let Some((mime, bytes)) = self.assets.get(&path) {
             return self.asset(&path, mime, Body::from(bytes.clone()));
         }
-        let (mut status, mut template, page) = match resolve(&self.routes, &path) {
+        let (mut status, mut template, page) = match self.resolve(&path) {
             Some((route, params)) => (
                 StatusCode::OK,
                 route,
@@ -268,6 +290,7 @@ impl Site {
             }
         };
         let metadata = page.metadata(&self.title);
+        let lang = escape(page.lang.as_deref().unwrap_or("en"));
         let html = self.document(page);
         let icon = if self.assets.contains_key("/favicon.svg") {
             r#"<link rel="icon" href="/favicon.svg">"#
@@ -283,7 +306,7 @@ impl Site {
             format!("<style>{inline}</style>")
         };
         let body = format!(
-            r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{metadata}{icon}{styles}</head><body>{html}</body></html>"#
+            r#"<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{metadata}{icon}{styles}</head><body>{html}</body></html>"#
         );
         (status, Html(body)).into_response()
     }

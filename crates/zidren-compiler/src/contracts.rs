@@ -592,7 +592,10 @@ impl Types<'_> {
     pub fn infer(&self, expr: &Expr) -> Result<Shape, String> {
         use Shape::*;
         Ok(match expr {
-            Expr::Lit(Value::Text(_)) | Expr::Param(_) | Expr::Query(_, false) => Text,
+            Expr::Lit(Value::Text(_))
+            | Expr::Translate(_)
+            | Expr::Param(_)
+            | Expr::Query(_, false) => Text,
             Expr::Lit(Value::Bool(_)) => Boolean,
             Expr::Lit(Value::Num(_)) => Integer,
             Expr::Query(_, true) => List(Box::new(Text)),

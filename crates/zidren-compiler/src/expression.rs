@@ -42,6 +42,18 @@ pub fn parse(
 pub(super) fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> Result<Expr> {
     let sub = |e: Box<E>| lower(*e, known, auth).map(Box::new);
     Ok(match e {
+        E::Call(call) if matches!(&*call.func,E::Path(p) if p.path.is_ident("t")) => {
+            let Some(E::Lit(syn::ExprLit {
+                lit: Lit::Str(key), ..
+            })) = call.args.first()
+            else {
+                bail!("Expected t(\"key\")")
+            };
+            if call.args.len() != 1 || key.value().is_empty() {
+                bail!("Expected one nonempty translation key")
+            }
+            Expr::Translate(key.value())
+        }
         E::Lit(l) => Expr::Lit(match l.lit {
             Lit::Str(s) => Value::Text(s.value()),
             Lit::Bool(b) => Value::Bool(b.value),

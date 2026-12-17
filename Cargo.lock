@@ -5782,6 +5782,7 @@ dependencies = [
  "serde",
  "sha2 0.10.9",
  "syn 2.0.119",
+ "tempfile",
  "toml",
  "walkdir",
  "zidren-compiler",

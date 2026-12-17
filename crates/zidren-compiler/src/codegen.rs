@@ -20,6 +20,7 @@ fn expr(e: &Expr) -> String {
         Expr::Lit(Value::Object(_)) | Expr::Lit(Value::List(_)) => {
             unreachable!("Lists compile to Expr::Array")
         }
+        Expr::Translate(s) => format!("Expr::Translate({})", string(s)),
         Expr::Param(s) => format!("Expr::Param({})", string(s)),
         Expr::Query(s, all) => format!("Expr::Query({},{all})", string(s)),
         Expr::Var(s) => format!("Expr::Var({})", string(s)),

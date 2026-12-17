@@ -97,7 +97,7 @@ pub use stripe::{
 };
 #[cfg(feature = "database")]
 pub use two_factor::TwoFactorSetup;
-use zidren_router::{Params, decode, resolve};
+use zidren_router::{Params, decode};
 pub use zidren_runtime::Query;
 use zidren_runtime::{ParamsData, RenderMode, Value, local_path};
 use zidren_server::{LiveSite, Site};
@@ -270,7 +270,9 @@ impl App {
         if path.starts_with("/_zidren/auth/") || path.starts_with("/_zidren/files/") {
             return Err(Error::NotFound);
         }
-        let matched = resolve(&site.routes, &path).filter(|_| !site.assets.contains_key(&path));
+        let matched = site
+            .resolve(&path)
+            .filter(|_| !site.assets.contains_key(&path));
         let start = |route: &str, params, write| {
             #[cfg(feature = "database")]
             let ctx = if self
@@ -867,8 +869,7 @@ async fn listen(
                     dev,
                 );
             }
-            let route =
-                decode(uri.path()).and_then(|path| resolve(&site.routes, &path).map(|(r, _)| r));
+            let route = decode(uri.path()).and_then(|path| site.resolve(&path).map(|(r, _)| r));
             let content = headers
                 .get(header::CONTENT_TYPE)
                 .and_then(|v| v.to_str().ok())

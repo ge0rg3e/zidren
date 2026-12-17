@@ -13,6 +13,7 @@ pub(super) struct Scope {
 #[derive(Default, Clone)]
 pub struct Fragment {
     pub mode: RenderMode,
+    pub lang: Option<String>,
     pub title: Option<String>,
     pub description: Option<String>,
     pub markdown: Option<String>,
@@ -56,6 +57,7 @@ impl Fragment {
 
     pub fn payload(&self, fallback: &str) -> Json {
         json!({
+            "lang": self.lang.as_deref().unwrap_or("en"),
             "html": self.html, "program": self.program,
             "title": self.title.as_deref().unwrap_or(fallback),
             "description": self.description, "markdown": self.markdown,

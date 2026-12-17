@@ -37,6 +37,7 @@ impl Query {
 
 #[derive(Clone, Copy)]
 struct Request<'a> {
+    messages: Option<&'a BTreeMap<String, String>>,
     params: &'a Params,
     query: &'a Query,
 }
@@ -77,6 +78,7 @@ pub enum Expr {
     Lit(Value),
     Var(String),
     Param(String),
+    Translate(String),
     Query(String, bool),
     Field(Box<Expr>, String),
     Array(Vec<Expr>),
@@ -295,6 +297,7 @@ impl Expr {
             env,
             Request {
                 params,
+                messages: None,
                 query: &Query::default(),
             },
         )
@@ -333,6 +336,9 @@ impl Expr {
                 object
                     .remove(k)
                     .ok_or_else(|| format!("Missing field {k}"))?
+            }
+            Self::Translate(k) => {
+                Value::Text(request.messages.and_then(|m| m.get(k)).unwrap_or(k).clone())
             }
             Self::Param(k) => Value::Text(request.params.get(k).cloned().unwrap_or_default()),
             Self::Query(k, false) => Value::Text(request.query.get(k).unwrap_or_default().into()),
@@ -521,11 +527,27 @@ impl Renderer<'_> {
         query: &Query,
         inspect: bool,
     ) -> Result<Fragment> {
+        self.render_localized(name, slot, layouts, data, mode, query, inspect, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_localized(
+        &self,
+        name: &str,
+        slot: &str,
+        layouts: &[String],
+        data: ParamsData,
+        mode: RenderMode,
+        query: &Query,
+        inspect: bool,
+        messages: Option<&BTreeMap<String, String>>,
+    ) -> Result<Fragment> {
         let session = Session {
             auth: data.get("$auth").cloned().zip(data.get("form").cloned()),
             templates: self.templates,
             request: Request {
                 params: self.params,
+                messages,
                 query,
             },
         };

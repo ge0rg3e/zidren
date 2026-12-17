@@ -1000,6 +1000,16 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
     } else {
         src.push_str("let mut site=Site::default();\n");
         writeln!(src, "site.title={:?}.into();", site.title)?;
+        for (locale, messages) in &site.locales {
+            writeln!(
+                src,
+                "site.locales.insert({locale:?}.into(),std::collections::BTreeMap::from(["
+            )?;
+            for (key, value) in messages {
+                writeln!(src, "({key:?}.into(),{value:?}.into()),")?;
+            }
+            writeln!(src, "]));")?;
+        }
         writeln!(src, "site.navigation={};", site.navigation)?;
         if !site.templates.is_empty() {
             let actions = !site.auth_routes.is_empty()

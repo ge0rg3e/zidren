@@ -156,6 +156,27 @@ pub fn load(root: &Path) -> Result<Site> {
         navigation: config.navigation,
         ..Site::default()
     };
+    for path in files(&root.join("app/locales"))? {
+        if path.extension().is_none_or(|s| s != "toml") {
+            continue;
+        }
+        let tag = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .context("Expected locale name")?;
+        ensure!(
+            tag.split('-').all(|part| (1..=8).contains(&part.len())
+                && part.bytes().all(|c| c.is_ascii_alphanumeric()))
+                && tag.as_bytes()[0].is_ascii_alphabetic(),
+            "Invalid locale {tag}"
+        );
+        let messages = toml::from_str(&fs::read_to_string(&path)?)
+            .with_context(|| path.display().to_string())?;
+        ensure!(
+            site.locales.insert(tag.into(), messages).is_none(),
+            "Duplicate locale {tag}"
+        );
+    }
     let mut signatures = Signatures::new();
     let mut sources = BTreeMap::new();
     let mut graph = BTreeMap::new();
@@ -453,12 +474,14 @@ fn compile(root: &Path) -> Result<Arc<Site>, String> {
 }
 fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
     let (tx, rx) = mpsc::channel();
+    let root_locales = root.join("app/locales");
     let mut watcher =
         notify::recommended_watcher(move |result: notify::Result<notify::Event>| match result {
             Ok(event)
                 if !event.kind.is_access()
                     && event.paths.iter().any(|p| {
                         p.ends_with("zidren.toml")
+                            || p.starts_with(root_locales.as_path())
                             || p.extension().is_some_and(|s| s == "zidren")
                             || p.components().any(|part| part.as_os_str() == "public")
                     }) =>
@@ -489,6 +512,30 @@ fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn localized_routes_validate_tags_and_escape_messages() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("app/routes/[locale]")).unwrap();
+        fs::create_dir_all(root.join("app/locales")).unwrap();
+        fs::write(root.join("zidren.toml"), "name='demo'").unwrap();
+        fs::write(root.join("app/locales/ro.toml"), "hello='Salut <Ana>'").unwrap();
+        fs::write(root.join("app/locales/en.toml"), "hello='Hello'").unwrap();
+        fs::write(
+            root.join("app/routes/[locale]/page.zidren"),
+            r#"<p>{t("hello")} {t("missing")}</p>"#,
+        )
+        .unwrap();
+        let site = load(root).unwrap();
+        assert!(site.resolve("/de").is_none());
+        for (locale, text) in [("ro", "Salut &lt;Ana&gt;"), ("en", "Hello")] {
+            let (route, params) = site.resolve(&format!("/{locale}")).unwrap();
+            let fragment = site.fragment(route, &params, Default::default()).unwrap();
+            assert_eq!(fragment.lang.as_deref(), Some(locale));
+            assert!(fragment.html.ends_with(&format!(">{text} missing</p>")));
+        }
+    }
 
     #[test]
     fn client_navigation_is_enabled_unless_disabled() {
