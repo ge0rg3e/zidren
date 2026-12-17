@@ -184,6 +184,25 @@ impl Orm {
         result.map_err(|_| fail("Database check failed."))
     }
 
+    /// Execute a trusted seed script separately from the migration ledger.
+    pub async fn seed(&self, script: &'static str) -> Result<()> {
+        macro_rules! apply {
+            ($pool:expr) => {{
+                let mut tx = $pool.begin().await.map_err(db_error)?;
+                sqlx::raw_sql(script)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(db_error)?;
+                tx.commit().await.map_err(db_error)
+            }};
+        }
+        match &self.0 {
+            Pool::Sqlite(p) => apply!(p),
+            Pool::Postgres(p) => apply!(p),
+            Pool::Mysql(p) | Pool::MariaDb(p) => apply!(p),
+        }
+    }
+
     /// Only trusted, embedded application migrations reach this entry point.
     pub async fn migrate(&self, files: &[(&str, &'static str)]) -> Result<()> {
         let mut migrations = Vec::new();
@@ -704,6 +723,31 @@ mod tests {
         id: i64,
         title: String,
         done: bool,
+    }
+
+    #[tokio::test]
+    async fn seed_rolls_back_invalid_batches() {
+        let pool = PoolOptions::<Sqlite>::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let orm = Orm(Pool::Sqlite(pool.clone()), None);
+        orm.seed("CREATE TABLE sample(id INTEGER PRIMARY KEY); INSERT INTO sample VALUES (1);")
+            .await
+            .unwrap();
+        assert!(
+            orm.seed("INSERT INTO sample VALUES (2); INSERT INTO sample VALUES (1);")
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM sample")
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            1
+        );
     }
 
     impl Model for Item {

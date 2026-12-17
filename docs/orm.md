@@ -155,3 +155,15 @@ Development applies SQLite migrations automatically. Use `zidren db migrate` for
 For identity tests, set `ZIDREN_ORM_TEST_URL` to a disposable database, set `ZIDREN_AUTH_STORAGE=orm` and run `cargo test -p zidren-actions remote_identity -- --ignored`. Build `examples/auth` and run `python tests/remote_auth.py` from the repository root with Playwright and Chromium installed. This exercises a virtual passkey, second factors and persistence across restarts. These tests leave test accounts in the database.
 
 After running `zidren db migrate` inside `examples/orm`, run `python tests/orm.py` from the repository root. This uses a temporary SQLite file. Set `ZIDREN_ORM_DEMO_TEST_URL` to run the example against a dedicated empty server database. For the Rust CRUD suite, use a separate empty database in `ZIDREN_ORM_TEST_URL` and run `cargo test --release -p zidren-actions remote_models_and_migrations -- --ignored`. Both remote tests create persistent test tables.
+
+## Seed test data
+
+Create `database/seed.sql` in a database-backed application. For example, with a SQLite table created by a migration, use
+
+```sql
+INSERT INTO books (id, title) VALUES (1, 'Demo') ON CONFLICT(id) DO NOTHING;
+```
+
+Run `zidren db seed`. Migrations run first. Each invocation runs the trusted SQL again in its own transaction against the ORM database, so use repeatable inserts. Keep transaction control and schema changes out of seed files. A failed insert rolls back transactional seed writes. Applied migrations remain in place.
+
+Local SQLite follows `ZIDREN_DB`. If `ZIDREN_DATABASE_URL` is set, check that it points to a disposable database and explicitly use `zidren db seed --remote`. Production executables omit the seed data.

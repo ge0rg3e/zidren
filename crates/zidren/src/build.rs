@@ -56,6 +56,7 @@ pub enum Mode {
     Check,
     Dev,
     Reload,
+    Seed,
 }
 
 fn handlers(root: &Path) -> Result<Vec<PathBuf>> {
@@ -757,10 +758,20 @@ let migrations:&[(&str,&str)]=&[
             writeln!(src, "({name:?},{sql:?}),")?;
         }
         writeln!(src, "];let dev={dev};")?;
+        if mode == Mode::Seed {
+            let sql = fs::read_to_string(root.join("database/seed.sql"))
+                .context("Create database/seed.sql before running zidren db seed")?;
+            ensure!(!sql.trim().is_empty(), "Empty database/seed.sql");
+            writeln!(src, "let seed=Some({sql:?});")?;
+        } else {
+            src.push_str("let seed:Option<&'static str>=None;\n");
+        }
         src.push_str(
             r#"
 let command=std::env::args().nth(1);
-let migrate=command.as_deref()==Some("migrate");
+let seeding=command.as_deref()==Some("seed");
+if seeding && seed.is_none(){return Err("Use zidren db seed in development".into())}
+let migrate=command.as_deref()==Some("migrate") || seeding;
 let orm=zidren_actions::Orm::from_env(&db).await?;
 let unified=orm.unified()?;
 if unified && !migrations.is_empty(){return Err("Move application migrations to database/orm before using unified identity storage.".into())}
@@ -778,6 +789,11 @@ if dev || migrate{
     }
     if migrate || orm.driver()=="sqlite" {
         orm.migrate(orm_migrations).await?;
+    }
+    if seeding {
+        orm.seed(seed.unwrap()).await?;
+        println!("Seeded {} from database/seed.sql.",orm.driver());
+        return Ok(())
     }
     if migrate{
         if unified {println!("Identity and ORM migrations applied to {}.",orm.driver());}

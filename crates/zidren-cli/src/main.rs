@@ -106,6 +106,12 @@ enum Schedule {
 }
 #[derive(Subcommand)]
 enum Database {
+    /// Apply migrations and load test data from database/seed.sql.
+    Seed {
+        /// Allow seeding the database configured by ZIDREN_DATABASE_URL.
+        #[arg(long)]
+        remote: bool,
+    },
     /// Apply pending local and ORM migrations.
     Migrate,
     /// Test the configured ORM connection without running migrations.
@@ -296,11 +302,23 @@ async fn main() -> Result<()> {
                 zidren::uses_database(&root, &load(&root)?)?,
                 "This app runs without a database. Set state = \"database\" in zidren.toml to enable database commands."
             );
-            let path = zidren::backend(&root, Mode::Dev)?;
-            let arg = match command {
-                Database::Migrate => "migrate",
-                Database::Check => "db-check",
+            let (arg, mode) = match command {
+                Database::Migrate => ("migrate", Mode::Dev),
+                Database::Check => ("db-check", Mode::Dev),
+                Database::Seed { remote } => {
+                    let external = std::env::var_os("ZIDREN_DATABASE_URL").is_some();
+                    ensure!(
+                        remote == external,
+                        if external {
+                            "ZIDREN_DATABASE_URL is set. Use --remote only for a test database."
+                        } else {
+                            "Set ZIDREN_DATABASE_URL before using --remote."
+                        }
+                    );
+                    ("seed", Mode::Seed)
+                }
             };
+            let path = zidren::backend(&root, mode)?;
             ensure!(
                 Command::new(path).arg(arg).status()?.success(),
                 "Database command failed"
