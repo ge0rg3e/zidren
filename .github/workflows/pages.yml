@@ -47,6 +47,11 @@ jobs:
           test -s dist/static/index.html
           test -s dist/static/404.html
           grep -q '<style>' dist/static/index.html
+          grep -q '@view-transition{navigation:none}' dist/static/docs/index.html
+          if grep -q 'data-zidren-navigation' dist/static/docs/index.html; then
+            echo "Unexpected automatic page transition in docs"
+            exit 1
+          fi
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist/static

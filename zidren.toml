@@ -2,7 +2,6 @@ name = "Zidren"
 port = 3000
 render = "server"
 navigation = false
-navigation_options.transition_ms = 0
 
 static.paths = ["/guide/start", "/guide/components", "/guide/routing", "/guide/cli"]
 static.relative_links = true

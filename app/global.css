@@ -123,6 +123,8 @@ html{scrollbar-gutter:stable}
 .pager{margin-top:48px;padding-top:22px;border-top:1px solid var(--line)}
 .docs aside nav{scrollbar-color:#404044 transparent;overflow-anchor:none;scrollbar-gutter:stable}
 #docs-links:not([data-restored]) a[aria-current]{scroll-initial-target:nearest;scroll-snap-align:center}
+/* Cross-document snapshots intercept rapid clicks on sidebar links. */
+@view-transition{navigation:none}
 @media(prefers-reduced-motion:no-preference){
 html:has(.docs){scroll-behavior:smooth}
 }
