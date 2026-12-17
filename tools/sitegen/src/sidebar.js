@@ -12,7 +12,16 @@
     for (const element of background) element.inert = open;
     toggle.checked = open;
     toggle.tabIndex = open ? -1 : 0;
-    if (open) close.focus({ preventScroll: true });
+    if (open) requestAnimationFrame(() => {
+      if (toggle.checked) close.focus({ preventScroll: true });
+    });
+  }
+  // Native label activation can scroll a long article back to the header.
+  for (const label of toggle.labels) {
+    label.addEventListener("click", event => {
+      event.preventDefault();
+      toggle.click();
+    });
   }
   toggle.addEventListener("change", () => {
     syncDrawer();

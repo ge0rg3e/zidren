@@ -41,7 +41,7 @@ header nav a:hover,header nav a.active,footer a:hover{color:white}
 .card p{color:var(--dim)}
 footer.wrap{padding:26px 0;border-top:1px solid var(--line);color:#99999f;font-size:13px}
 html{scrollbar-gutter:stable}
-.docs-toggle,.docs-toggle+label,.docs-shade,.drawer-title{display:none}
+.docs-toggle,.docs-trigger,.docs-shade,.drawer-title{display:none}
 .docs-drawer{display:contents}
 .docs{display:grid;grid-template-columns:205px minmax(0,1fr) 174px;gap:5%;padding:42px 0 85px;min-height:84vh}
 .docs nav{position:sticky;top:117px;max-height:calc(100dvh - 142px);overflow:auto;font-size:14px;color:var(--dim);scrollbar-width:thin}
@@ -130,10 +130,10 @@ header nav{margin-left:36px;gap:20px}.card{padding:22px}
 }
 @media(max-width:820px){
 .extra{display:none}
-.docs{display:block;padding-top:20px}.docs aside{margin-bottom:24px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.docs-toggle{display:block;position:absolute;opacity:0;width:1px;height:1px}
-.docs-toggle+label{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer;padding:11px 0}
-.docs-toggle:focus-visible+label,.drawer-close:focus-visible{outline:2px solid var(--orange);outline-offset:3px}
+.docs{display:block;padding-top:24px}
+body:has(.docs-drawer) .docs-toggle{display:block;position:absolute;z-index:1;opacity:0;width:44px;height:44px;margin-left:-12px;cursor:pointer}
+body:has(.docs-drawer) .docs-trigger{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0 4px 0 -12px;cursor:pointer}
+.docs-toggle:focus-visible+.docs-trigger,.drawer-close:focus-visible{outline:2px solid var(--orange);outline-offset:-3px}
 .docs-shade,.docs-drawer{position:fixed;inset:0;visibility:hidden}
 .docs-shade{display:block;z-index:40;background:#0009;opacity:0}
 .docs-drawer{display:flex;flex-direction:column;z-index:41;right:auto;width:min(86vw,340px);background:#101012;border-right:1px solid var(--line);transform:translateX(-100%)}
@@ -143,8 +143,8 @@ header nav{margin-left:36px;gap:20px}.card{padding:22px}
 .docs aside a{padding-block:10px}
 .docs-group summary{min-height:40px}
 html:has(.docs-toggle:checked){overflow:hidden}
-.docs-toggle:checked~.docs-shade{visibility:visible;opacity:1}
-.docs-toggle:checked~.docs-drawer{visibility:visible;transform:none}
+body:has(.docs-toggle:checked) .docs-shade{visibility:visible;opacity:1}
+body:has(.docs-toggle:checked) .docs-drawer{visibility:visible;transform:none;transition-property:transform}
 @media(prefers-reduced-motion:no-preference){
 .docs-shade{transition:opacity .2s,visibility .2s}
 .docs-drawer{transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility .22s}
