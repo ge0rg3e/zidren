@@ -365,6 +365,10 @@ pub fn load(root: &Path) -> Result<Site> {
             signature(&file, &source)?.is_empty(),
             "{file}: route files cannot require props"
         );
+        ensure!(
+            !sources.contains_key(&key),
+            "Conflicting routes or fallback at {file}"
+        );
         sources.insert(key, (file, source));
     }
     ensure!(

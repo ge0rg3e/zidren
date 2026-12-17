@@ -21,8 +21,8 @@ fn ask(question: &str, default: &str) -> Result<String> {
 }
 
 pub fn create(path: Option<PathBuf>, mut template: Template, interactive: bool) -> Result<()> {
-    if !interactive && path.is_some() {
-        return new(&path.unwrap(), template);
+    if !interactive && let Some(path) = &path {
+        return new(path, template);
     }
     let path = match path {
         Some(p) => p,
@@ -165,6 +165,17 @@ pub async fn preview(dir: PathBuf, port: u16) -> Result<()> {
                 return StatusCode::BAD_REQUEST.into_response();
             }
             tokio::task::spawn_blocking(move || {
+                if !uri.path().ends_with('/')
+                    && !uri.path().starts_with("//")
+                    && base.join(path.trim_start_matches('/')).is_dir()
+                {
+                    let mut location = format!("{}/", uri.path());
+                    if let Some(query) = uri.query() {
+                        location.push('?');
+                        location.push_str(query);
+                    }
+                    return axum::response::Redirect::permanent(&location).into_response();
+                }
                 file(&base, &path).unwrap_or_else(|| {
                     let mut r =
                         file(&base, "404.html").unwrap_or_else(|| "Not found".into_response());

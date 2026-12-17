@@ -190,6 +190,10 @@ pub fn handle(_ctx: &HttpContext, job: &Job) -> Result<Data> {
         Make::Page { route } => {
             let dir = folder(root, &route)?;
             ensure!(
+                !dir.join("page.md").exists(),
+                "A Markdown page already handles this path"
+            );
+            ensure!(
                 !dir.join("api.rs").exists(),
                 "An API already handles this path"
             );

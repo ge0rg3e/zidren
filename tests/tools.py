@@ -16,5 +16,6 @@ with tempfile.TemporaryDirectory() as tmp:
     with serve(["zidren","preview","--port","0"],app) as port:
         assert read(port,"/marker.txt")==b"ok"
         assert b'data-prefetch="hover"' in read(port,"/pricing/")
+        read(port,"/pricing?q=1",308)
         read(port,"/missing",404)
         read(port,"/../zidren.toml",400)
