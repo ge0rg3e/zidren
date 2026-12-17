@@ -3,6 +3,16 @@ use crate::markdown::SearchSection;
 use pulldown_cmark::{Event, Options, Parser, Tag};
 use std::{fs, path::Path, process::Command};
 
+const ANALYTICS: &str = r#"<script defer data-website-id="f481f656-8db7-4ddd-b864-636e859bb5d4" data-domain="zidren.org" src="https://cloud.openwebtrack.one/script.js"></script>"#;
+
+fn add_analytics(html: &mut String) -> Result<(), &'static str> {
+    let end = html.find("</head>").ok_or("Missing closing head tag")?;
+    if !html[..end].contains(ANALYTICS) {
+        html.insert_str(end, ANALYTICS);
+    }
+    Ok(())
+}
+
 fn local(url: &str) -> bool {
     url.starts_with('/') && !url.starts_with("//")
 }
@@ -41,7 +51,14 @@ fn rewrite(dir: &Path, base: &str) -> Result<(), Box<dyn std::error::Error>> {
         }
         let read = || fs::read_to_string(&path);
         let output = match path.extension().and_then(|s| s.to_str()) {
-            Some("html") if path.ends_with("404.html") => error_page(&read()?, base),
+            Some("html") => {
+                let mut html = read()?;
+                if path.ends_with("404.html") {
+                    html = error_page(&html, base);
+                }
+                add_analytics(&mut html).map_err(|e| format!("{}: {e}", path.display()))?;
+                html
+            }
             Some("md") => markdown(&read()?, base),
             Some("txt") if path.ends_with("llms.txt") || path.ends_with("llms-full.txt") => {
                 markdown(&read()?, base)
@@ -103,4 +120,16 @@ fn prefix_only_local_links() {
         markdown(input, "/website"),
         input.replacen("/docs.md", "/website/docs.md", 1)
     );
+}
+
+#[test]
+fn analytics_appears_once_inside_the_head() {
+    let mut html = String::from("<head><title>Zidren</title></head><body></body>");
+    add_analytics(&mut html).unwrap();
+    add_analytics(&mut html).unwrap();
+    assert_eq!(
+        html,
+        format!("<head><title>Zidren</title>{ANALYTICS}</head><body></body>")
+    );
+    assert!(add_analytics(&mut String::from("<body></body>")).is_err());
 }
