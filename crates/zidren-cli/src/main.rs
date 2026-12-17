@@ -53,7 +53,7 @@ enum Action {
         check: bool,
         path: Option<PathBuf>,
     },
-    /// Migrate zidren.toml to this CLI or update the CLI from a trusted checkout.
+    /// Migrate zidren.toml or update the CLI from crates.io or a trusted checkout.
     Upgrade(upgrade::Options),
     /// Package a native executable or a portable Docker build context.
     Deploy(deploy::Options),

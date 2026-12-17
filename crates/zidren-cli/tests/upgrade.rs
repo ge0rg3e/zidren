@@ -123,3 +123,79 @@ fn installed_cli_can_replace_itself_on_windows() {
         "updated"
     );
 }
+
+#[test]
+fn cli_uses_the_registry_without_a_checkout() {
+    // Serve a tiny package from a private Cargo home. No network or global installation.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = root.join("source");
+    fs::create_dir_all(source.join("src")).unwrap();
+    fs::write(
+        source.join("Cargo.toml"),
+        "[workspace]\n[package]\nname='zidren'\nversion='99.0.0'\nedition='2024'\n",
+    )
+    .unwrap();
+    fs::write(
+        source.join("src/main.rs"),
+        r#"fn main() { println!("installed"); }"#,
+    )
+    .unwrap();
+    let mut cargo = Command::new("cargo");
+    let result = cargo
+        .current_dir(&source)
+        .env("CARGO_HOME", root)
+        .env("CARGO_TARGET_DIR", root.join("target"))
+        .args(["package", "--workspace", "--no-verify", "--offline"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    use sha2::{Digest, Sha256};
+    let registry = root.join("target/package");
+    let index = registry.join("index/zi/dr");
+    fs::create_dir_all(&index).unwrap();
+    let checksum = Sha256::digest(fs::read(registry.join("zidren-99.0.0.crate")).unwrap());
+    fs::write(index.join("zidren"),format!(
+        r#"{{"name":"zidren","vers":"99.0.0","deps":[],"cksum":"{checksum:x}","features":{{}},"yanked":false}}"#
+    )).unwrap();
+    fs::write(
+        root.join("config.toml"),
+        format!(
+            "[source.crates-io]\nreplace-with='fixture'\n[source.fixture]\nlocal-registry='{}'\n",
+            registry.display()
+        ),
+    )
+    .unwrap();
+    let exe = root
+        .join("bin")
+        .join(format!("zidren{}", std::env::consts::EXE_SUFFIX));
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_zidren"))
+            .current_dir(root)
+            .env("CARGO_HOME", root)
+            .env("CARGO_INSTALL_ROOT", root)
+            .env("CARGO_TARGET_DIR", root.join("build"))
+            .env("CARGO_NET_OFFLINE", "true")
+            .args(["upgrade", "--cli"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let check = run(&["--check"]);
+    assert!(!check.status.success());
+    assert!(
+        String::from_utf8_lossy(&check.stderr).contains("upgrade available"),
+        "{check:?}"
+    );
+    let preview = run(&["--version", "99.0.0", "--dry-run"]);
+    assert!(preview.status.success(), "{preview:?}");
+    assert!(!exe.exists());
+    let install = run(&[]);
+    assert!(install.status.success(), "{install:?}");
+    assert_eq!(
+        String::from_utf8(Command::new(exe).output().unwrap().stdout)
+            .unwrap()
+            .trim(),
+        "installed"
+    );
+}

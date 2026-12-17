@@ -26,9 +26,9 @@ pub struct Options {
     /// Require this exact target version.
     #[arg(long)]
     version: Option<Version>,
-    /// Install the CLI from a trusted Zidren repository checkout instead of migrating a project.
-    #[arg(long, value_name = "CHECKOUT")]
-    cli: Option<PathBuf>,
+    /// Update the CLI from crates.io or an optional trusted repository checkout.
+    #[arg(long, num_args = 0..=1, value_name = "CHECKOUT")]
+    cli: Option<Option<PathBuf>>,
 }
 
 fn replace(path: &Path, content: &str) -> Result<()> {
@@ -75,9 +75,40 @@ fn prepare_self_update() -> Result<()> {
     Ok(())
 }
 
-pub fn run(root: &Path, options: Options) -> Result<()> {
-    let installed = Version::parse(env!("CARGO_PKG_VERSION"))?;
-    if let Some(checkout) = &options.cli {
+fn registry_version(requested: Option<&Version>, dir: &Path) -> Result<Version> {
+    let package = requested.map_or_else(|| "zidren".to_owned(), |v| format!("zidren@{v}"));
+    // Run outside the project so Cargo cannot prefer a workspace member or lockfile.
+    let output = Command::new("cargo")
+        .current_dir(dir)
+        .args([
+            "info",
+            "--registry",
+            "crates-io",
+            "--color",
+            "never",
+            &package,
+        ])
+        .output()
+        .context("Run cargo info with a recent Rust toolchain")?;
+    ensure!(
+        output.status.success(),
+        "Could not resolve {package} on crates.io. {}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    let info = String::from_utf8(output.stdout)?;
+    let version = info
+        .lines()
+        .find_map(|line| line.strip_prefix("version: "))
+        .and_then(|line| line.split_whitespace().next())
+        .context("Missing version in cargo info output")?;
+    Ok(Version::parse(version)?)
+}
+
+fn update_cli(installed: &Version, checkout: Option<&Path>, options: &Options) -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let mut cargo = Command::new("cargo");
+    cargo.args(["install", "--locked", "--force"]);
+    let target = if let Some(checkout) = checkout {
         let manifest = fs::read_to_string(checkout.join("Cargo.toml"))
             .context("Expected a Zidren workspace")?
             .parse::<DocumentMut>()?;
@@ -93,38 +124,49 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
             path.join("Cargo.toml").is_file() && checkout.join("Cargo.lock").is_file(),
             "Expected a locked Zidren checkout"
         );
-        ensure!(
-            target >= installed,
-            "Refusing to downgrade the CLI from {installed} to {target}"
-        );
-        ensure!(
-            options.version.as_ref().is_none_or(|v| v == &target),
-            "Checkout contains CLI {target}"
-        );
-        println!(
-            "Running CLI {installed}. Checkout {target} at {}",
-            path.display()
-        );
-        if options.check {
-            ensure!(target == installed, "CLI upgrade available");
-            return Ok(());
-        }
-        if options.dry_run {
-            println!("Would rebuild and install CLI {target} with Cargo");
-            return Ok(());
-        }
-        #[cfg(windows)]
-        prepare_self_update()?;
-        ensure!(
-            Command::new("cargo")
-                .args(["install", "--locked", "--force", "--path"])
-                .arg(path)
-                .status()?
-                .success(),
-            "CLI installation failed"
-        );
-        println!("Installed CLI {target}. Run zidren upgrade in each application.");
+        cargo.arg("--path").arg(&path);
+        println!("Source checkout at {}", path.display());
+        target
+    } else {
+        let version = registry_version(options.version.as_ref(), scratch.path())?;
+        cargo
+            .current_dir(scratch.path())
+            .args(["--registry", "crates-io", "zidren", "--version"])
+            .arg(format!("={version}"));
+        version
+    };
+    ensure!(
+        &target >= installed,
+        "Refusing to downgrade the CLI from {installed} to {target}"
+    );
+    ensure!(
+        options.version.as_ref().is_none_or(|v| v == &target),
+        "Source contains CLI {target}"
+    );
+    println!("Running CLI {installed}. Available CLI {target}.");
+    if options.check {
+        ensure!(&target == installed, "CLI upgrade available");
         return Ok(());
+    }
+    if checkout.is_none() && &target == installed {
+        println!("CLI is up to date.");
+        return Ok(());
+    }
+    if options.dry_run {
+        println!("Would rebuild and install CLI {target} with Cargo");
+        return Ok(());
+    }
+    #[cfg(windows)]
+    prepare_self_update()?;
+    ensure!(cargo.status()?.success(), "CLI installation failed");
+    println!("Installed CLI {target}. Run zidren upgrade in each application.");
+    Ok(())
+}
+
+pub fn run(root: &Path, options: Options) -> Result<()> {
+    let installed = Version::parse(env!("CARGO_PKG_VERSION"))?;
+    if let Some(checkout) = &options.cli {
+        return update_cli(&installed, checkout.as_deref(), &options);
     }
 
     let path = root.join("zidren.toml");
