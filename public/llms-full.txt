@@ -487,7 +487,7 @@ robots = true
 
 Only `site_url` is required in this section. Use an absolute HTTP or HTTPS URL without a query string or fragment. Put the default preview image in `public/share.png`, or omit `image` if you have no default.
 
-For a GitHub Pages project at `https://zidren-lab.github.io/website/`, set `site_url` to that full URL. A local image path such as `/share.png` then resolves to `https://zidren-lab.github.io/website/share.png`.
+For a custom domain such as `https://zidren.org/`, set `site_url = "https://zidren.org/"`. A local image path such as `/share.png` then resolves to `https://zidren.org/share.png`.
 
 ## Customize a page
 

@@ -39,7 +39,7 @@ jobs:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: |
           test ! -e app/routes/docs
-          if [[ "${{ github.event.repository.has_pages }}" != "true" ]]; then BASE_PATH=/website; fi
+          if [[ "${{ github.event.repository.has_pages }}" != "true" ]]; then BASE_PATH=/; fi
           cargo run --locked --manifest-path tools/sitegen/Cargo.toml -- pages "$BASE_PATH"
           test -s app/routes/docs/page.zidren
           test -s dist/static/docs/index.html

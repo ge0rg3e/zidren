@@ -24,7 +24,7 @@ fn main() -> ExitCode {
         }
         "pages" => pages::build(
             &current_dir(),
-            args.get(2).map(String::as_str).unwrap_or("/website"),
+            args.get(2).map(String::as_str).unwrap_or("/"),
         ),
         "check" => {
             let url = args
