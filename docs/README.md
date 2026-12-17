@@ -4,6 +4,7 @@
 - [Call local and external JSON APIs with `http()`](requests.md#http-client)
 - [Load reactive data and call typed Rust functions](requests.md#choose-a-request-binding)
 - [Shared state, resources, typed server calls, validation and middleware](launch.md)
+- [Static site generation and dynamic paths](deployment.md#static-site-generation)
 - [Rust handlers, forms, sessions and deployment](full-stack.md)
 - [Mail, dynamic email templates, the local inbox and SMTP](mail.md)
 - [Cache API, server state drivers and database-free HTTP handlers](cache.md)

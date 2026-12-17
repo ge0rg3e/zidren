@@ -29,6 +29,7 @@
 - [Database access](docs/orm.md) with SQLite, PostgreSQL, MySQL or MariaDB
 - [Background jobs](docs/jobs.md), [scheduled tasks](docs/scheduler.md) and [file storage](docs/storage.md)
 - Live reload, automatic formatting and [integration tests](docs/testing.md)
+- [Static site generation](docs/deployment.md#static-site-generation) with `zidren build --static`
 - [Deployment](docs/deployment.md) as a standalone executable or Docker image
 
 ## Documentation
