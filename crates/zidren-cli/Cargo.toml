@@ -11,6 +11,9 @@ name = "zidren"
 path = "src/main.rs"
 
 [dependencies]
+axum.workspace = true
+mime_guess.workspace = true
+zidren-router.workspace = true
 tempfile = "3"
 toml_edit = "0.22"
 semver = "1"

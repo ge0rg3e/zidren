@@ -1,6 +1,7 @@
 mod deploy;
 mod dev;
 mod make;
+mod tools;
 mod upgrade;
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
@@ -23,9 +24,27 @@ enum Action {
     Lsp,
     /// Create a new application in a fresh directory.
     New {
-        path: PathBuf,
+        path: Option<PathBuf>,
+        #[arg(short, long)]
+        interactive: bool,
         #[arg(long, value_enum, default_value = "minimal")]
         template: Template,
+    },
+    /// Preview dist/static on loopback.
+    Preview {
+        #[arg(short, long, default_value_t = 4173)]
+        port: u16,
+    },
+    /// Report file and inline asset sizes.
+    Analyze {
+        #[arg(default_value = "dist/static")]
+        dir: PathBuf,
+    },
+    /// Run a named command from [plugins] in zidren.toml.
+    Plugin {
+        name: String,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
     },
     /// Serve locally and update open pages on save.
     Dev {
@@ -267,9 +286,21 @@ fn mail(root: &Path) -> Result<()> {
 #[tokio::main]
 async fn main() -> Result<()> {
     let root = std::env::current_dir()?;
-    match Cli::parse().command {
+    let command = Cli::parse().command;
+    let build = matches!(command, Action::Build { .. });
+    if build && root.join("zidren.toml").is_file() {
+        tools::plugin("before_build", &[], true)?;
+    }
+    match command {
         Action::Lsp => zidren_lsp::serve()?,
-        Action::New { path, template } => new(&path, template)?,
+        Action::New {
+            path,
+            template,
+            interactive,
+        } => tools::create(path, template, interactive)?,
+        Action::Preview { port } => tools::preview(root.join("dist/static"), port).await?,
+        Action::Analyze { dir } => tools::analyze(&dir)?,
+        Action::Plugin { name, args } => tools::plugin(&name, &args, false)?,
         Action::Make { command } => make::make(&root, command)?,
         Action::Ui { command } => make::ui(&root, command)?,
         Action::Schedule { command } => {
@@ -427,6 +458,9 @@ async fn main() -> Result<()> {
                 ensure!(status.success(), "{program} --version failed")
             }
         }
+    }
+    if build {
+        tools::plugin("after_build", &[], true)?;
     }
     Ok(())
 }

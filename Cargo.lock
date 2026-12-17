@@ -5708,7 +5708,9 @@ name = "zidren"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "axum",
  "clap",
+ "mime_guess",
  "semver",
  "sha2 0.10.9",
  "tempfile",
@@ -5717,6 +5719,7 @@ dependencies = [
  "walkdir",
  "zidren-core",
  "zidren-lsp",
+ "zidren-router",
 ]
 
 [[package]]
