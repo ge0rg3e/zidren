@@ -9,8 +9,15 @@ use std::{
 use walkdir::WalkDir;
 
 fn inputs(root: &Path, retry: bool) -> Vec<(PathBuf, SystemTime, u64)> {
+    snapshot(root, retry, false)
+}
+
+fn snapshot(root: &Path, templates: bool, tests: bool) -> Vec<(PathBuf, SystemTime, u64)> {
     let mut files = vec![];
-    for folder in ["app", "database", "zidren.toml"] {
+    for folder in ["app", "database", "zidren.toml", "tests", "public"] {
+        if !tests && matches!(folder, "tests" | "public") {
+            continue;
+        }
         for entry in WalkDir::new(root.join(folder))
             .sort_by_file_name()
             .into_iter()
@@ -18,9 +25,10 @@ fn inputs(root: &Path, retry: bool) -> Vec<(PathBuf, SystemTime, u64)> {
         {
             let p = entry.path();
             if entry.file_type().is_file()
-                && (p.ends_with("zidren.toml")
+                && (tests
+                    || p.ends_with("zidren.toml")
                     || matches!(p.extension().and_then(|v| v.to_str()), Some("rs" | "sql"))
-                    || retry && p.extension().is_some_and(|s| s == "zidren"))
+                    || templates && p.extension().is_some_and(|s| s == "zidren"))
                 && let Ok(m) = entry.metadata()
             {
                 files.push((
@@ -32,6 +40,21 @@ fn inputs(root: &Path, retry: bool) -> Vec<(PathBuf, SystemTime, u64)> {
         }
     }
     files
+}
+
+pub fn watch_tests(root: &Path, filter: Option<&str>) -> Result<()> {
+    zidren::config(root)?;
+    let snapshot = || snapshot(root, true, true);
+    loop {
+        let before = snapshot();
+        if let Err(error) = zidren::test(root, filter, false) {
+            eprintln!("{error:#}");
+        }
+        eprintln!("Watching for changes. Press Ctrl+C to stop.");
+        while snapshot() == before {
+            thread::sleep(Duration::from_millis(350));
+        }
+    }
 }
 
 struct Server {

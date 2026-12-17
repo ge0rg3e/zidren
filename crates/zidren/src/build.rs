@@ -143,13 +143,72 @@ fn state_config(root: &Path, site: &Site) -> Result<(StateDriver, bool)> {
 
 pub fn backend(root: &Path, mode: Mode) -> Result<PathBuf> {
     let site = super::load(root)?;
-    generate(root, &site, super::config(root)?.port, mode)
+    generate(root, &site, super::config(root)?.port, mode, None)
 }
 pub fn build(root: &Path, site: &Site, port: u16) -> Result<PathBuf> {
-    generate(root, site, port, Mode::Release)
+    generate(root, site, port, Mode::Release, None)
 }
 
-fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> {
+pub fn test(root: &Path, filter: Option<&str>, list: bool) -> Result<()> {
+    let root = root.canonicalize()?;
+    let site = super::load(&root)?;
+    let mut suite = String::from(include_str!("testing.rs"));
+    let folder = root.join("tests");
+    let tests = files(&folder)?;
+    let mut count = 0;
+    for path in tests.iter().filter(|p| {
+        p.extension().is_some_and(|s| s == "rs") && p.parent() == Some(folder.as_path())
+    }) {
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .context("Expected UTF-8 test filename")?;
+        ensure!(
+            name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'),
+            "Use letters, digits and underscores in test filenames: {name}"
+        );
+        writeln!(
+            suite,
+            "#[path={:?}] mod test_{name};",
+            path.to_str().context("Expected UTF-8 test path")?
+        )?;
+        count += 1;
+    }
+    ensure!(
+        count > 0,
+        "No Rust tests in tests/. Run zidren make test home"
+    );
+    let dir = generate(&root, &site, 0, Mode::Dev, Some(&suite))?;
+    let mut cargo = Command::new("cargo");
+    cargo
+        .current_dir(dir)
+        .args(["test", "--target-dir", "target", "--test", "zidren", "--"]);
+    if list {
+        cargo.arg("--list");
+    }
+    if let Some(name) = filter {
+        cargo.arg("--").arg(name);
+    }
+    for (name, _) in std::env::vars_os() {
+        if name
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("ZIDREN_")
+        {
+            cargo.env_remove(name);
+        }
+    }
+    ensure!(cargo.status()?.success(), "Application tests failed");
+    Ok(())
+}
+
+fn generate(
+    root: &Path,
+    site: &Site,
+    port: u16,
+    mode: Mode,
+    suite: Option<&str>,
+) -> Result<PathBuf> {
     let root = root.canonicalize()?;
     let servers = handlers(&root)?;
     let middleware = root.join("app/middleware.rs");
@@ -165,9 +224,18 @@ fn generate(root: &Path, site: &Site, port: u16, mode: Mode) -> Result<PathBuf> 
         || middleware.is_file()
         || !servers.is_empty()
         || !site.auth_routes.is_empty();
-    let (driver, database) = state_config(&root, site)?;
+    let (mut driver, database) = state_config(&root, site)?;
+    if suite.is_some() && driver == StateDriver::Redis {
+        driver = StateDriver::Memory;
+    }
     let dev = mode != Mode::Release;
-    let dir = root.join(if dev { ".zidren/dev" } else { ".zidren/build" });
+    let dir = root.join(if suite.is_some() {
+        ".zidren/test"
+    } else if dev {
+        ".zidren/dev"
+    } else {
+        ".zidren/build"
+    });
     let mut manifest = MANIFEST.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
     if native {
         manifest.push_str(
@@ -206,6 +274,9 @@ workspace=true
         );
     }
     if dev {
+        if !native {
+            manifest.push_str("\n[dependencies.serde]\nversion=\"1\"\nfeatures=[\"derive\"]\n");
+        }
         manifest.push_str(
             r#"
 [workspace.dependencies.syn]
@@ -229,6 +300,22 @@ version="0.8"
 version="2"
 "#,
         );
+    }
+    if let Some(suite) = suite {
+        manifest.push_str(
+            r#"
+[[test]]
+name="zidren"
+path="src/suite.rs"
+[dev-dependencies]
+tempfile="3"
+reqwest={version="0.12.28",default-features=false,features=["blocking"]}
+"#,
+        );
+        if !native {
+            manifest.push_str("serde_json.workspace=true\n");
+        }
+        write(&dir.join("src/suite.rs"), suite)?;
     }
     write(&dir.join("Cargo.toml"), manifest)?;
     if !dir.join("Cargo.lock").exists() {
@@ -943,6 +1030,9 @@ let addr=format!("{host}:{port}");
     }
     src.push_str("Ok(())\n}\n");
     write(&dir.join("src/main.rs"), src)?;
+    if suite.is_some() {
+        return Ok(dir);
+    }
     let mut cargo = Command::new("cargo");
     cargo.current_dir(&dir).arg(if mode == Mode::Check {
         "check"

@@ -34,6 +34,17 @@ enum Action {
     },
     /// Build a standalone release executable in dist/.
     Build,
+    /// Run application tests from tests/*.rs.
+    Test {
+        /// Match a substring of the file or test name.
+        filter: Option<String>,
+        /// Print test names without running them.
+        #[arg(long)]
+        list: bool,
+        /// Rerun tests after source changes.
+        #[arg(long, conflicts_with = "list")]
+        watch: bool,
+    },
     /// Format Zidren files or check formatting without writing.
     Fmt {
         #[arg(long)]
@@ -114,6 +125,7 @@ macro_rules! template {
     }
 }
 const STARTER: &[(&str, &str)] = template!["templates/minimal";
+    "tests/home.rs",
     "app/routes/layout.zidren",
     "app/routes/page.zidren",
     "app/components/Card.zidren",
@@ -129,6 +141,7 @@ const STARTER: &[(&str, &str)] = template!["templates/minimal";
 ];
 
 const STUDIO: &[(&str, &str)] = template!["examples/studio";
+    "tests/tasks.rs",
     "app/lib.rs",
     "app/routes/api/tasks/api.rs", "app/routes/api/tasks/[id]/api.rs",
     "app/components/TaskEditor.zidren",
@@ -351,6 +364,17 @@ async fn main() -> Result<()> {
                     )?;
                     println!("Created {}", dockerfile.display());
                 }
+            }
+        }
+        Action::Test {
+            filter,
+            list,
+            watch,
+        } => {
+            if watch {
+                dev::watch_tests(&root, filter.as_deref())?;
+            } else {
+                zidren::test(&root, filter.as_deref(), list)?;
             }
         }
         Action::Check => {

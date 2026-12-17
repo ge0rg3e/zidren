@@ -8,6 +8,8 @@ use std::{
 
 #[derive(Subcommand)]
 pub enum Make {
+    /// Create an HTTP integration test in tests/.
+    Test { name: String },
     /// Add a page at a path such as posts/[id].
     Page { route: String },
     /// Add a route layout with a slot.
@@ -125,6 +127,17 @@ fn folder(root: &Path, route: &str) -> Result<PathBuf> {
 pub fn make(root: &Path, cmd: Make) -> Result<()> {
     zidren::config(root)?;
     match cmd {
+        Make::Test { name } => {
+            ensure!(
+                identifier(&name),
+                "Use letters, digits and underscores for the test name"
+            );
+            write(
+                root,
+                &root.join("tests").join(format!("{name}.rs")),
+                include_str!("../../../templates/minimal/tests/home.rs"),
+            )
+        }
         Make::Schedule => {
             ensure!(
                 root.join("app/jobs.rs").is_file(),
