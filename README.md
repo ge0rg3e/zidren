@@ -24,8 +24,8 @@
 - File-based routing with nested layouts and dynamic URLs
 - Server, client or hybrid rendering for each page
 - [Typed Rust calls](docs/requests.md), form actions and JSON APIs
-- [**Auth**](docs/auth.md) - GitHub, Google, Discord, GitLab, LinkedIn, Slack and Dropbox
-- [**Payments**](docs/payments.md) - Stripe
+- [**Authentication**](docs/auth.md) with GitHub, Google, Discord, GitLab, LinkedIn, Slack and Dropbox
+- [**Payments**](docs/payments.md) with Stripe
 - [Database access](docs/orm.md) with SQLite, PostgreSQL, MySQL or MariaDB
 - [Background jobs](docs/jobs.md), [scheduled tasks](docs/scheduler.md) and [file storage](docs/storage.md)
 - Live reload, automatic formatting and [integration tests](docs/testing.md)
@@ -40,10 +40,10 @@
 
 ## Get started
 
-Install [Rust and Cargo](https://rustup.rs/), then install the Zidren CLI from GitHub.
+Install [Rust and Cargo](https://rustup.rs/), then install the Zidren CLI.
 
 ```sh
-cargo install --git https://github.com/zidren-lab/zidren.git --locked zidren
+cargo install zidren
 ```
 
 ## Example
