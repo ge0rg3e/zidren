@@ -11,7 +11,13 @@ function toggle(id, on = !pressed(id)) {
 
 // Only fixed methods are called. All parameters cross the page boundary as JSON.
 function call(method, args = [], done = () => {}) {
-  const expression = "window.__zidrenDevtools?." + method + "?.(..." + JSON.stringify(args) + ")";
+  let expression = "window.__zidrenDevtools?." + method + "?.(..." + JSON.stringify(args) + ")";
+  if (method === "snapshot") {
+    // Production has no bridge. Look only for existing frontend markers.
+    expression += ` ?? ({ detected: !!(window.__zidrenDevtools ||
+      document.querySelector('[data-zidren-b],link[href^="/_zidren/"],script[src^="/_zidren/"]') ||
+      [...document.querySelectorAll('script[type="module"]:not([src])')].some(s => s.textContent.includes('/_zidren/'))) })`;
+  }
   chrome.devtools.inspectedWindow.eval(expression, (value, error) => done(error ? null : value));
 }
 function span(parent, cls, text) {
@@ -192,21 +198,25 @@ $("divider").onpointermove = e => {
 };
 
 function refresh() {
-  if (busy || document.hidden || document.activeElement.closest("aside")) return;
+  if (busy || document.hidden) return;
   busy = true;
   call("snapshot", [], snapshot => {
     busy = false;
     const connected = Array.isArray(snapshot?.tree);
-    $("message").textContent = !connected ? "Open an interactive page served by the latest zidren dev." :
-      snapshot.truncated ? "Showing the first 5,000 nodes" : "";
-    $("message").hidden = !$("message").textContent;
+    document.body.classList.toggle("offline", !connected);
+    if (!connected) {
+      const reason = !snapshot ? "Chrome could not inspect this page" : snapshot.detected ?
+        "Zidren detected. Development inspector unavailable." : "Zidren was not detected on this page";
+      if ($("reason").textContent !== reason) $("reason").textContent = reason;
+    }
+    $("message").hidden = !connected || !snapshot.truncated;
     $("pick").disabled = !connected;
     toggle("pick", !!snapshot?.picking);
     const next = connected ? snapshot.tree : [];
     const key = JSON.stringify(next);
     const route = snapshot && snapshot.route + "#" + snapshot.mount;
     if (key === signature && !snapshot?.selection && currentRoute === route) return;
-    if (document.activeElement.closest("aside")) return;
+    if (connected && document.activeElement.closest("aside") && currentRoute === route) return;
     if (currentRoute !== route) {
       initialized = false;
       lastSelection = undefined;

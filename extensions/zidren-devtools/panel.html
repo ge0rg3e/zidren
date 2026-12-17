@@ -3,6 +3,11 @@
 <meta charset="utf-8">
 <title>Zidren DevTools</title>
 <link rel="stylesheet" href="panel.css">
+<body class="offline">
+<div id="notice" role="status">
+  <strong id="reason">Connecting to Zidren…</strong>
+  <p>Run <code>zidren dev</code> in your project and open an interactive page.</p>
+</div>
 <main>
   <header>
     <button id="pick" title="Select an element in the page" aria-label="Select element" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M7 16H3V3h14v5M9 9l8 3-3 1 3 4-1 1-4-4-1 3Z"/></svg></button>
@@ -14,7 +19,7 @@
     <button id="filter" title="Show components only" aria-label="Components only" aria-pressed="false"><svg viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="1"/><path d="M1 10h4m10 0h4M10 1v4m0 10v4"/></svg></button>
   </header>
   <div id="tree" tabindex="0" role="tree" aria-label="Zidren components"></div>
-  <div id="message" role="status">Connecting to Zidren…</div>
+  <div id="message" role="status" hidden>Showing the first 5,000 nodes</div>
 </main>
 <div id="divider" role="separator" aria-label="Resize inspector" aria-orientation="vertical"></div>
 <aside><section><h2>Props</h2><div id="props"></div></section>

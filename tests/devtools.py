@@ -50,6 +50,16 @@ def main():
         expect(panel.locator("#props")).to_contain_text("Starter")
         app.locator("main a").first.click()
         expect(panel.locator(".row").filter(has_text="<Card")).to_have_count(3)
+        app.goto("about:blank")
+        expect(panel.locator("#reason")).to_contain_text("Zidren was not detected")
+        expect(panel.locator("#tree")).to_be_hidden()
+        expect(panel.locator("aside")).to_be_hidden()
+        app.set_content('<button data-zidren-b="1">Add</button>')
+        expect(panel.locator("#reason")).to_contain_text("Development inspector unavailable")
+        expect(panel.locator("#notice")).to_contain_text("zidren dev")
+        app.goto(f"http://127.0.0.1:{port}/pricing")
+        expect(panel.locator("#notice")).to_be_hidden()
+        expect(plans).to_have_count(2)
         assert not errors, errors
         browser.close()
 
