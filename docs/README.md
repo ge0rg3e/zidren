@@ -1,5 +1,7 @@
 # Zidren documentation
 
+- [Markdown, navigation, islands, realtime routes and application tools](application-tools.md)
+
 - [Component syntax, routing and client state](components.md)
 - [Call local and external JSON APIs with `http()`](requests.md#http-client)
 - [Load reactive data and call typed Rust functions](requests.md#choose-a-request-binding)
