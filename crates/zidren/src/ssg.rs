@@ -213,7 +213,13 @@ fn publish(stage: tempfile::TempDir, output: &Path) -> Result<()> {
             "Refusing to replace unmanaged directory {}",
             output.display()
         );
-        fs::rename(output, &old)?;
+        if let Err(error) = fs::rename(output, &old) {
+            // Explorer may hold a handle to the open export directory.
+            if cfg!(windows) && error.kind() == std::io::ErrorKind::PermissionDenied {
+                return publish_contents(stage, output);
+            }
+            return Err(error).with_context(|| format!("Cannot replace {}", output.display()));
+        }
     }
     if let Err(error) = fs::rename(stage.path().join("site"), output) {
         if old.exists()
@@ -228,4 +234,88 @@ fn publish(stage: tempfile::TempDir, output: &Path) -> Result<()> {
         return Err(error.into());
     }
     Ok(())
+}
+
+fn publish_contents(stage: tempfile::TempDir, output: &Path) -> Result<()> {
+    let old = stage.path().join("previous");
+    let new = stage.path().join("site");
+    fs::create_dir(&old)?;
+    let mut moved = Vec::new();
+    if let Err(error) = swap_entries(output, &old, &new, &mut moved) {
+        for (src, dest) in moved.into_iter().rev() {
+            if let Err(restore) = fs::rename(dest, src) {
+                let backup = stage.keep();
+                bail!(
+                    "Cannot publish: {error}. Restore failed: {restore}. Backup in {}",
+                    backup.display()
+                );
+            }
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn swap_entries(
+    output: &Path,
+    old: &Path,
+    new: &Path,
+    moved: &mut Vec<(PathBuf, PathBuf)>,
+) -> Result<()> {
+    let names = |dir: &Path| -> std::io::Result<BTreeSet<_>> {
+        dir.read_dir()?
+            .map(|entry| entry.map(|e| e.file_name()))
+            .collect()
+    };
+    let existing = names(output)?;
+    let incoming = names(new)?;
+    for name in existing.union(&incoming) {
+        let target = output.join(name);
+        let backup = old.join(name);
+        let source = new.join(name);
+        if existing.contains(name)
+            && incoming.contains(name)
+            && fs::symlink_metadata(&target)?.is_dir()
+            && source.is_dir()
+        {
+            fs::create_dir(&backup)?;
+            swap_entries(&target, &backup, &source, moved)?;
+            continue;
+        }
+        if existing.contains(name) {
+            fs::rename(&target, &backup)
+                .with_context(|| format!("Cannot replace {}", target.display()))?;
+            moved.push((target.clone(), backup));
+        }
+        if incoming.contains(name) {
+            fs::rename(&source, &target)
+                .with_context(|| format!("Cannot publish {}", target.display()))?;
+            moved.push((source, target));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refresh_export_without_renaming_open_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let output = temp.path().join("static");
+        fs::create_dir(&output).unwrap();
+        fs::write(output.join("old.html"), "old").unwrap();
+        write(&output, "/docs/index.html", b"old").unwrap();
+        let stage = tempfile::tempdir_in(temp.path()).unwrap();
+        write(&stage.path().join("site"), "/index.html", b"new").unwrap();
+        write(&stage.path().join("site"), "/docs/index.html", b"updated").unwrap();
+        publish_contents(stage, &output).unwrap();
+        assert!(!output.join("old.html").exists());
+        assert_eq!(
+            fs::read(output.join("docs/index.html")).unwrap(),
+            b"updated"
+        );
+        assert_eq!(fs::read(output.join("index.html")).unwrap(), b"new");
+    }
 }
