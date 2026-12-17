@@ -469,6 +469,10 @@ In Studio, open **Task options**, edit the title, close the panel and check the 
 
 ## Client-side navigation
 
+Zidren uses native View Transitions in supporting browsers for client navigation and same-origin document loads, including static pages. The default transition respects reduced motion. Define `@view-transition` in your stylesheet to control document transitions. Client navigation keeps identical inline styles in place.
+
+On full loads, Zidren preloads the first local WOFF2 font referenced by a root-relative URL in `@font-face`. Portable static builds with `relative_links = true` skip this hint so fonts can load from disk. The development and production servers use ETags to revalidate unchanged fonts and images.
+
 Client navigation is enabled by default on hybrid and client pages. Use regular links in a component. Add `data-reload` when a link should load a new document.
 
 ```svelte

@@ -111,7 +111,8 @@ def check_development(browser, app):
         page.locator("a.demo").click()
         expect(page.locator("article").first).to_have_css("border-radius", "20px")
         assert page.evaluate("window.marker") == 1
-        assert page.locator("head style").count() == 1
+        assert page.locator("head style:not([data-zidren-navigation])").count() == 1
+        assert page.locator("head style[data-zidren-navigation]").count() == 1
         page.locator("main a").first.evaluate(
             """a => { a.setAttribute("data-reload", ""); a.click(); }"""
         )

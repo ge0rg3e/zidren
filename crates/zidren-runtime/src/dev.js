@@ -65,7 +65,7 @@ function watchDev(version, navigation) {
       const token = root => root.querySelector('input[name="_csrf"]')?.value;
       const reset = token(document) && token(next) && token(document) !== token(next);
       report(null);
-      let style = document.head.querySelector("style");
+      let style = document.head.querySelector("style:not([data-zidren-navigation])");
       if (!style && page.css) {
         style = document.createElement("style");
         document.head.append(style);

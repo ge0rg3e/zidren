@@ -1097,6 +1097,12 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
             writeln!(src, "site.layouts.insert({name:?}.into(),vec![{names}]);")?;
         }
         for (i, (path, (mime, content))) in site.assets.iter().enumerate() {
+            if let Some(tag) = site.asset_tags.get(path) {
+                writeln!(
+                    src,
+                    "site.asset_tags.insert({path:?}.into(),{tag:?}.into());"
+                )?;
+            }
             let file = format!("asset-{i}");
             let optimized = crate::optimize::public(path, content)
                 .with_context(|| format!("Cannot optimize public{path}"))?;

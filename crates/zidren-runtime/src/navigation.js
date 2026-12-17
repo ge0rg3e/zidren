@@ -7,8 +7,10 @@ history.scrollRestoration = "manual";
 loadScripts([]);
 
 async function prepareStyle(page, signal) {
-  const old = document.head.querySelector('link[rel="stylesheet"],style');
+  const old = document.head.querySelector('link[rel="stylesheet"],style:not([data-zidren-navigation])');
   if (page.stylesheet && old?.getAttribute("href") === page.stylesheet) return () => {};
+  if (!page.stylesheet && old?.tagName === "STYLE" && old.textContent === page.css)
+    return () => {};
   const next = document.createElement(page.stylesheet ? "link" : "style");
   if (page.stylesheet) {
     next.rel = "stylesheet";
@@ -24,9 +26,9 @@ async function prepareStyle(page, signal) {
     next.textContent = page.css;
   }
   return () => {
-    old?.remove();
     if (page.stylesheet) next.media = "all";
     else if (page.css) document.head.append(next);
+    old?.remove();
   };
 }
 
@@ -41,9 +43,8 @@ function positionPage(url, position) {
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus({ preventScroll: true });
   }
-  if (position) window.scrollTo(...position);
-  else if (anchor) anchor.scrollIntoView();
-  else window.scrollTo(0, 0);
+  if (!position && anchor) anchor.scrollIntoView({behavior:"instant"});
+  else window.scrollTo({left:position?.[0] ?? 0, top:position?.[1] ?? 0, behavior:"instant"});
 }
 
 // A newer click or history traversal takes priority over a late action.
@@ -72,29 +73,38 @@ async function visit(url, back = false, actions = queue, preserveScroll = false)
     const next = view(page);
     const applyStyle = await prepareStyle(page, signal);
     if (signal.aborted) return;
-    const previous = [scrollX, scrollY];
-    positions.set(entry, previous);
-    const panes = new Map();
-    for (const pane of document.querySelectorAll("[data-scroll-key]"))
-      panes.set(pane.dataset.scrollKey, [pane.scrollLeft, pane.scrollTop]);
-    if (back) {
-      entry = history.state?.zidren ?? 0;
-    } else if (url.href !== location.href) {
-      history.pushState({ zidren: ++entry }, "", url);
-      positions.delete(entry);
+    function commit() {
+      if (signal.aborted) return;
+      const previous = [scrollX, scrollY];
+      positions.set(entry, previous);
+      const panes = new Map();
+      for (const pane of document.querySelectorAll("[data-scroll-key]"))
+        panes.set(pane.dataset.scrollKey, [pane.scrollLeft, pane.scrollTop]);
+      if (back) {
+        entry = history.state?.zidren ?? 0;
+      } else if (url.href !== location.href) {
+        history.pushState({ zidren: ++entry }, "", url);
+        positions.delete(entry);
+      }
+      current = url.pathname + url.search;
+      applyStyle();
+      updateHead(page);
+      replacePage(next);
+      mount(page.program, true, actions !== null);
+      loadScripts(page.scripts);
+      for (const pane of document.querySelectorAll("[data-scroll-key]")) {
+        const offset = panes.get(pane.dataset.scrollKey);
+        if (offset) pane.scrollTo({left:offset[0], top:offset[1], behavior:"instant"});
+      }
+      positionPage(url, back ? positions.get(entry) : preserveScroll && !url.hash && previous);
+      document.dispatchEvent(new Event("zidren:navigate"));
     }
-    current = url.pathname + url.search;
-    applyStyle();
-    updateHead(page);
-    replacePage(next);
-    mount(page.program, true, actions !== null);
-    loadScripts(page.scripts);
-    for (const pane of document.querySelectorAll("[data-scroll-key]")) {
-      const offset = panes.get(pane.dataset.scrollKey);
-      if (offset) pane.scrollTo(...offset);
-    }
-    positionPage(url, back ? positions.get(entry) : preserveScroll && !url.hash && previous);
-    document.dispatchEvent(new Event("zidren:navigate"));
+    if (document.startViewTransition && document.visibilityState === "visible" &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const change = document.startViewTransition(commit);
+      signal.addEventListener("abort", () => change.skipTransition(), {once:true});
+      await change.updateCallbackDone;
+    } else commit();
   } catch {
     // Native navigation handles downloads, redirects, errors and older servers.
     if (!signal.aborted) {

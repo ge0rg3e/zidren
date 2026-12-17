@@ -121,7 +121,7 @@ fn render(
         write(dir, &url, js.as_bytes())?;
         site.runtime = Some(url);
     }
-    let mut html = site.page_html(&route, fragment);
+    let mut html = site.page_html_with_preload(&route, fragment, relative.is_none());
     let output = match path {
         "/" => "/index.html".to_owned(),
         "404" => "/404.html".to_owned(),

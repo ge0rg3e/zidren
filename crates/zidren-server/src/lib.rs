@@ -32,6 +32,7 @@ pub struct Site {
     pub routes: Vec<String>,
     pub layouts: BTreeMap<String, Vec<String>>,
     pub assets: BTreeMap<String, (String, Vec<u8>)>,
+    pub asset_tags: BTreeMap<String, String>,
     pub gzip: BTreeMap<String, &'static [u8]>,
     pub styles: String,
     pub route_styles: BTreeMap<String, String>,
@@ -135,20 +136,47 @@ impl Site {
     }
     pub fn request(&self, uri: &Uri, dev: bool, headers: &HeaderMap) -> Response {
         if let Some(path) = decode(uri.path())
-            && let Some(&gzip) = self.gzip.get(&path)
-            && let Some((mime, _)) = self.assets.get(&path)
+            && let Some((mime, bytes)) = self.assets.get(&path)
         {
-            let mut response = if accepts_gzip(headers) {
-                let mut r = self.asset(&path, mime, Body::from(gzip));
-                r.headers_mut()
+            let tag = self.asset_tags.get(&path);
+            let fresh = tag.is_some_and(|tag| {
+                headers.get_all(header::IF_NONE_MATCH).iter().any(|line| {
+                    line.to_str()
+                        .unwrap_or_default()
+                        .split(',')
+                        .any(|candidate| {
+                            let value = candidate.trim();
+                            value == "*" || value.strip_prefix("W/").unwrap_or(value) == tag
+                        })
+                })
+            });
+            let gzip = self.gzip.get(&path);
+            let mut response = if fresh {
+                let mut response = self.asset(&path, mime, Body::empty());
+                *response.status_mut() = StatusCode::NOT_MODIFIED;
+                response
+            } else if let Some(&compressed) = gzip
+                && accepts_gzip(headers)
+            {
+                let mut response = self.asset(&path, mime, Body::from(compressed));
+                response
+                    .headers_mut()
                     .insert(header::CONTENT_ENCODING, "gzip".parse().unwrap());
-                r
+                response
             } else {
-                self.page(uri, dev)
+                self.asset(&path, mime, Body::from(bytes.clone()))
             };
-            response
-                .headers_mut()
-                .insert(header::VARY, "Accept-Encoding".parse().unwrap());
+            if let Some(tag) = tag
+                && let Ok(value) = format!("W/{tag}").parse()
+            {
+                // Encoded and uncompressed responses share a weak validator.
+                response.headers_mut().insert(header::ETAG, value);
+            }
+            if gzip.is_some() {
+                response
+                    .headers_mut()
+                    .insert(header::VARY, "Accept-Encoding".parse().unwrap());
+            }
             return response;
         }
         self.route_response(uri, dev, headers, ParamsData::new())
@@ -294,6 +322,16 @@ impl Site {
 
     /// Assemble the same document for HTTP responses and pre-rendered pages.
     pub fn page_html(&self, template: &str, page: Fragment) -> String {
+        self.page_html_with_preload(template, page, true)
+    }
+
+    /// Browsers block anonymous font preloads from opaque file origins.
+    pub fn page_html_with_preload(
+        &self,
+        template: &str,
+        page: Fragment,
+        preload_fonts: bool,
+    ) -> String {
         let metadata = page.metadata(&self.title);
         let lang = escape(page.lang.as_deref().unwrap_or("en"));
         let html = self.document(page);
@@ -303,6 +341,25 @@ impl Site {
             ""
         };
         let (stylesheet, inline) = self.page_styles(template);
+        let css = stylesheet
+            .and_then(|path| self.assets.get(path))
+            .and_then(|(_, data)| std::str::from_utf8(data).ok())
+            .unwrap_or(inline);
+        // Fetch at most one local face before the body is parsed. Respect
+        // custom preloads and leave remote origins alone.
+        let preload = css.split("@font-face").skip(1)
+            .filter_map(|block| block.split_once('}').map(|(face, _)| face))
+            .flat_map(|face| face.split("url(").skip(1))
+            .filter_map(|part| part.split_once(')').map(|(url, _)| url.trim().trim_matches(['\'', '"'])))
+            .find(|url| url.ends_with(".woff2") && self.assets.contains_key(*url))
+            .filter(|_| preload_fonts && !html.contains("as=\"font\""))
+            .map(|url| format!(r#"<link rel="preload" as="font" type="font/woff2" crossorigin="anonymous" href="{}">"#, escape(url)))
+            .unwrap_or_default();
+        let transitions = if css.contains("@view-transition") {
+            ""
+        } else {
+            r#"<style data-zidren-navigation>@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}::view-transition-group(root){animation-duration:.12s}}</style>"#
+        };
         let styles = if let Some(path) = stylesheet {
             format!(r#"<link rel="stylesheet" href="{}">"#, escape(path))
         } else if inline.is_empty() {
@@ -311,7 +368,7 @@ impl Site {
             format!("<style>{inline}</style>")
         };
         format!(
-            r#"<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{metadata}{icon}{styles}</head><body>{html}</body></html>"#
+            r#"<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{metadata}{preload}{icon}{transitions}{styles}</head><body>{html}</body></html>"#
         )
     }
     fn error_page(&self, name: &str, fallback: &str) -> Result<Fragment, String> {
@@ -503,4 +560,52 @@ pub async fn serve(site: LiveSite, addr: &str, dev: bool) -> std::io::Result<()>
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn public_assets_revalidate_without_sending_the_body_again() {
+        let mut site = Site::default();
+        let path = "/logo.svg";
+        site.assets
+            .insert(path.into(), ("image/svg+xml".into(), vec![1]));
+        site.gzip.insert(path.into(), b"compressed");
+        site.asset_tags.insert(path.into(), "\"first\"".into());
+        let uri = path.parse().unwrap();
+        let mut headers = HeaderMap::new();
+        let original = site.request(&uri, true, &headers);
+        assert_eq!(original.headers()[header::ETAG], "W/\"first\"");
+        headers.insert(
+            header::IF_NONE_MATCH,
+            "\"other\", W/\"first\"".parse().unwrap(),
+        );
+        headers.insert(header::ACCEPT_ENCODING, "gzip".parse().unwrap());
+        let fresh = site.request(&uri, true, &headers);
+        assert_eq!(fresh.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(fresh.headers()[header::VARY], "Accept-Encoding");
+        site.asset_tags.insert(path.into(), "\"updated\"".into());
+        let changed = site.request(&uri, true, &headers);
+        assert_eq!(changed.status(), StatusCode::OK);
+        assert_eq!(changed.headers()[header::CONTENT_ENCODING], "gzip");
+    }
+
+    #[test]
+    fn preload_one_local_font_without_duplicating_author_hints() {
+        let mut site = Site { styles: "@font-face{src:url(https://example.org/font.woff2)}@font-face{src:url('/inter.woff2')}@font-face{src:url(/bold.woff2)}".into(), ..Site::default() };
+        for path in ["/inter.woff2", "/bold.woff2"] {
+            site.assets
+                .insert(path.into(), ("font/woff2".into(), vec![]));
+        }
+        let html = site.page_html("/", Fragment::plain(""));
+        assert_eq!(html.matches("as=\"font\"").count(), 1);
+        assert!(html.contains("crossorigin=\"anonymous\" href=\"/inter.woff2\""));
+        let custom = site.page_html(
+            "/",
+            Fragment::plain(r#"<link rel="preload" as="font" href="/bold.woff2">"#),
+        );
+        assert_eq!(custom.matches("as=\"font\"").count(), 1);
+    }
 }

@@ -456,6 +456,15 @@ pub fn load(root: &Path) -> Result<Site> {
             .to_string();
         site.assets.insert(url, (mime, fs::read(&path)?));
     }
+    // Hash once per compilation, never on a request. Image and font bytes
+    // are unchanged by the release optimizer.
+    for (url, (mime, bytes)) in &site.assets {
+        if mime.starts_with("image/") || mime.starts_with("font/") || url.ends_with(".woff2") {
+            use sha2::{Digest, Sha256};
+            site.asset_tags
+                .insert(url.clone(), format!("\"{:x}\"", Sha256::digest(bytes)));
+        }
+    }
     Ok(site)
 }
 fn check_cycles<'a>(
