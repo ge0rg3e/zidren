@@ -42,6 +42,39 @@ fn replace(path: &Path, content: &str) -> Result<()> {
     Ok(())
 }
 
+// Windows denies replacement of a running image. Keep the running image
+// as a backup and let Cargo replace an unlocked copy at the installed path.
+#[cfg(windows)]
+fn prepare_self_update() -> Result<()> {
+    use std::env;
+    let exe = env::current_exe()?.canonicalize()?;
+    let Some(root) = env::var_os("CARGO_INSTALL_ROOT")
+        .or_else(|| env::var_os("CARGO_HOME"))
+        .map(PathBuf::from)
+        .or_else(|| env::home_dir().map(|home| home.join(".cargo")))
+    else {
+        return Ok(());
+    };
+    if root.join("bin/zidren.exe").canonicalize().ok().as_ref() != Some(&exe) {
+        return Ok(());
+    }
+    let backup = exe.with_extension("exe.previous");
+    ensure!(
+        !backup.is_symlink(),
+        "Refusing to overwrite a symlinked backup"
+    );
+    let mut copy = tempfile::NamedTempFile::new_in(exe.parent().unwrap())?;
+    std::io::copy(&mut fs::File::open(&exe)?, &mut copy)?;
+    copy.as_file().sync_all()?;
+    fs::rename(&exe, &backup).context("Cannot back up the running CLI")?;
+    if let Err(error) = copy.persist_noclobber(&exe) {
+        fs::rename(&backup, &exe)
+            .with_context(|| format!("Restore the CLI from {}", backup.display()))?;
+        return Err(error.into());
+    }
+    Ok(())
+}
+
 pub fn run(root: &Path, options: Options) -> Result<()> {
     let installed = Version::parse(env!("CARGO_PKG_VERSION"))?;
     if let Some(checkout) = &options.cli {
@@ -80,6 +113,8 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
             println!("Would rebuild and install CLI {target} with Cargo");
             return Ok(());
         }
+        #[cfg(windows)]
+        prepare_self_update()?;
         ensure!(
             Command::new("cargo")
                 .args(["install", "--locked", "--force", "--path"])

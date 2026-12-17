@@ -73,3 +73,53 @@ fn cli_checkout_version_check() {
         false,
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn installed_cli_can_replace_itself_on_windows() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = root.join("crates/zidren-cli/src");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(root.join("Cargo.toml"), format!(
+        "[workspace]\nmembers=['crates/zidren-cli']\nresolver='3'\n[workspace.package]\nversion='{}'\n",
+        env!("CARGO_PKG_VERSION")
+    )).unwrap();
+    fs::write(
+        root.join("crates/zidren-cli/Cargo.toml"),
+        "[package]\nname='zidren'\nversion.workspace=true\nedition='2024'\n",
+    )
+    .unwrap();
+    fs::write(
+        source.join("main.rs"),
+        "fn main() { println!(\"updated\"); }",
+    )
+    .unwrap();
+    assert!(
+        Command::new("cargo")
+            .current_dir(root)
+            .args(["generate-lockfile", "--offline"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    fs::create_dir(root.join("bin")).unwrap();
+    let exe = root.join("bin/zidren.exe");
+    fs::copy(env!("CARGO_BIN_EXE_zidren"), &exe).unwrap();
+    let result = Command::new(&exe)
+        .current_dir(root)
+        .env("CARGO_INSTALL_ROOT", root)
+        .env("CARGO_TARGET_DIR", root.join("target"))
+        .env("CARGO_NET_OFFLINE", "true")
+        .args(["upgrade", "--cli", "."])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(root.join("bin/zidren.exe.previous").is_file());
+    assert_eq!(
+        String::from_utf8(Command::new(exe).output().unwrap().stdout)
+            .unwrap()
+            .trim(),
+        "updated"
+    );
+}
