@@ -1,66 +1,66 @@
-<zidren:head title="Zidren · The full-stack Rust framework" description="Build reactive interfaces and JSON APIs in Rust. Use built-in authentication and query SQLite, PostgreSQL, MySQL or MariaDB with Zidren ORM." />
+<zidren:head title="Zidren · The batteries-included Rust framework" description="Build full-stack Rust apps with authentication, Stripe payments, a database ORM, file storage, email and background jobs built into Zidren." />
 <main>
   <section class="hero overflow-hidden">
     <div class="wrap relative">
       <div class="intro relative z-10">
         <a class="release inline-flex items-center gap-2" href="/docs/features"><span></span>Zidren v0.4.0 <i></i> Early preview <Arrow /></a>
-        <h1>The full-stack<br /><em>Rust</em> framework<span>.</span></h1>
-        <p>Build reactive interfaces and JSON APIs in one Rust project, with authentication and an ORM built in.</p>
+        <h1>The batteries-included<br /><em>Rust</em> framework<span>.</span></h1>
+        <p>Build full-stack apps with authentication, Stripe payments, an ORM, file storage, email and background jobs built in.</p>
         <div class="flex flex-wrap gap-3 items-center">
           <a class="primary" href="/docs/installation">Get started <Arrow /></a>
-          <code class="command flex items-center gap-3"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 4 4-4 4m6 0h6" /></svg> zidren new my-app</code>
+          <code class="command flex items-center gap-3"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 4 4-4 4m6 0h6" /></svg> cargo install zidren</code>
         </div>
       </div>
       <img class="stack" src="/stack.svg" alt="" width="760" height="620" />
     </div>
   </section>
   <section class="wrap features" id="features">
-    <div class="flex justify-between items-center gap-4"><h2>Built into Zidren</h2><a href="/docs/features">All features <Arrow /></a></div>
+    <div class="flex justify-between items-center gap-4"><h2>Built in. Ready to use.</h2><a href="/docs/features">All features <Arrow /></a></div>
     <div class="grid md:grid-cols-3 gap-4">
-      <a class="card relative" href="/docs/components">
+      <a class="card relative" href="/docs/authentication">
         <Arrow direction="up-right" />
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3H4a1 1 0 0 0-1 1v5h6V3ZM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z" /></svg>
-        <h3>Single-file components</h3><p>Keep markup, scoped styles, and reactive state together in a .zidren file.</p>
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8.5 12l2.5 2.5 5-5" /></svg>
+        <h3>Authentication</h3><p>Offer email sign-in, social login, passkeys and two-factor authentication.</p>
       </a>
-      <a class="card relative" href="/docs/api">
+      <a class="card relative" href="/docs/payments">
         <Arrow direction="up-right" />
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 3l-4 18" /></svg>
-        <h3>JSON API routes</h3><p>Define endpoints in api.rs and receive JSON as typed Rust structs.</p>
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M2 10h20M6 15h4" /></svg>
+        <h3>Payments</h3><p>Accept one-time payments and subscriptions with Stripe Checkout and verify signed webhooks.</p>
       </a>
       <a class="card relative" href="/docs/orm">
         <Arrow direction="up-right" />
         <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5a8 3 0 1 0 16 0 8 3 0 1 0-16 0v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0" /></svg>
-        <h3>Zidren ORM</h3><p>Use the same Rust models with SQLite, PostgreSQL, MySQL or MariaDB.</p>
+        <h3>Database &amp; ORM</h3><p>Use the same Rust models with SQLite, PostgreSQL, MySQL or MariaDB.</p>
       </a>
-      <a class="card relative" href="/docs/state">
+      <a class="card relative" href="/docs/storage">
         <Arrow direction="up-right" />
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M14 2 3 14h8l-1 8 11-13h-8Z" /></svg>
-        <h3>Reactive state</h3><p>Bind inputs, derive values and keep edits with the right row when a list changes.</p>
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v1M3 7v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9H3M12 18v-6m-3 3 3-3 3 3" /></svg>
+        <h3>File storage</h3><p>Store private uploads on local disk, Amazon S3, Cloudflare R2 or MinIO.</p>
       </a>
-      <a class="card relative" href="/docs/routing">
+      <a class="card relative" href="/docs/jobs">
         <Arrow direction="up-right" />
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h6l2 3h10v13H3z" /></svg>
-        <h3>File-based routing</h3><p>Turn folders into URLs with dynamic parameters and nested layouts.</p>
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+        <h3>Background jobs</h3><p>Queue work in Rust, retry failed jobs and schedule recurring tasks.</p>
       </a>
-      <a class="card relative" href="/docs/handlers">
+      <a class="card relative" href="/docs/mail">
         <Arrow direction="up-right" />
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="18" height="8" rx="2" /><rect x="3" y="14" width="18" height="7" rx="2" /><path d="M7 7h1m-1 10.5h1" /></svg>
-        <h3>Server actions</h3><p>Validate forms in Rust, update the page in place or redirect with a one-time notice.</p>
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="3" /><path d="m3 6 9 7 9-7" /></svg>
+        <h3>Email</h3><p>Write reusable email templates in .zidren files, preview them locally and send via SMTP.</p>
       </a>
-      <a class="card relative" href="/docs/pages#rendering-modes">
+      <a class="card relative" href="/docs/realtime">
+        <Arrow direction="up-right" />
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="2" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4m8.4 0a6 6 0 0 0 0-8.4M5 5a10 10 0 0 0 0 14m14 0a10 10 0 0 0 0-14" /></svg>
+        <h3>Realtime</h3><p>Build live chat with WebSockets or stream updates with server-sent events.</p>
+      </a>
+      <a class="card relative" href="/docs/components">
+        <Arrow direction="up-right" />
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3H4a1 1 0 0 0-1 1v5h6V3ZM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z" /></svg>
+        <h3>Reactive components</h3><p>Keep markup, scoped styles and reactive state together in a single .zidren file.</p>
+      </a>
+      <a class="card relative" href="/docs/deployment#static-site-generation">
         <Arrow direction="up-right" />
         <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="3" width="20" height="15" rx="2" /><path d="M2 8h20M12 18v3M7 21h10M6 5.5h.2M9 5.5h.2" /></svg>
-        <h3>Rendering modes</h3><p>Choose server, client or hybrid rendering for each page in your app.</p>
-      </a>
-      <a class="card relative" href="/docs/authentication">
-        <Arrow direction="up-right" />
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8.5 12l2.5 2.5 5-5" /></svg>
-        <h3>Authentication</h3><p>Offer email sign-in, seven social providers and custom identity providers.</p>
-      </a>
-      <a class="card relative" href="/docs/deployment">
-        <Arrow direction="up-right" />
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="m12 2 10 5v10l-10 5-10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5" /></svg>
-        <h3>One executable</h3><p>Bundle the server and optimized assets in one binary for your target platform.</p>
+        <h3>Static site generation</h3><p>Generate HTML at build time and publish your site on GitHub Pages or any static host.</p>
       </a>
     </div>
   </section>

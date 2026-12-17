@@ -70,7 +70,7 @@ header nav a:hover,header nav a.active,footer a:hover{color:white}
 .arrow[data-direction="left"]{transform:rotate(180deg)}
 .arrow[data-direction="up-right"]{transform:rotate(-45deg)}
 .release .arrow{color:#aaa;margin-left:4px;width:16px;height:16px}
-.intro h1{font-size:clamp(44px,5.55vw,74px);font-weight:660;letter-spacing:-.066em;line-height:1.07;margin:25px 0 21px}
+.intro h1{font-size:min(4.85vw,64px);font-weight:660;letter-spacing:-.066em;line-height:1.07;margin:25px 0 21px}
 .intro em,.intro h1 span,.card svg,.command svg,.features>.flex .arrow,.tools span{color:var(--orange);font-style:normal}
 .intro p{font-size:clamp(17px,1.42vw,20px);color:#acacb3;max-width:26em;line-height:1.6;margin-bottom:32px}
 .primary,.command{height:48px;border-radius:9px;padding:0 19px;font-weight:580;font-size:15px}
@@ -81,8 +81,8 @@ header nav a:hover,header nav a.active,footer a:hover{color:white}
 .command:hover,.release:hover,.tools a:hover{border-color:#666}
 .features{padding:54px 0 90px}
 .features>.flex{margin-bottom:26px}
-.features h2{font-size:clamp(24px,2.4vw,34px);font-weight:610;letter-spacing:-.05em}
-.features>.flex a{display:flex;align-items:center;gap:10px;font-size:14px;color:#ccc}
+.features h2{font-size:clamp(18px,5.5vw,34px);line-height:1.15;font-weight:610;letter-spacing:-.05em}
+.features>.flex a{flex:none;display:flex;align-items:center;gap:10px;font-size:14px;color:#ccc}
 .card{background:linear-gradient(120deg,#141416,#101012);border:1px solid var(--line);border-radius:14px;padding:28px}
 .card>.arrow{position:absolute;top:21px;right:24px;color:#74747b;width:18px;height:18px}
 .card:hover{border-color:#59595e}
@@ -202,7 +202,7 @@ body:has(.docs-toggle:checked) .docs-drawer{visibility:visible;transform:none;tr
 }
 @media(max-width:767px){
 header .wrap{height:62px}.brand{font-size:21px}.brand svg{width:24px;height:24px}header nav{margin-left:22px;gap:15px;font-size:13px}
-.intro{width:100%;padding:48px 0 0}.intro h1{font-size:clamp(36px,10.6vw,65px);margin:20px 0 16px}
+.intro{width:100%;padding:48px 0 0}.intro h1{font-size:min(8.35vw,62px);margin:20px 0 16px}
 .intro p{max-width:490px;margin-bottom:22px;font-size:16px}
 .stack{position:relative;transform:none;width:min(130%,540px);margin:-8px auto -15px;left:50%;translate:-50%}
 .primary,.command{height:43px;gap:7px;padding:0 11px;font-size:13px}.command{font-size:12px}.command i{margin-left:2px}
@@ -210,3 +210,4 @@ header .wrap{height:62px}.brand{font-size:21px}.brand svg{width:24px;height:24px
 .tools{font-size:12px;gap:7px}.tools a{padding:4px 6px}
 }
 @media(max-width:390px){header nav{margin-left:12px;gap:10px}.intro>.flex{gap:7px}.command,.primary{padding:0 8px}.wrap{width:92%}}
+@media(max-width:350px){.command svg{display:none}.primary{gap:4px}}
