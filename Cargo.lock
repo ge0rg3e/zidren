@@ -5723,7 +5723,7 @@ dependencies = [
 
 [[package]]
 name = "zidren"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -5742,7 +5742,7 @@ dependencies = [
 
 [[package]]
 name = "zidren-actions"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "argon2 0.5.3",
  "axum",
@@ -5777,7 +5777,7 @@ dependencies = [
 
 [[package]]
 name = "zidren-compiler"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -5789,7 +5789,7 @@ dependencies = [
 
 [[package]]
 name = "zidren-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "flate2",
@@ -5818,7 +5818,7 @@ dependencies = [
 
 [[package]]
 name = "zidren-lsp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "lsp-server",
@@ -5831,14 +5831,14 @@ dependencies = [
 
 [[package]]
 name = "zidren-router"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "percent-encoding",
 ]
 
 [[package]]
 name = "zidren-runtime"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "form_urlencoded",
  "serde_json",
@@ -5847,7 +5847,7 @@ dependencies = [
 
 [[package]]
 name = "zidren-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "futures-util",
