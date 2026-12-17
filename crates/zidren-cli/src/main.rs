@@ -35,7 +35,11 @@ enum Action {
         port: Option<u16>,
     },
     /// Build a standalone release executable in dist/.
-    Build,
+    Build {
+        /// Pre-render pages and assets into dist/static without a server.
+        #[arg(long = "static")]
+        static_site: bool,
+    },
     /// Run application tests from tests/*.rs.
     Test {
         /// Run Python Playwright tests from tests/browser using Chromium.
@@ -176,10 +180,16 @@ fn new(path: &Path, template: Template) -> Result<()> {
         fs::create_dir_all(file.parent().unwrap())?;
         fs::write(file, content)?;
     }
+    let paths = match template {
+        Template::Minimal => {
+            "static.paths = [\"/guide/start\", \"/guide/components\", \"/guide/routing\", \"/guide/cli\"]\n"
+        }
+        Template::Studio => "",
+    };
     fs::write(
         path.join("zidren.toml"),
         format!(
-            "name = \"{name}\"\nport = 3000\nzidren_version = \"{}\"\n",
+            "name = \"{name}\"\nport = 3000\nzidren_version = \"{}\"\n{paths}",
             env!("CARGO_PKG_VERSION")
         ),
     )?;
@@ -389,7 +399,11 @@ async fn main() -> Result<()> {
                 site.templates.len()
             );
         }
-        Action::Build => {
+        Action::Build { static_site: true } => {
+            let path = zidren::build_static(&root)?;
+            println!("Built static site in {}", path.display());
+        }
+        Action::Build { static_site: false } => {
             let site = load(&root)?;
             let path = zidren::build(&root, &site, config(&root)?.port)?;
             println!("Built {}", path.display());

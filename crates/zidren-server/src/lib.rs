@@ -289,6 +289,11 @@ impl Site {
                 }
             }
         };
+        (status, Html(self.page_html(template, page))).into_response()
+    }
+
+    /// Assemble the same document for HTTP responses and pre-rendered pages.
+    pub fn page_html(&self, template: &str, page: Fragment) -> String {
         let metadata = page.metadata(&self.title);
         let lang = escape(page.lang.as_deref().unwrap_or("en"));
         let html = self.document(page);
@@ -305,10 +310,9 @@ impl Site {
         } else {
             format!("<style>{inline}</style>")
         };
-        let body = format!(
+        format!(
             r#"<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{metadata}{icon}{styles}</head><body>{html}</body></html>"#
-        );
-        (status, Html(body)).into_response()
+        )
     }
     fn error_page(&self, name: &str, fallback: &str) -> Result<Fragment, String> {
         if self.templates.contains_key(name) {

@@ -37,7 +37,7 @@ fn javascript(input: &str, runtime: bool) -> Result<String> {
     Ok(generator.build(&program).code)
 }
 
-fn css(input: &str) -> Result<String> {
+pub(crate) fn css(input: &str) -> Result<String> {
     let mut sheet =
         StyleSheet::parse(input, ParserOptions::default()).map_err(|e| anyhow::anyhow!("{e}"))?;
     sheet
@@ -108,7 +108,10 @@ fn asset(
     gzip(dir, src, path, content.as_bytes())
 }
 
-fn uses(ops: &[zidren_runtime::Op], feature: fn(&zidren_runtime::Op) -> bool) -> bool {
+pub(crate) fn uses(
+    ops: &[zidren_runtime::Op],
+    feature: impl Fn(&zidren_runtime::Op) -> bool + Copy,
+) -> bool {
     use zidren_runtime::Op;
     ops.iter().any(|op| {
         feature(op)
@@ -127,7 +130,7 @@ fn uses(ops: &[zidren_runtime::Op], feature: fn(&zidren_runtime::Op) -> bool) ->
 
 fn bindings(site: &Site) -> String {
     use zidren_runtime::Op;
-    let active = |feature| site.templates.values().any(|ops| uses(ops, feature));
+    let active = |feature: fn(&Op) -> bool| site.templates.values().any(|ops| uses(ops, feature));
     let mut source = include_str!("../../zidren-runtime/src/bindings.js").to_owned();
     if !active(|op| matches!(op, Op::Poll(..))) {
         source = source.replace(
@@ -179,6 +182,12 @@ fn bindings(site: &Site) -> String {
         );
     }
     source
+}
+
+pub(crate) fn static_runtime(site: &Site) -> Result<(String, String)> {
+    let source = format!("{}\nexport {{mount,start}};", bindings(site));
+    let output = javascript(&source, true).context("Cannot optimize static runtime")?;
+    Ok((asset_path("runtime", &output, "js"), output))
 }
 
 pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Result<()> {

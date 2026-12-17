@@ -16,6 +16,126 @@ fn write(root: &Path, name: &str, text: &str) {
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(file, text).unwrap();
 }
+
+#[test]
+fn static_build_exports_the_starter_without_a_backend() {
+    let tmp = tempdir().unwrap();
+    assert!(run(tmp.path(), &["new", "demo"]).status.success());
+    let app = tmp.path().join("demo");
+    let output = run(&app, &["build", "--static"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let site = app.join("dist/static");
+    for file in [
+        "index.html",
+        "guide/components/index.html",
+        "pricing/index.html",
+        "404.html",
+        "favicon.svg",
+    ] {
+        assert!(site.join(file).is_file(), "{file}");
+    }
+    let guide = fs::read_to_string(site.join("guide/start/index.html")).unwrap();
+    assert!(guide.contains("Quickstart") && guide.contains("<style>"));
+    assert!(!guide.contains("X-Zidren-Navigation"));
+}
+
+#[test]
+fn static_build_expands_locales_and_dynamic_routes_and_replaces_stale_files() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(
+        root,
+        "zidren.toml",
+        "name='Test'\nrender='server'\n[static]\npaths=['/items/42']",
+    );
+    write(
+        root,
+        "app/routes/(shop)/layout.zidren",
+        "<main><slot /></main>",
+    );
+    write(
+        root,
+        "app/routes/(shop)/items/[id]/page.zidren",
+        "<p>{params.id}</p>",
+    );
+    write(
+        root,
+        "app/routes/[locale]/page.zidren",
+        r#"<zidren:head title={t("title")} /><h1>{t("title")}</h1>"#,
+    );
+    write(root, "app/locales/en.toml", "title='Books'");
+    write(root, "app/locales/ro.toml", "title='Carti'");
+    write(root, "public/hello.txt", "hello");
+    write(root, "dist/keep", "native");
+    let args = ["build", "--static"];
+    let build = run(root, &args);
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let site = root.join("dist/static");
+    let ro = fs::read_to_string(site.join("ro/index.html")).unwrap();
+    assert!(ro.contains("lang=\"ro\"") && ro.contains("<title>Carti</title>"));
+    assert!(!ro.contains("<script") && !site.join("_zidren").exists());
+    assert!(site.join("en/index.html").exists());
+    let item = fs::read_to_string(site.join("items/42/index.html")).unwrap();
+    assert!(item.contains("<main") && item.contains(">42</p>"));
+    assert_eq!(fs::read_to_string(site.join("hello.txt")).unwrap(), "hello");
+    write(
+        root,
+        "zidren.toml",
+        "name='Test'\nstatic.paths=['/items/7']",
+    );
+    assert!(run(root, &args).status.success());
+    assert!(site.join("items/7/index.html").is_file());
+    assert!(!site.join("items/42").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("dist/keep")).unwrap(),
+        "native"
+    );
+}
+
+#[test]
+fn static_build_rejects_unsafe_paths_collisions_and_server_features() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let build = || run(root, &["build", "--static"]);
+    write(root, "app/routes/[slug]/page.zidren", "{params.slug}");
+    write(root, "zidren.toml", "name='Test'");
+    assert!(String::from_utf8_lossy(&build().stderr).contains("[slug]"));
+    for path in ["/..", "/a/b", "/C:bad", "//host", "/a?b", "/a%2fb"] {
+        write(
+            root,
+            "zidren.toml",
+            &format!("name='Test'\nstatic.paths=['{path}']"),
+        );
+        assert!(!build().status.success(), "{path}");
+    }
+    write(root, "zidren.toml", "name='Test'\nstatic.paths=['/hello']");
+    write(root, "dist/static/keep", "user file");
+    assert!(!build().status.success());
+    assert_eq!(
+        fs::read_to_string(root.join("dist/static/keep")).unwrap(),
+        "user file"
+    );
+    fs::remove_file(root.join("dist/static/keep")).unwrap();
+    assert!(build().status.success());
+    let page = root.join("dist/static/hello/index.html");
+    let original = fs::read(&page).unwrap();
+    write(root, "app/routes/[slug]/page.zidren", "{data.missing}");
+    assert!(!build().status.success());
+    write(root, "app/routes/[slug]/page.zidren", "changed");
+    write(root, "public/hello/index.html", "collision");
+    assert!(String::from_utf8_lossy(&build().stderr).contains("conflict"));
+    write(root, "app/routes/[slug]/server.rs", "pub fn load() {}");
+    assert!(String::from_utf8_lossy(&build().stderr).contains("server.rs"));
+    assert_eq!(fs::read(page).unwrap(), original);
+}
 #[test]
 fn test_generator_and_discovery_protect_project_files() {
     let tmp = tempdir().unwrap();

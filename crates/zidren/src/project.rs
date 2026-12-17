@@ -19,8 +19,17 @@ pub enum StateDriver {
     Redis,
 }
 
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StaticConfig {
+    #[serde(default)]
+    pub paths: Vec<String>,
+}
+
 #[derive(Deserialize)]
 pub struct Config {
+    #[serde(default, rename = "static")]
+    pub static_site: StaticConfig,
     pub state: Option<StateDriver>,
     pub name: String,
     #[serde(default = "default_port")]
