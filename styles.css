@@ -84,9 +84,9 @@ html{scrollbar-gutter:stable}
 }
 @media(prefers-reduced-motion:no-preference){
 @view-transition{navigation:auto}
-html:has(.docs){scroll-behavior:smooth}
-html:has(.docs)::view-transition-group(root),html:has(.docs)::view-transition-new(root){animation:none}
-html:has(.docs)::view-transition-old(root){display:none}
+/* Keep the live sidebar clickable during cross-document transitions. */
+html:has(.docs){scroll-behavior:smooth;view-transition-name:none}
+html:has(.docs)::view-transition{pointer-events:none}
 }
 .docs td a{color:#ff864f}
 .docs-group + .docs-group{margin-top:20px}
