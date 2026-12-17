@@ -5771,6 +5771,7 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "flate2",
+ "image",
  "lightningcss",
  "mime_guess",
  "notify",

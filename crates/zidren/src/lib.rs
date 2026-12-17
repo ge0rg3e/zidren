@@ -1,4 +1,5 @@
 mod build;
+mod images;
 mod optimize;
 mod project;
 pub use build::{

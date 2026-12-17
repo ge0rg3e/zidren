@@ -402,6 +402,12 @@ version="2"
 version="0.8"
 [dependencies.mime_guess]
 version="2"
+[dependencies.image]
+version="0.25.10"
+default-features=false
+features=["png","jpeg","webp","avif"]
+[dependencies.sha2]
+version="0.10"
 "#,
         );
     }
@@ -668,6 +674,8 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
             &dir.join("zidren-compiler/src/codegen.rs"),
             include_str!("../../zidren-compiler/src/codegen.rs"),
         )?;
+        write(&dir.join("src/images.rs"), include_str!("images.rs"))?;
+        src.push_str("mod images;\n");
         write(&dir.join("src/project.rs"), include_str!("project.rs"))?;
         src.push_str("#[allow(dead_code)] mod project;\n");
     } else {

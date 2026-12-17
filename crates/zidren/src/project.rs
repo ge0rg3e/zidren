@@ -182,8 +182,11 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut graph = BTreeMap::new();
     let routes = root.join("app/routes");
     let components = root.join("app/components");
-    for path in files(&components)? {
-        if path.extension().is_none_or(|v| v != "zidren") {
+    let images = root.join("app/images");
+    for path in files(&components)?.into_iter().chain(files(&images)?) {
+        let image = path.starts_with(&images);
+
+        if !image && path.extension().is_none_or(|v| v != "zidren") {
             continue;
         }
         let name = path
@@ -196,7 +199,11 @@ pub fn load(root: &Path) -> Result<Site> {
             "Component filenames must be PascalCase: {name}"
         );
         let file = relative(root, &path)?;
-        let src = fs::read_to_string(&path)?;
+        let src = if image {
+            crate::images::component(&path, name, &mut site).with_context(|| file.clone())?
+        } else {
+            fs::read_to_string(&path)?
+        };
         ensure!(
             signatures
                 .insert(name.to_string(), signature(&file, &src)?)
@@ -409,11 +416,17 @@ pub fn load(root: &Path) -> Result<Site> {
         }
         site.layouts.insert(path.clone(), layouts);
     }
+    for url in site.assets.keys() {
+        ensure!(
+            !site.routes.contains(url),
+            "Generated image conflicts with route {url}"
+        );
+    }
     let public = root.join("public");
     for path in files(&public)? {
         let url = format!("/{}", relative(&public, &path)?);
         ensure!(
-            !site.routes.contains(&url),
+            !site.routes.contains(&url) && !site.assets.contains_key(&url),
             "Public file conflicts with route {url}"
         );
         let mime = mime_guess::from_path(&path)
@@ -474,6 +487,7 @@ fn compile(root: &Path) -> Result<Arc<Site>, String> {
 }
 fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
     let (tx, rx) = mpsc::channel();
+    let images = root.join("app/images");
     let root_locales = root.join("app/locales");
     let mut watcher =
         notify::recommended_watcher(move |result: notify::Result<notify::Event>| match result {
@@ -482,6 +496,7 @@ fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
                     && event.paths.iter().any(|p| {
                         p.ends_with("zidren.toml")
                             || p.starts_with(root_locales.as_path())
+                            || p.starts_with(&images)
                             || p.extension().is_some_and(|s| s == "zidren")
                             || p.components().any(|part| part.as_os_str() == "public")
                     }) =>

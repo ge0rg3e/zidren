@@ -559,3 +559,15 @@ Create `app/locales/en.toml` with `hello = "Hello"` and `app/locales/ro.toml` wi
 The same page serves `/en` and `/ro`. Use `params.locale` to build links. Once a dictionary exists, `[locale]` only matches an installed filename stem, including regional names such as `pt-BR`. Matching is case-sensitive. Unsupported locales return 404. The document language follows the route on full loads and client navigation.
 
 Pages without a locale parameter use `en` when available, otherwise the first locale in alphabetical order. Components and layouts share the page language. The argument to `t` must be a string literal. Missing translations display the key. Messages are escaped as text. Use flat string dictionaries and quote dotted TOML keys such as `"home.title"`.
+
+## Responsive images
+
+Place a still image named `Cover.jpg` in `app/images` and use it like a component.
+
+```html
+<Cover alt="View from the ridge" sizes="(max-width: 700px) 100vw, 50vw" />
+```
+
+Use a unique PascalCase name for each PNG, JPEG or WebP source. The compiler applies orientation, preserves aspect ratio and generates AVIF and WebP files with content hashes. Widths include 320, 640, 960, 1280 and 1600 pixels when smaller than the original, plus the original width capped at 1920. The output uses `picture`, `srcset` and intrinsic dimensions. Set `alt=""` for decorative images. The default `sizes` is `100vw`. Use CSS to control the displayed width, for example `picture img { max-width: 100%; height: auto; }`.
+
+Sources are limited to 12 megapixels and 8192 pixels per side. All images in this directory are processed when the project loads. Keep animated images and files that should be served unchanged in `public`.
