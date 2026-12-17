@@ -5,12 +5,19 @@
     <img src="https://raw.githubusercontent.com/zidren-lab/zidren/main/brand/zidren.svg" alt="Zidren" width="290">
   </picture>
 
-  <p><strong>A full-stack Rust framework for building reactive web apps.</strong></p>
+  <p><strong>The batteries-included Rust web framework.</strong></p>
+  <p>Build full-stack apps with authentication, Stripe payments, an ORM, file storage, email and background jobs built in.</p>
+  <p>
+    <a href="https://zidren.org/docs/installation/">Get started</a> ·
+    <a href="https://zidren.org/docs/">Documentation</a> ·
+    <a href="examples">Examples</a> ·
+    <a href="https://github.com/zidren-lab/zidren/discussions">Discussions</a>
+  </p>
 
 <!-- prettier-ignore-start -->
 
 [![Version](https://img.shields.io/badge/version-0.4.0-ff5714?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/Cargo.toml)
-[![Documentation](https://img.shields.io/badge/docs-guides-4270c5?style=flat-square)](https://zidren.org/)
+[![CI](https://github.com/zidren-lab/zidren/actions/workflows/ci.yml/badge.svg)](https://github.com/zidren-lab/zidren/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/Rust-2024-343434?style=flat-square&logo=rust)](https://rustup.rs/)
 [![License](https://img.shields.io/badge/license-MIT-25835b?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/LICENSE)
 
@@ -18,75 +25,70 @@
 
 </div>
 
-## Features
+## Try a working app
 
-- Single-file `.zidren` components with reactive state, derived values and scoped CSS
-- File-based routing with nested layouts and dynamic URLs
-- Server, client or hybrid rendering for each page
-- [Typed Rust calls](docs/requests.md), form actions and JSON APIs
-- [**Authentication**](docs/auth.md) with GitHub, Google, Discord, GitLab, LinkedIn, Slack and Dropbox
-- [**Payments**](docs/payments.md) with Stripe
-- [Database access](docs/orm.md) with SQLite, PostgreSQL, MySQL or MariaDB
-- [Background jobs](docs/jobs.md), [scheduled tasks](docs/scheduler.md) and [file storage](docs/storage.md)
-- Live reload, automatic formatting and [integration tests](docs/testing.md)
-- [Static site generation](docs/deployment.md#static-site-generation) with `zidren build --static`
-- [Native SEO](docs/components.md#seo-and-social-previews) with canonical links, social previews, sitemaps and robots.txt
-- [Deployment](docs/deployment.md) as a standalone executable or Docker image
-- [Markdown pages, typed routes, islands and incremental regeneration](docs/application-tools.md)
-- [WebSockets and server-sent events](examples/realtime)
-
-## Documentation
-
-- [User guide](https://zidren.org/)
-- [Components and routing](docs/components.md)
-- [Rust handlers and APIs](docs/full-stack.md)
-- [Editor setup](docs/editors.md) and [browser DevTools](extensions/zidren-devtools/README.md)
-
-## Get started
-
-Install [Rust and Cargo](https://rustup.rs/), then install the Zidren CLI.
+Install [Rust and Cargo](https://rustup.rs/), then start with the Studio template. It includes a task manager, user accounts, a JSON API and SQLite migrations.
 
 ```sh
 cargo install zidren
-```
-
-## Example
-
-Create a project and start the development server.
-
-```sh
-zidren new my-app
+zidren new my-app --template studio
 cd my-app
 zidren dev
 ```
 
-Open [localhost:3000](http://127.0.0.1:3000/). Replace the contents of `app/routes/page.zidren` with this counter and save. The page updates automatically.
+Open [localhost:3000](http://127.0.0.1:3000/) and choose **Try the live demo**. Add a task, then open [the tasks API](http://127.0.0.1:3000/api/tasks?status=open) in the same browser to see the JSON for your workspace. The first Rust build can take a few minutes.
+
+[![Studio demo showing a guest adding a task, marking it complete and filtering completed tasks](brand/studio.gif)](examples/studio)
+
+Prefer a blank project? Run `zidren new my-site` for the minimal template.
+
+## What's included
+
+| Feature | What you can build |
+| --- | --- |
+| [Authentication](docs/auth.md) | Sign in with email, social providers or passkeys. Add two-factor authentication and manage sessions. |
+| [Payments](docs/payments.md) | Accept one-time payments and subscriptions with Stripe Checkout, open the billing portal and verify webhooks. |
+| [Database and ORM](docs/orm.md) | Use Rust models, relations, transactions and migrations with SQLite, PostgreSQL, MySQL or MariaDB. |
+| [File storage](docs/storage.md) | Keep uploads private, resize images and issue temporary links with local storage, S3, R2 or MinIO. |
+| [Background jobs](docs/jobs.md) | Queue work, retry failed jobs and [schedule recurring tasks](docs/scheduler.md). |
+| [Email](docs/mail.md) | Write email templates in `.zidren`, preview messages locally and send through SMTP. |
+| [Realtime](examples/realtime) | Build two-way chat with WebSockets or push updates with server-sent events. |
+| [Reactive components](docs/components.md) | Combine markup, state and scoped CSS in one file. Choose server, client or hybrid rendering per page. |
+| [Routing and APIs](docs/full-stack.md) | Add nested layouts, form actions, [typed Rust calls](docs/requests.md) and JSON endpoints. |
+| [Static sites](docs/deployment.md#static-site-generation) | Publish [Markdown pages](docs/application-tools.md) with [canonical URLs, social previews and sitemaps](docs/components.md#seo-and-social-previews). |
+
+The Studio demo runs locally with SQLite. To use external services such as Stripe or S3, supply your own provider credentials.
+
+## Sign in with a form
+
+Zidren exposes the current session and built-in actions through `auth`. This form signs in an existing user and displays their email.
 
 ```svelte
-<script>
-  let mut count = 0
-</script>
-
-<button onclick={() => count += 1}>Clicks: {count}</button>
+{#if auth.signed_in}
+  <p>{auth.session.user.email}</p>
+  <form action={auth.sign_out}><button>Sign out</button></form>
+{:else}
+  <form action={auth.sign_in_email}>
+    <label>Email <input type="email" name="email" autocomplete="username" required /></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required /></label>
+    <button>Sign in</button>
+  </form>
+  {#if form.error != ""}<p role="alert">{form.error}</p>{/if}
+{/if}
 ```
 
-### How it works
+See the [accounts example](examples/auth) for registration and recovery. In Studio, follow a task from the [page](examples/studio/app/routes/page.zidren) to its [Rust actions](examples/studio/app/routes/server.rs) and [database migration](examples/studio/database/migrations/001_tasks.sql).
 
-The file `app/routes/page.zidren` defines the home page. Clicking the button changes `count`, and Zidren updates the text in place. Add `app/routes/about/page.zidren` to create `/about`.
+## Build and deploy
 
-For server-side logic, put a `server.rs` next to the page to load data or handle a form. Run `zidren build` to bundle the server and assets into one executable in `dist/`.
+- `zidren check` validates the project. Use `zidren test` to run [integration tests](docs/testing.md).
+- `zidren build` bundles the server and optimized assets in one executable under `dist/`.
+- `zidren build --static` exports sites that don't require a backend to `dist/static/`.
 
-### More examples
+Read the [deployment guide](docs/deployment.md) for database migrations and Docker builds.
 
-- [Interactive components and navigation](examples/playground)
-- [Server, client and hybrid rendering](examples/rendering)
-- [Task manager with accounts and SQLite](examples/studio)
-- [Stripe Checkout and subscription management](examples/billing)
-- [Search and filtering](examples/catalog)
-- [Background jobs and retries](examples/jobs)
+## Community
 
-Browse [all examples](https://github.com/zidren-lab/zidren/tree/main/examples).
+Ask questions in [Discussions](https://github.com/zidren-lab/zidren/discussions), [report a bug](https://github.com/zidren-lab/zidren/issues/new/choose) or read the [contribution guide](CONTRIBUTING.md). For more examples, see the [developer documentation](docs/README.md), [editor setup](docs/editors.md) and [browser DevTools](extensions/zidren-devtools/README.md).
 
-## License
-
-Zidren is licensed under the [MIT License](https://github.com/zidren-lab/zidren/blob/main/LICENSE).
+Zidren is available under the [MIT License](LICENSE).
