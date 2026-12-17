@@ -45,6 +45,8 @@ Use the executable build for Rust loaders, APIs, middleware, authentication, ser
 
 A successful rebuild replaces the generated directory and removes stale pages. Keep manually managed files outside `dist/static/`. If rendering fails or a public file collides with an output page, the previous export stays in place.
 
+Before publishing, check the [canonical URLs and sitemap](/docs/seo.md#verify-the-output). Include the deployment subdirectory in `seo.site_url` when hosting a project on GitHub Pages.
+
 ## Workers
 
 With memory, one server process owns the cache, jobs and schedule timing. Restarting clears all three. For shared queues with Redis or SQL, run `./dist/zidren-app worker` as a separate process alongside the web server. Configure both processes with the [same settings](/docs/cache.md#worker-behavior-and-limits). Apps that keep accounts in SQL and jobs in Redis still need the SQL migration.

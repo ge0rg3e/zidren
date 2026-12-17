@@ -10,6 +10,7 @@
 - [Configuration](/docs/configuration.md)
 - [Development](/docs/development.md)
 - [Pages and syntax](/docs/pages.md)
+- [Native SEO](/docs/seo.md)
 - [Routing and layouts](/docs/routing.md)
 - [Components](/docs/components.md)
 - [UI kit](/docs/ui.md)

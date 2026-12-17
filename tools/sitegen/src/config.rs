@@ -32,7 +32,7 @@ pub fn groups() -> Vec<(&'static str, Vec<&'static str>)> {
         (
             "Building your app",
             vec![
-                "pages", "routing", "components", "ui", "styles", "state", "stores", "navigation",
+                "pages", "seo", "routing", "components", "ui", "styles", "state", "stores", "navigation",
             ],
         ),
         (
@@ -100,6 +100,7 @@ pub fn description(slug: &str, title: &str, group: &str) -> String {
         "introduction" => "Build full-stack Rust apps and choose server, client or hybrid rendering for each page.",
         "installation" => "Install the Zidren CLI, create your first Rust app and try a reactive counter.",
         "editors" => "Set up the Zidren language server, diagnostics and completion in Zed, VS Code or another editor.",
+        "seo" => "Configure canonical URLs, Open Graph, Twitter Cards, sitemap.xml and robots.txt for server-rendered and static pages.",
         "pages" => "Write a .zidren page, choose a rendering mode and set the page title, description and Markdown link.",
         "routing" => "Map URLs to pages, share layouts and load local scripts once per document.",
         "components" => "Create reusable single-file components with props, slots and scoped styles.",

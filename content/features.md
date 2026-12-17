@@ -5,6 +5,7 @@ Use this index to find a working example or jump to the relevant reference. Pres
 ## Build an interface
 
 - [Server, client and hybrid rendering](/docs/pages.md#rendering-modes) with per-page overrides, HTML output and JavaScript requirements.
+- [Native SEO](/docs/seo.md) with canonical URLs, Open Graph, Twitter Cards, sitemap.xml and robots.txt.
 - [Page metadata](/docs/pages.md#page-metadata) with dynamic titles, descriptions and Markdown links.
 - [Components, props and slots](/docs/components.md) and [six editable UI components](/docs/ui.md).
 - [Error boundaries](/docs/components.md#error-boundaries) to recover from a failed component while keeping the rest of the page usable.

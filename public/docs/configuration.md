@@ -16,6 +16,7 @@ render = "hybrid"
 | `port` | `3000` | Default port in development and the compiled server |
 | `render` | `"hybrid"` | Choose `"server"`, `"client"` or `"hybrid"` |
 | `state` | Automatic | Choose `"memory"`, `"redis"` or `"database"` for [cache, jobs and schedule timing](/docs/cache.md#choose-a-driver) |
+| `[seo]` | Optional | Set `site_url` and configure [social previews, the sitemap and robots.txt](/docs/seo.md) |
 | `static.paths` | `[]` | Concrete URLs for [static generation](/docs/deployment.md#dynamic-paths) of dynamic routes |
 | `navigation` | `true` | Set to `false` to use native links and GET forms throughout the project |
 
