@@ -259,7 +259,7 @@ function replacePage(next) {
   body.append(next);
 }
 
-function mount(program, reset = false, navigation = false) {
+function mount(program, reset = false, navigation = false, root = document) {
   listeners?.abort();
   listeners = new AbortController();
   const { signal } = listeners;
@@ -672,7 +672,7 @@ function mount(program, reset = false, navigation = false) {
       if (kind === "resource") state.set(id,initial);
     });
   }
-  attach(document.querySelectorAll("[data-zidren-b]"));
+  attach(root.querySelectorAll("[data-zidren-b]"));
   const read = evaluator(program,get);
   program.forEach(([kind, key, body, write], id) => {
     if (enableResources && kind === "resource" && !write) {

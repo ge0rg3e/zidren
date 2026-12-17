@@ -576,12 +576,9 @@ pub fn load(root: &Path) -> Result<Site> {
             );
         }
         site.islands = config.islands;
-        let bindings = zidren_runtime::BINDINGS_JS.replace(
-            "attach(document.querySelectorAll",
-            "attach(root.querySelectorAll",
-        );
+        let bindings = zidren_runtime::BINDINGS_JS;
         let runtime = format!(
-            "export default function hydrate(root,program){{\n{bindings}\nmount(program);return ()=>listeners.abort();\n}}"
+            "export default function hydrate(root,program){{\n{bindings}\nmount(program,false,false,root);return ()=>listeners.abort();\n}}"
         );
         for (url, js) in [
             ("/_zidren/islands.js", zidren_runtime::ISLANDS_JS),
