@@ -269,7 +269,10 @@ function mount(program, reset = false, navigation = false) {
       run.groups.length = 0;
       const outer = active;
       active = run;
-      try { effect(); } finally { active = outer; }
+      try { effect(); } catch (error) {
+        if (!owner?.recover) throw error;
+        owner.recover();
+      } finally { active = outer; }
     };
     run.groups = [];
     owner?.push(() => {
@@ -529,7 +532,8 @@ function mount(program, reset = false, navigation = false) {
           row = { start: document.createComment(""), end: document.createComment(""), cleanup: [], locals };
           /* dev:row */
           cursor.before(row.start, content.content, row.end);
-          attach(nodes, locals, row.cleanup);
+          row.cleanup.recover = owner?.recover;
+          attach(nodes, locals, row.cleanup, anchor.closest("zidren-boundary"));
         } else {
           if (cursor !== row.start) {
             let node = row.start;
@@ -549,7 +553,8 @@ function mount(program, reset = false, navigation = false) {
       rows = next;
     }, owner);
   }
-  function attach(nodes, locals, owner) {
+  function attach(nodes, locals, owner, container = null) {
+    const children = new Set();
     const lookup = id => {
       if (locals && program[id][0] === "local") {
         if (!locals.has(id)) locals.set(id, { value: program[id][2], effects: new Set() });
@@ -564,7 +569,29 @@ function mount(program, reset = false, navigation = false) {
     if (owner) owner.push(() => controller.abort());
     const signal = controller?.signal || listeners.signal;
     for (const node of nodes) {
+      if (!node.isConnected) continue;
+      const boundary = node.closest("zidren-boundary");
+      if (boundary && boundary !== container) {
+        let child = boundary;
+        while (child.parentElement?.closest("zidren-boundary") &&
+               child.parentElement.closest("zidren-boundary") !== container)
+          child = child.parentElement.closest("zidren-boundary");
+        if (children.has(child)) continue;
+        children.add(child);
+        const cleanup = [];
+        const dispose = () => cleanup.splice(0).forEach(release => release());
+        owner?.push(dispose);
+        cleanup.recover = () => {
+          const fallback = child.firstElementChild;
+          if (!fallback?.matches("template[data-zidren-fallback]")) return;
+          dispose();
+          child.replaceWith(fallback.content);
+        };
+        attach(child.querySelectorAll("[data-zidren-b]"), locals, cleanup, child);
+        continue;
+      }
       for (const id of node.getAttribute("data-zidren-b").split(" ")) {
+        if (signal.aborted) break;
         const [kind, key, value] = program[id];
         if ((kind === "bind" || (enableGroups && kind === "group")) && node.form) {
           const form = node.form;
@@ -606,7 +633,11 @@ function mount(program, reset = false, navigation = false) {
           }, { signal, capture: true });
         }
         if (kind === "event") listen(node, key, () => {
-          run(value, assign, read);
+          try { run(value, assign, read); }
+          catch (error) {
+            if (!owner?.recover) throw error;
+            owner.recover();
+          }
           flush();
         }, signal);
         if (kind === "bind") {

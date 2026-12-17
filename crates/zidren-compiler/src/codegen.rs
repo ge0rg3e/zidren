@@ -161,6 +161,11 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
                     .map_or_else(|| "None".into(), |e| format!("Some({})", expr(e)));
                 format!("Op::MutableProp({},{value})", string(k))
             }
+            Op::Boundary(body, fallback) => format!(
+                "Op::Boundary({},{})",
+                block(body, preserve),
+                block(fallback, preserve)
+            ),
             Op::If(e, t, f) => format!(
                 "Op::If({},{},{})",
                 expr(e),

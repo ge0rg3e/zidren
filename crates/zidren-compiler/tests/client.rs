@@ -526,3 +526,22 @@ fn writes_require_mutable_state() {
         assert!(compile("page", s, &Signatures::new()).is_err())
     }
 }
+
+#[test]
+fn boundary_discards_failed_markup_and_bindings() {
+    let source = r#"<script>let mut n = 1</script>before{#boundary}<b>{n}</b>{data.missing}{:catch}failed{/boundary}after"#;
+    let page = compile("page", source, &Signatures::new()).unwrap();
+    let templates = Templates::from([("page".into(), page.ops)]);
+    let renderer = Renderer {
+        templates: &templates,
+        params: &Params::new(),
+    };
+    for mode in [RenderMode::Server, RenderMode::Hybrid] {
+        let result = renderer
+            .fragment_in("page", "", &[], ParamsData::new(), mode)
+            .unwrap();
+        assert_eq!(result.html, "beforefailedafter");
+        assert!(!format!("{:?}", result.program).contains("watch"));
+    }
+    assert!(compile("page", "{#boundary}oops{/boundary}", &Signatures::new()).is_err());
+}

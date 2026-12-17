@@ -531,3 +531,17 @@ Run `zidren check` to validate templates, references and route patterns. Value-d
 ### Route groups
 
 Wrap a directory name in parentheses to organize pages without adding a URL segment. For example, `app/routes/(shop)/items/[id]/page.zidren` serves `/items/42`. The page inherits `(shop)/layout.zidren` and the root layout. Place `server.rs` beside its page. Groups also work for `api.rs`. Conflicting public routes fail validation. Quote paths containing parentheses when using `zidren make page "(shop)/items/[id]"`.
+
+## Component error boundaries
+
+Wrap a component or a group of siblings in a boundary to keep the rest of the page usable when rendering fails.
+
+```html
+{#boundary}
+  <Recommendations items={data.items} />
+{:catch}
+  <p>Recommendations are unavailable.</p>
+{/boundary}
+```
+
+The renderer discards partial output and bindings on failure. A failing catch block propagates to the enclosing boundary. In interactive pages the browser also replaces a failed binding or template event handler with a static snapshot of the catch block. Keep that block simple and independent of the failing data. Its markup is sent to the browser even on success. Reload or navigate to retry. Boundaries do not intercept route loader errors, global effects or arbitrary JavaScript.

@@ -802,7 +802,17 @@ impl<'s> Parser<'s> {
                     p.pos = end;
                     result
                 };
-                if let Some(test) = raw.strip_prefix("#if ") {
+                if raw == "#boundary" {
+                    let body = self.nodes(depth + 1, root)?;
+                    if !self.take("{:catch}") {
+                        return Err(self.error("Expected {:catch} in {#boundary}"));
+                    }
+                    let fallback = self.nodes(depth + 1, root)?;
+                    if !self.take("{/boundary}") {
+                        return Err(self.error("Expected {/boundary}"));
+                    }
+                    out.push(Op::Boundary(body, fallback));
+                } else if let Some(test) = raw.strip_prefix("#if ") {
                     let cond = parse(self, test)?;
                     out.push(self.conditional(cond, depth, root)?);
                 } else if let Some(name) = raw.strip_prefix("#await ") {

@@ -114,7 +114,9 @@ fn uses(ops: &[zidren_runtime::Op], feature: fn(&zidren_runtime::Op) -> bool) ->
         feature(op)
             || match op {
                 Op::Select { body, .. } => uses(body, feature),
-                Op::If(_, yes, no) => uses(yes, feature) || uses(no, feature),
+                Op::If(_, yes, no) | Op::Boundary(yes, no) => {
+                    uses(yes, feature) || uses(no, feature)
+                }
                 Op::Each { body, empty, .. } => uses(body, feature) || uses(empty, feature),
                 Op::Component(_, _, slots) => slots.iter().any(|(_, body)| uses(body, feature)),
                 Op::Slot(_, fallback) => uses(fallback, feature),

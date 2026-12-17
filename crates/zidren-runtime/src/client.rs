@@ -10,7 +10,7 @@ pub(super) struct Scope {
 }
 
 /// Actions exchange markup and data instructions, never executable response code.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Fragment {
     pub mode: RenderMode,
     pub title: Option<String>,
@@ -165,7 +165,7 @@ impl Fragment {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct Client {
     pub stores: BTreeMap<String, (Value, Option<usize>)>,
     pub inspect: bool,

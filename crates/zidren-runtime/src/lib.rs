@@ -127,6 +127,7 @@ pub enum Op {
     },
     /// An empty name selects the default slot.
     Slot(String, Vec<Op>),
+    Boundary(Vec<Op>, Vec<Op>),
     If(Expr, Vec<Op>, Vec<Op>),
     Each {
         list: Expr,
@@ -992,6 +993,38 @@ impl Frame<'_, '_> {
                     out.push_str(&attribute("value", value)?);
                     if selected {
                         out.push_str(" checked");
+                    }
+                }
+                Op::Boundary(body, fallback) => {
+                    // A failed subtree must not leave bindings, stores or partial HTML behind.
+                    let snapshot = self.client.clone();
+                    let mut content = Markup::default();
+                    match self.run(body, &mut scope.clone(), &mut content) {
+                        Err(_) => {
+                            *self.client = snapshot;
+                            self.run(fallback, &mut scope.clone(), markup)?;
+                        }
+                        Ok(()) if mode == RenderMode::Server => markup.append(&content),
+                        Ok(()) => {
+                            let mut backup = Markup::default();
+                            // Build the inert fallback separately. Errors in an unused
+                            // fallback must not replace a healthy component.
+                            let saved = self.client.clone();
+                            self.client.fragment.mode = RenderMode::Server;
+                            let result = self.run(fallback, &mut scope.clone(), &mut backup);
+                            *self.client = saved;
+                            if result.is_err() {
+                                markup.append(&content);
+                            } else {
+                                markup
+                                    .html
+                                    .push_str("<zidren-boundary><template data-zidren-fallback>");
+                                markup.append(&backup);
+                                markup.html.push_str("</template>");
+                                markup.append(&content);
+                                markup.html.push_str("</zidren-boundary>");
+                            }
+                        }
                     }
                 }
                 Op::If(..) => {
