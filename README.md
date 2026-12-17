@@ -102,6 +102,8 @@ zidren make component ProjectRow
 zidren make mail welcome
 zidren make migration create_projects
 zidren make migration create_books --orm
+zidren make test projects
+zidren test
 zidren ui list
 zidren ui add Panel Button Switch
 zidren check
@@ -109,6 +111,10 @@ zidren build
 ```
 
 The generators preserve existing files. Edit the new SQL migration before starting development or applying it with `zidren db migrate`.
+
+## Test an application
+
+Run `zidren test` in a project or `zidren test --watch` while editing. New projects include Rust tests in `tests/`. See [testing](docs/testing.md) for HTTP assertions, isolated SQLite databases, forms, sessions and email previews.
 
 ## Build and run
 
