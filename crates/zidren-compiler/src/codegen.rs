@@ -111,6 +111,9 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
             Op::Attr(k, e) => format!("Op::Attr({},{})", string(k), expr(e)),
             Op::State(k, e) => format!("Op::State({},{})", string(k), expr(e)),
             Op::Poll(k, interval) => format!("Op::Poll({},{interval})", string(k)),
+            Op::Live(k, path, socket) => {
+                format!("Op::Live({},{},{socket})", string(k), string(path))
+            }
             Op::Http(k) => format!("Op::Http({})", string(k)),
             Op::ReactiveResource(k, path, inputs, ttl, debounce) => format!(
                 "Op::ReactiveResource({},{},vec![{}],{ttl},{debounce})",

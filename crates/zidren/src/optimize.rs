@@ -141,6 +141,9 @@ fn runtime_features(active: &dyn Fn(fn(&zidren_runtime::Op) -> bool) -> bool) ->
             "const enablePolling = false;",
         );
     }
+    if !active(|op| matches!(op, Op::Live(..))) {
+        source = source.replace("const enableLive = true;", "const enableLive = false;");
+    }
     if !active(|op| matches!(op, Op::Http(..))) {
         source = source.replace("const enableHttp = true;", "const enableHttp = false;");
     }

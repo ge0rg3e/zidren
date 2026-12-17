@@ -76,7 +76,7 @@ fn paths(site: &Site, configured: Vec<String>) -> Result<BTreeSet<String>> {
 fn needs_server(site: &Site, name: &str) -> bool {
     optimize::uses(&site.templates[name], |op| match op {
         Op::Attr(key, _) => key == "data-zidren-action",
-        Op::Resource(_, _, true, _) => true,
+        Op::Resource(_, _, true, _) | Op::Live(..) => true,
         Op::Component(child, ..) => needs_server(site, child),
         _ => false,
     })
@@ -165,7 +165,7 @@ fn prepare(root: &Path) -> Result<Site> {
             ensure!(
                 !needs_server(&site, route)
                     && !layouts.iter().any(|name| needs_server(&site, name)),
-                "Server actions on {route} require a running server. Use zidren build"
+                "Server actions or realtime bindings on {route} require a running server. Use zidren build"
             );
         }
     }

@@ -2,6 +2,7 @@ let queue, navigateAfterAction, listeners, state = new Map();
 const enableGroups = true;
 const enableLists = true;
 const enableResources = true;
+const enableLive = true;
 const enablePolling = true;
 const enableHttp = true;
 const enableAwait = true;
@@ -295,16 +296,20 @@ function mount(program, reset = false, navigation = false, root = document) {
     });
     run();
   }
+  function stateKey(id) {
+    const [kind, key] = program[id];
+    return kind === "resource" || (enableLive && kind === "live") ? id : key;
+  }
   function get(id) {
     if (active) {
       const group = subscribers[id] ??= new Set();
       if (!group.has(active)) active.groups.push(group);
       group.add(active);
     }
-    return state.get(program[id][0] === "resource" ? id : program[id][1]);
+    return state.get(stateKey(id));
   }
   function set(id, next) {
-    const key = program[id][0] === "resource" ? id : program[id][1];
+    const key = stateKey(id);
     if (state.get(key) === next) return;
     state.set(key, next);
     subscribers[id]?.forEach(effect => dirty.add(effect));
@@ -484,9 +489,71 @@ function mount(program, reset = false, navigation = false, root = document) {
     }
     flush();
   }
+  const sockets = enableLive && new Map();
+  function connect(id, path, socket) {
+    let source, timer, retries = 0;
+    const update = changes => {
+      if (signal.aborted) return;
+      set(id, {...state.get(id), ...changes});
+      flush();
+    };
+    function stop() {
+      clearTimeout(timer);
+      sockets.delete(id);
+      const old = source;
+      source = null;
+      old?.close();
+    }
+    function open() {
+      if (signal.aborted || source) return;
+      const url = new URL(path, location.origin);
+      if (socket) url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      const client = source = socket ? new WebSocket(url) : new EventSource(url);
+      client.onopen = () => {
+        if (client !== source) return;
+        retries = 0;
+        if (socket) sockets.set(id, client);
+        update({connected:true,loading:false,error:""});
+      };
+      client.onmessage = event => {
+        if (client === source) update({data:event.data});
+      };
+      const retry = () => {
+        if (client !== source) return;
+        stop();
+        timer = setTimeout(open, Math.min(30000, 500 * 2 ** retries++));
+        update({connected:false,loading:true,error:"Connection lost"});
+      };
+      if (socket) client.onclose = retry;
+      else client.onerror = () => {
+        if (client !== source) return;
+        // EventSource handles transient errors and Last-Event-ID itself.
+        if (client.readyState === EventSource.CLOSED) {
+          stop();
+          update({connected:false,loading:false,error:"Stream closed"});
+        } else update({connected:false,loading:true,error:"Connection lost"});
+      };
+    }
+    signal.addEventListener("abort",stop,{once:true});
+    addEventListener("pagehide",stop,{signal});
+    addEventListener("pageshow",event => {
+      if (event.persisted) {
+        update({connected:false,loading:true});
+        open();
+      }
+    },{signal});
+    open();
+  }
   function run(body, assign, read) {
     for (const [id, expr] of body) {
-      if (enableResources && expr[0] === "invoke") {
+      if (enableLive && expr[0] === "invoke" && expr[1] === "send") {
+        const socket = sockets.get(id);
+        if (!socket || socket.readyState !== WebSocket.OPEN) {
+          set(id,{...state.get(id),error:"Socket is not connected"});
+          return;
+        }
+        socket.send(String(read(expr[2][0][1])));
+      } else if (enableResources && expr[0] === "invoke") {
         const input = Object.fromEntries(expr[2].map(([key,value]) => [key,read(value)]));
         request(id, expr[1], input);
       } else assign(id, read(expr));
@@ -672,9 +739,13 @@ function mount(program, reset = false, navigation = false, root = document) {
       if (kind === "resource") state.set(id,initial);
     });
   }
+  if (enableLive) program.forEach(([kind,,initial], id) => {
+    if (kind === "live") state.set(id,initial);
+  });
   attach(root.querySelectorAll("[data-zidren-b]"));
   const read = evaluator(program,get);
   program.forEach(([kind, key, body, write], id) => {
+    if (enableLive && kind === "live") connect(id,key,write);
     if (enableResources && kind === "resource" && !write) {
       if (enableDynamicUrls && program[id][6]?.length) {
         let changed = false;

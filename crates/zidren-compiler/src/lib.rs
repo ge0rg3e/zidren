@@ -347,6 +347,8 @@ struct Children<'a> {
 }
 
 enum RequestKind {
+    WebSocket,
+    Events,
     Resource,
     Server,
     Http(String),
@@ -507,7 +509,10 @@ impl<'s> Parser<'s> {
                 let key = key.strip_prefix("mut ").unwrap_or(key).trim();
                 let value = val.trim();
                 if let Some((kind, args)) = value.split_once('(')
-                    && matches!(kind, "store" | "context" | "resource" | "server" | "http")
+                    && matches!(
+                        kind,
+                        "store" | "context" | "resource" | "server" | "http" | "websocket" | "sse"
+                    )
                 {
                     if kind == "http" {
                         if mutable {
@@ -572,9 +577,25 @@ impl<'s> Parser<'s> {
                             return Err(self.error("Use let with a local application API path"));
                         }
                         if rest.is_some() || path.contains(['{', '}']) {
-                            return Err(self.error("Use server with a fixed path and no options"));
+                            return Err(
+                                self.error(format!("Use {kind} with a fixed path and no options"))
+                            );
                         }
                         self.bind(key)?;
+                        if kind == "websocket" || kind == "sse" {
+                            let socket = kind == "websocket";
+                            self.requests.insert(
+                                key.into(),
+                                if socket {
+                                    RequestKind::WebSocket
+                                } else {
+                                    RequestKind::Events
+                                },
+                            );
+                            ops.push(Op::Live(key.into(), path, socket));
+                            self.pos += line.len();
+                            continue;
+                        }
                         self.types
                             .server(key, &path)
                             .map_err(|message| self.error(message))?;
@@ -630,6 +651,21 @@ impl<'s> Parser<'s> {
                         .http_call(base, method)
                         .map_err(|e| self.at_source(line, e.to_string()))?;
                     body.push((target.into(), call));
+                    continue;
+                }
+                if matches!(kind, RequestKind::Events) {
+                    return Err(self.error("SSE is read-only"));
+                }
+                if matches!(kind, RequestKind::WebSocket) {
+                    let value = method
+                        .strip_prefix("send(")
+                        .and_then(|s| s.strip_suffix(')'))
+                        .ok_or_else(|| self.error("Expected .send(message)"))?;
+                    let expr = self.expr(value.trim())?;
+                    body.push((
+                        target.into(),
+                        Expr::Invoke("send".into(), vec![("message".into(), expr)]),
+                    ));
                     continue;
                 }
                 let mut args = vec![];
@@ -817,7 +853,10 @@ impl<'s> Parser<'s> {
                     out.push(self.conditional(cond, depth, root)?);
                 } else if let Some(name) = raw.strip_prefix("#await ") {
                     let name = name.trim();
-                    if !self.requests.contains_key(name) {
+                    if !matches!(
+                        self.requests.get(name),
+                        Some(RequestKind::Http(_) | RequestKind::Server | RequestKind::Resource)
+                    ) {
                         return Err(
                             self.error("Expected a resource, server or HTTP binding in {#await}")
                         );

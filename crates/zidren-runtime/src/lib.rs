@@ -106,6 +106,7 @@ pub enum Op {
     Shared(String, String, bool, Option<Expr>),
     Resource(String, String, bool, u32),
     Http(String),
+    Live(String, String, bool),
     ReactiveResource(String, String, Vec<Expr>, u32, u32),
     Poll(String, u32),
     Hook(String, Bindings),
@@ -841,6 +842,23 @@ impl Frame<'_, '_> {
                         let id = scope.refs.get(k).ok_or("Missing resource for polling")?;
                         self.client.push(serde_json::json!(["poll", id, interval]));
                     }
+                }
+                Op::Live(k, path, socket) => {
+                    if self.client.prototype {
+                        return Err("Declare realtime connections outside a reactive list".into());
+                    }
+                    if mode == RenderMode::Server {
+                        return Err("Realtime bindings require hybrid or client rendering".into());
+                    }
+                    let initial =
+                        serde_json::json!({"connected":false,"loading":true,"error":"","data":""});
+                    scope
+                        .values
+                        .insert(k.clone(), Value::try_from(initial.clone())?);
+                    let id = self
+                        .client
+                        .push(serde_json::json!(["live", path, initial, socket]));
+                    scope.refs.insert(k.clone(), id);
                 }
                 Op::Resource(k, ..) | Op::ReactiveResource(k, ..) | Op::Http(k) => {
                     let (path, write, ttl) = match op {

@@ -229,3 +229,29 @@ fn await_names_are_scoped_and_branches_are_ordered() {
     assert_eq!(locals.len(), 1);
     assert_eq!(locals[0].name, "err");
 }
+
+#[test]
+fn realtime_bindings_have_fixed_local_paths_and_only_sockets_can_send() {
+    let source = r#"<script>
+      let chat = websocket("/socket")
+      let feed = sse("/feed")
+      let mut message = ""
+    </script>
+    <button onclick={() => chat.send(message)} disabled={!chat.connected}>Send</button>
+    <p>{feed.data}</p>"#;
+    let unit = compile("page", source, &Signatures::new()).unwrap();
+    let code = zidren_compiler::codegen::emit(&unit.ops);
+    assert_eq!(code.matches("Op::Live(").count(), 2);
+    for invalid in [
+        source.replace("chat.send", "feed.send"),
+        source.replace("chat.send", "chat.load"),
+        source.replace("/socket", "//other.test/socket"),
+        source.replace("/feed", "/_zidren/events"),
+        source.replace("let chat", "let mut chat"),
+    ] {
+        assert!(
+            compile("page", &invalid, &Signatures::new()).is_err(),
+            "{invalid}"
+        );
+    }
+}
