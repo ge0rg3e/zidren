@@ -1,0 +1,44 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Set up Rust
+        run: rustup default stable
+      - name: Test release tooling
+        run: python -m unittest discover -s tests -p test_release.py
+      - name: Test workspace
+        run: cargo test --workspace --locked
+      - name: Build CLI from this checkout
+        run: |
+          cargo build --locked -p zidren
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - name: Test CLI, environment files and static export
+        run: python tests/tools.py
+      - name: Test standalone app startup
+        run: python tests/standalone_env.py
+      - name: Test development and static pages in Chromium
+        run: |
+          python -m pip install "playwright>=1.50,<2"
+          python -m playwright install --with-deps chromium
+          python tests/islands.py
