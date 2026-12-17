@@ -246,6 +246,12 @@ Zidren collects the CSS of the current route, its layouts and every component th
 
 A `:global(...)` selector can affect the whole document while its template is in use. Put application-wide rules in `app/routes/layout.zidren`. The custom `404.zidren` and `500.zidren` pages use their own CSS and the root layout.
 
+## Inline global CSS
+
+Put shared rules or compiled Tailwind CSS in `app/global.css`. Zidren inserts this CSS before the route's scoped rules in a single `<style>` block in the document head. Remove any stylesheet link for the same file. Each page carries the CSS, so the browser can render it without a separate stylesheet request.
+
+Use root-relative URLs such as `url(/inter.woff2)` for assets in `public/`. Relative URLs in inline styles resolve against the page URL. Run your own CSS generator first if you use Tailwind directives. Zidren expects finished CSS and minifies it for production.
+
 ## Client state
 
 ```svelte

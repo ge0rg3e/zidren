@@ -272,7 +272,7 @@ pub fn frontend(dir: &Path, site: &Site, native: bool, src: &mut String) -> Resu
             let url = s.trim_start_matches(['\'', '"']);
             !url.starts_with('/') && !url.starts_with("https:") && !url.starts_with("data:")
         });
-        if relative {
+        if relative || !site.styles.is_empty() {
             ensure!(
                 !output.to_ascii_lowercase().contains("</style"),
                 "Unsafe inline style"

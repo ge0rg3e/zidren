@@ -70,6 +70,7 @@ fn static_build_expands_locales_and_dynamic_routes_and_replaces_stale_files() {
     write(root, "app/locales/en.toml", "title='Books'");
     write(root, "app/locales/ro.toml", "title='Carti'");
     write(root, "public/hello.txt", "hello");
+    write(root, "app/global.css", "body { display: grid; }");
     write(root, "dist/keep", "native");
     let args = ["build", "--static"];
     let build = run(root, &args);
@@ -81,6 +82,8 @@ fn static_build_expands_locales_and_dynamic_routes_and_replaces_stale_files() {
     let site = root.join("dist/static");
     let ro = fs::read_to_string(site.join("ro/index.html")).unwrap();
     assert!(ro.contains("lang=\"ro\"") && ro.contains("<title>Carti</title>"));
+    assert!(ro.contains("<style>body{display:grid}</style></head>"));
+    assert!(!ro.contains("rel=\"stylesheet\""));
     assert!(!ro.contains("<script") && !site.join("_zidren").exists());
     assert!(site.join("en/index.html").exists());
     let item = fs::read_to_string(site.join("items/42/index.html")).unwrap();

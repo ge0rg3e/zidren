@@ -165,6 +165,14 @@ pub fn load(root: &Path) -> Result<Site> {
         navigation: config.navigation,
         ..Site::default()
     };
+    let global = root.join("app/global.css");
+    if global.try_exists()? {
+        site.styles = fs::read_to_string(&global).context("Cannot read app/global.css")?;
+        ensure!(
+            !site.styles.to_ascii_lowercase().contains("</style"),
+            "Unsafe closing style tag in app/global.css"
+        );
+    }
     for path in files(&root.join("app/locales"))? {
         if path.extension().is_none_or(|s| s != "toml") {
             continue;
@@ -419,8 +427,11 @@ pub fn load(root: &Path) -> Result<Site> {
                 }
             }
         }
-        let styles: String = used.into_iter().map(|name| css[name].as_str()).collect();
+        let mut styles: String = used.into_iter().map(|name| css[name].as_str()).collect();
         if !styles.is_empty() {
+            if !site.styles.is_empty() {
+                styles = format!("{}\n{styles}", site.styles);
+            }
             site.route_styles.insert(path.clone(), styles);
         }
         site.layouts.insert(path.clone(), layouts);
@@ -504,6 +515,7 @@ fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
                 if !event.kind.is_access()
                     && event.paths.iter().any(|p| {
                         p.ends_with("zidren.toml")
+                            || p.ends_with("app/global.css")
                             || p.starts_with(root_locales.as_path())
                             || p.starts_with(&images)
                             || p.extension().is_some_and(|s| s == "zidren")
