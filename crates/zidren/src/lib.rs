@@ -2,7 +2,8 @@ mod build;
 mod optimize;
 mod project;
 pub use build::{
-    Mode, backend, build, export, has_backend, release, state_driver, test, uses_database,
+    Mode, backend, browser_test, build, export, has_backend, release, state_driver, test,
+    uses_database,
 };
 pub use project::{Config, StateDriver, config, live, load};
 pub use zidren_runtime as runtime;

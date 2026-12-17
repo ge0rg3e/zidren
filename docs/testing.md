@@ -54,3 +54,22 @@ Use `app.request("POST", "/api/tasks", &[("Content-Type", "application/json")], 
 Each `TestApp::new()` starts a separate server on a temporary loopback port. It copies project sources and public files into a temporary working directory. Database applications run migrations against local SQLite. Redis state uses memory during tests. Persistent workers stay off. Memory jobs can still run in the server. Zidren mail goes to a private preview inbox accessible with `app.mail()`. Use `app.root()` for temporary fixtures. Dropping the client stops its server and removes its workspace, including on panic with standard unwinding.
 
 The runner removes inherited `ZIDREN_*` settings from Cargo's environment and starts the application with a small environment. Rust tests and custom handlers still run as ordinary local code with access to the filesystem and network. Replace external integrations in your own application code where needed.
+
+## Browser tests
+
+Install Chromium with Python Playwright. Set `PYTHON` to an interpreter path if needed.
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+zidren test --browser
+```
+
+Save a script in `tests/browser/home.py`. Each Python file runs once in its own headless Chromium and isolated test server. Zidren supplies `page`, `base_url` and Playwright's `expect`. Assertions and uncaught page errors fail the test.
+
+```python
+page.goto("/")
+expect(page.locator("h1")).to_contain_text("Hello")
+```
+
+Use `zidren test --browser home` to filter by filename, `--list` for discovery, or `--watch` to rerun on edits. Keep shared helpers in files starting with an underscore. Browser tests run trusted project code and can access the network.

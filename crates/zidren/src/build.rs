@@ -188,7 +188,71 @@ pub fn test(root: &Path, filter: Option<&str>, list: bool) -> Result<()> {
         count > 0,
         "No Rust tests in tests/. Run zidren make test home"
     );
-    let dir = generate(&root, &site, 0, Mode::Dev, Some(&suite), None)?;
+    run_suite(&root, &site, &suite, filter, list)
+}
+
+pub fn browser_test(root: &Path, filter: Option<&str>, list: bool) -> Result<()> {
+    let root = root.canonicalize()?;
+    let site = super::load(&root)?;
+    let folder = root.join("tests/browser");
+    let mut suite = String::from(include_str!("testing.rs"));
+    suite.push_str(
+        r#"
+fn run_browser(path: &str, runner: &str) {
+    let app = TestApp::new();
+    let default = if cfg!(windows) { "python" } else { "python3" };
+    let status = Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| default.into()))
+        .args(["-B", "-c", runner, path, &app.origin])
+        .status().expect("Start Python with Playwright installed");
+    assert!(status.success(), "Browser test {path} failed");
+}
+"#,
+    );
+    let mut names = Vec::new();
+    for path in files(&folder)? {
+        if path.parent() != Some(&folder) || path.extension().is_none_or(|s| s != "py") {
+            continue;
+        }
+        let name = path
+            .file_stem()
+            .and_then(|v| v.to_str())
+            .context("Expected UTF-8 test name")?;
+        if name.starts_with('_') || filter.is_some_and(|s| !name.contains(s)) {
+            continue;
+        }
+        ensure!(
+            name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'),
+            "Invalid browser test filename: {name}"
+        );
+        names.push(name.to_owned());
+        writeln!(
+            suite,
+            "#[test] fn browser_{name}() {{ run_browser({file:?}, {runner:?}); }}",
+            runner = include_str!("browser.py"),
+            file = path.to_str().context("Expected UTF-8 test path")?
+        )?;
+    }
+    ensure!(
+        !names.is_empty(),
+        "No matching Playwright tests in tests/browser/*.py"
+    );
+    if list {
+        for name in names {
+            println!("{name}");
+        }
+        return Ok(());
+    }
+    run_suite(&root, &site, &suite, None, false)
+}
+
+fn run_suite(
+    root: &Path,
+    site: &Site,
+    suite: &str,
+    filter: Option<&str>,
+    list: bool,
+) -> Result<()> {
+    let dir = generate(root, site, 0, Mode::Dev, Some(suite), None)?;
     let mut cargo = Command::new("cargo");
     cargo
         .current_dir(dir)

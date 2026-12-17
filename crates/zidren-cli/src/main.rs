@@ -38,6 +38,9 @@ enum Action {
     Build,
     /// Run application tests from tests/*.rs.
     Test {
+        /// Run Python Playwright tests from tests/browser using Chromium.
+        #[arg(long)]
+        browser: bool,
         /// Match a substring of the file or test name.
         filter: Option<String>,
         /// Print test names without running them.
@@ -340,9 +343,12 @@ async fn main() -> Result<()> {
             filter,
             list,
             watch,
+            browser,
         } => {
             if watch {
-                dev::watch_tests(&root, filter.as_deref())?;
+                dev::watch_tests(&root, filter.as_deref(), browser)?;
+            } else if browser {
+                zidren::browser_test(&root, filter.as_deref(), list)?;
             } else {
                 zidren::test(&root, filter.as_deref(), list)?;
             }

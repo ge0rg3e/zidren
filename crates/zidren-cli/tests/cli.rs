@@ -671,3 +671,17 @@ fn route_groups_preserve_physical_layouts_and_reject_collisions() {
     );
     assert!(zidren::load(root).is_err());
 }
+
+#[test]
+fn browser_discovery_filters_without_starting_chromium() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    write(root, "zidren.toml", "name='Browser'");
+    write(root, "app/routes/page.zidren", "<p>Ready</p>");
+    write(root, "tests/browser/_shared.py", "raise Exception()");
+    write(root, "tests/browser/home.py", "raise Exception()");
+    let out = run(root, &["test", "--browser", "--list"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "home");
+    assert!(!run(root, &["test", "--browser", "other"]).status.success());
+}

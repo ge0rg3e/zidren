@@ -25,6 +25,7 @@ fn snapshot(root: &Path, templates: bool, tests: bool) -> Vec<(PathBuf, SystemTi
         {
             let p = entry.path();
             if entry.file_type().is_file()
+                && !p.components().any(|part| part.as_os_str() == "__pycache__")
                 && (tests
                     || p.ends_with("zidren.toml")
                     || matches!(p.extension().and_then(|v| v.to_str()), Some("rs" | "sql"))
@@ -42,12 +43,17 @@ fn snapshot(root: &Path, templates: bool, tests: bool) -> Vec<(PathBuf, SystemTi
     files
 }
 
-pub fn watch_tests(root: &Path, filter: Option<&str>) -> Result<()> {
+pub fn watch_tests(root: &Path, filter: Option<&str>, browser: bool) -> Result<()> {
     zidren::config(root)?;
     let snapshot = || snapshot(root, true, true);
     loop {
         let before = snapshot();
-        if let Err(error) = zidren::test(root, filter, false) {
+        let run = if browser {
+            zidren::browser_test
+        } else {
+            zidren::test
+        };
+        if let Err(error) = run(root, filter, false) {
             eprintln!("{error:#}");
         }
         eprintln!("Watching for changes. Press Ctrl+C to stop.");
