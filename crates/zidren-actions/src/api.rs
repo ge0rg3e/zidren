@@ -13,11 +13,25 @@ fn encode(value: impl serde::Serialize) -> Result<String> {
 /// One file's JSON handlers, registered by the application generator.
 #[derive(Default)]
 pub struct Api {
+    #[cfg(feature = "websocket")]
+    pub(super) socket: Option<fn(&Context) -> Result<Socket>>,
+    pub(super) streaming: Option<fn(&Context) -> Result<Stream>>,
     methods: BTreeMap<&'static str, Handler>,
     #[cfg(feature = "database")]
     webhook: Option<StripeWebhook>,
 }
 impl Api {
+    #[cfg(feature = "websocket")]
+    pub fn websocket(mut self, handler: fn(&Context) -> Result<Socket>) -> Self {
+        self.socket = Some(handler);
+        self
+    }
+
+    pub fn stream(mut self, handler: fn(&Context) -> Result<Stream>) -> Self {
+        self.streaming = Some(handler);
+        self
+    }
+
     #[cfg(feature = "database")]
     pub fn stripe_webhook(mut self, handler: StripeWebhook) -> Self {
         self.webhook = Some(handler);
@@ -118,6 +132,13 @@ impl Api {
             #[cfg(feature = "database")]
             if self.webhook.is_some() {
                 allowed.push("POST");
+            }
+            #[cfg(feature = "websocket")]
+            if self.socket.is_some() {
+                allowed.push("GET");
+            }
+            if self.streaming.is_some() {
+                allowed.push("GET");
             }
             if self.methods.contains_key("GET") {
                 allowed.push("HEAD");

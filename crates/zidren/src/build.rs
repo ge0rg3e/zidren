@@ -127,6 +127,9 @@ fn state_config(root: &Path, site: &Site) -> Result<(StateDriver, bool)> {
                         | "patch"
                         | "delete"
                         | "call"
+                        | "websocket"
+                        | "sse"
+                        | "stream"
                         | "action"
                         | "load"
                         | "handle"
@@ -344,6 +347,22 @@ fn generate(
 ) -> Result<PathBuf> {
     let root = root.canonicalize()?;
     let servers = handlers(&root)?;
+    let modules = servers
+        .iter()
+        .map(|path| {
+            syn::parse_file(&fs::read_to_string(path)?).with_context(|| path.display().to_string())
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let defines = |module: &syn::File, name: &str| {
+        module.items.iter().any(|item| {
+            matches!(item, syn::Item::Fn(f)
+            if f.sig.ident == name && !matches!(f.vis, syn::Visibility::Inherited))
+        })
+    };
+    let websocket = servers
+        .iter()
+        .zip(&modules)
+        .any(|(path, module)| path.ends_with("api.rs") && defines(module, "websocket"));
     let middleware = root.join("app/middleware.rs");
     let jobs = root.join("app/jobs.rs");
     let schedule = root.join("app/schedule.rs");
@@ -403,13 +422,17 @@ path="zidren-actions"
 default-features=false
 "#,
         );
-        let features = match (database, driver) {
-            (true, StateDriver::Redis) => "[\"database\", \"redis\"]",
-            (true, _) => "[\"database\"]",
-            (false, StateDriver::Redis) => "[\"redis\"]",
-            _ => "[]",
-        };
-        writeln!(manifest, "features={features}")?;
+        let mut features = Vec::new();
+        if database {
+            features.push("database");
+        }
+        if driver == StateDriver::Redis {
+            features.push("redis");
+        }
+        if websocket {
+            features.push("websocket");
+        }
+        writeln!(manifest, "features={features:?}")?;
         if database {
             manifest.push_str(
                 r#"[dependencies.sqlx]
@@ -561,6 +584,10 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
     }
     if native {
         bundle!("zidren-actions");
+        write(
+            &dir.join("zidren-actions/src/channel.rs"),
+            include_str!("../../zidren-actions/src/channel.rs"),
+        )?;
         write(
             &dir.join("zidren-actions/src/cache.rs"),
             include_str!("../../zidren-actions/src/cache.rs"),
@@ -1015,18 +1042,12 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
                 .to_string_lossy()
                 .replace('\\', "/");
             let route = super::project::public_route(&relative)?;
-            let module = syn::parse_file(&fs::read_to_string(path)?)
-                .with_context(|| path.display().to_string())?;
-            let defines = |name: &str| {
-                module
-                    .items
-                    .iter()
-                    .any(|item| matches!(item,syn::Item::Fn(f) if f.sig.ident==name && !matches!(f.vis, syn::Visibility::Inherited)))
-            };
+            let module = &modules[i];
+            let defines = |name| defines(module, name);
             if path.ends_with("api.rs") {
                 let mut api = String::from("zidren_actions::Api::default()");
                 let mut found = false;
-                if let Some(input) = zidren_compiler::server_arguments(&module)
+                if let Some(input) = zidren_compiler::server_arguments(module)
                     .with_context(|| path.display().to_string())?
                 {
                     let count = input.len();
@@ -1049,6 +1070,25 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
                         found = true;
                     }
                 }
+                let mut reads = ["get", "websocket", "sse", "stream"]
+                    .into_iter()
+                    .filter(|method| defines(method));
+                if let Some(method) = reads.next() {
+                    ensure!(
+                        reads.next().is_none(),
+                        "{} can only define one GET handler (get, websocket, sse or stream)",
+                        path.display()
+                    );
+                    if method != "get" {
+                        let setter = if method == "websocket" {
+                            "websocket"
+                        } else {
+                            "stream"
+                        };
+                        write!(api, ".{setter}(page{i}::{method})")?;
+                        found = true;
+                    }
+                }
                 if defines("webhook") {
                     ensure!(
                         !defines("call") && !defines("post"),
@@ -1060,7 +1100,7 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
                 }
                 ensure!(
                     found,
-                    "{} requires a public get, call, post, put, patch, delete or webhook function",
+                    "{} requires a public get, call, post, put, patch, delete, websocket, sse, stream or webhook function",
                     path.display()
                 );
                 writeln!(src, "apis.insert({route:?}.into(),{api});")?;

@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [features]
+websocket = ["axum/ws"]
 default = ["database"]
 database = ["dep:image", "dep:rusty-s3", "dep:rusqlite", "dep:sqlx", "dep:url", "dep:argon2", "dep:data-encoding", "dep:ring", "dep:subtle", "dep:qrcode", "dep:webauthn-rs", "dep:base64", "dep:reqwest"]
 redis = ["dep:redis", "dep:rustls"]

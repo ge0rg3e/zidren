@@ -1,5 +1,11 @@
 //! Native Rust loaders, form actions, SQLite and session authentication.
 mod api;
+mod channel;
+pub use axum::response::Response as Stream;
+pub use channel::Channel;
+#[cfg(feature = "websocket")]
+pub use channel::Socket;
+pub use zidren_server::stream_html;
 mod cache;
 pub use api::{Api, ApiRoutes};
 pub use cache::Cache;
@@ -70,7 +76,7 @@ pub use transient::{Context, serve_http};
 pub type HttpContext = Context;
 use axum::{
     Router,
-    body::{Body, Bytes, to_bytes},
+    body::{Bytes, to_bytes},
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::any,
@@ -236,6 +242,7 @@ impl App {
         headers: &HeaderMap,
         method: &Method,
         body: Payload,
+        #[cfg(feature = "websocket")] upgrade: Option<axum::extract::ws::WebSocketUpgrade>,
         dev: bool,
         peer: std::net::IpAddr,
     ) -> Result<Response> {
@@ -324,6 +331,20 @@ impl App {
         if let Some((route, params)) = &matched
             && let Some(api) = self.apis.get(*route)
         {
+            if method == Method::GET {
+                #[cfg(feature = "websocket")]
+                if let Some(handler) = api.socket {
+                    let Some(ws) = upgrade else {
+                        return Ok(StatusCode::UPGRADE_REQUIRED.into_response());
+                    };
+                    let ctx = start(route, params.clone(), false)?;
+                    return Ok(finish(handler(&ctx)?.upgrade(ws), &ctx, self.secure));
+                }
+                if let Some(handler) = api.streaming {
+                    let ctx = start(route, params.clone(), false)?;
+                    return Ok(finish(handler(&ctx)?, &ctx, self.secure));
+                }
+            }
             return Ok(
                 api.respond(method, headers, body.raw()?, self.secure, |write| {
                     start(route, params.clone(), write)
@@ -833,7 +854,7 @@ async fn listen(
                        uri: Uri,
                        method: Method,
                        headers: HeaderMap,
-                       body: Body| {
+                       request: axum::extract::Request| {
         let uploads = uploads.clone();
         let app = Arc::clone(&app);
         let limit = limit.clone();
@@ -870,6 +891,23 @@ async fn listen(
                 );
             }
             let route = decode(uri.path()).and_then(|path| site.resolve(&path).map(|(r, _)| r));
+            let (_parts, body) = request.into_parts();
+            #[cfg(feature = "websocket")]
+            let upgrade = if method == Method::GET
+                && route.is_some_and(|r| app.apis.get(r).is_some_and(|api| api.socket.is_some()))
+            {
+                use axum::extract::{FromRequestParts, ws::WebSocketUpgrade};
+                if !headers.contains_key(header::ORIGIN) || !same_origin(&headers, app.secure) {
+                    return StatusCode::FORBIDDEN.into_response();
+                }
+                let mut parts = _parts;
+                match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+                    Ok(ws) => Some(ws),
+                    Err(e) => return e.into_response(),
+                }
+            } else {
+                None
+            };
             let content = headers
                 .get(header::CONTENT_TYPE)
                 .and_then(|v| v.to_str().ok())
@@ -927,7 +965,17 @@ async fn listen(
             };
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                match app.handle(&site, &uri, &headers, &method, body, dev, peer.ip()) {
+                match app.handle(
+                    &site,
+                    &uri,
+                    &headers,
+                    &method,
+                    body,
+                    #[cfg(feature = "websocket")]
+                    upgrade,
+                    dev,
+                    peer.ip(),
+                ) {
                     Ok(response) => response,
                     Err(Error::RateLimited) => StatusCode::TOO_MANY_REQUESTS.into_response(),
                     Err(Error::Forbidden) => StatusCode::FORBIDDEN.into_response(),
