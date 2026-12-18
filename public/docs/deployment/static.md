@@ -13,6 +13,8 @@ Open [the guide](http://127.0.0.1:8080/guide/start/). Zidren writes the homepage
 
 ## Dynamic paths
 
+If new parameter values must work immediately after deployment, use [Vercel dynamic pages](/docs/serverless/vercel.md#dynamic-pages) or a native server. Static hosting serves only the generated files.
+
 With the [development build](/docs/installation.md#development-build), Zidren follows rendered links that start with `/` to discover dynamic pages. For example, an index linking to `/posts/hello` and `/posts/news` generates both pages for `app/routes/posts/[slug]/page.zidren`. Links from layouts, Markdown and rendered loops work too. The build skips external links, ignores queries and fragments, and visits each URL once. Discovery stops with an error above 10,000 discovered pages or 64 levels.
 
 Use `static.paths` for pages reachable only through client-side code or to restrict a route to specific URLs. An explicit list takes precedence for that route pattern. Other patterns can still be discovered automatically.

@@ -133,7 +133,16 @@ irm https://zidren.org/install.ps1 | iex
 
 Rerun the installer to update. To pin a release, set `ZIDREN_VERSION` without the leading `v`. If binaries are unavailable, build from source with `cargo install zidren --locked`.
 
-Run `zidren doctor` to check your setup. If your shell cannot find `zidren`, check that Cargo's bin directory is on your PATH.
+## Verify the installation
+
+```sh
+zidren --version
+zidren doctor
+```
+
+The installer uses `$CARGO_HOME/bin` or `~/.cargo/bin` by default. On Windows the default is `$HOME\.cargo\bin`. Add this directory to your PATH if the command is missing. A failed checksum check leaves the installed executable in place.
+
+The downloaded CLI can generate a site without compiling the CLI itself. Native applications and serverless Rust functions still need a Rust toolchain on the machine that builds them. With [GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) that machine is the runner. See [when Rust recompiles](/docs/serverless/vercel.md#when-rust-recompiles) for the cache rules.
 
 ## Development build
 
@@ -178,10 +187,10 @@ For code completion and diagnostics as you type, [configure your editor](/docs/e
 
 # Editor support
 
-Zed and VS Code use the same Rust language server. Install the CLI, then check that the editor's terminal can find the command.
+Zed and VS Code use the same Rust language server. [Install the CLI](/docs/installation.md#install-the-cli), then check that the editor's terminal can find the command.
 
 ```sh
-cargo install zidren
+zidren --version
 zidren lsp --help
 ```
 
@@ -267,7 +276,7 @@ render = "hybrid"
 | `[islands]` | Optional | [Defer interactive components](/docs/components.md#islands-and-deferred-javascript) on server pages |
 | `[plugins]` | Optional | Register [commands and build hooks](/docs/cli.md#command-plugins) |
 | `[seo]` | Optional | Set `site_url` and configure [social previews, the sitemap and robots.txt](/docs/seo.md) |
-| `static.paths` | `[]` | Concrete URLs for [static generation](/docs/deployment.md#dynamic-paths) of dynamic routes |
+| `static.paths` | `[]` | Concrete URLs to [prerender](/docs/deployment/static.md#dynamic-paths). The [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) can render other values on demand |
 | `navigation` | `true` | Set to `false` to use native links and GET forms throughout the project |
 
 See [navigation](/docs/navigation.md) for per-link and per-form overrides. A page may override [rendering](/docs/pages.md#rendering-modes) with `<zidren:options render="server" />`. That page uses native links and forms. Change the development address with `zidren dev --host 127.0.0.1 --port 3100`.
@@ -548,7 +557,7 @@ Both `canonical` and `image` accept a path starting with one slash or an absolut
 
 ## Sitemap and robots.txt
 
-The `sitemap` and `robots` switches are independent and both default to `false`. A generated `sitemap.xml` includes page routes, installed locales and concrete dynamic URLs listed in [static.paths](/docs/deployment.md#dynamic-paths). Static exports from the [development build](/docs/installation.md#development-build) also include dynamic URLs discovered from rendered links.
+The `sitemap` and `robots` switches are independent and both default to `false`. A generated `sitemap.xml` includes page routes, installed locales and concrete dynamic URLs listed in [static.paths](/docs/deployment.md#dynamic-paths). Static exports also include dynamic URLs discovered from rendered links. [Vercel request-time rendering](/docs/serverless/vercel.md#dynamic-pages) can serve more URLs than the sitemap lists. Requests do not change the sitemap.
 
 ```toml
 static.paths = ["/posts/hello", "/posts/second"]
@@ -597,6 +606,12 @@ Public files take precedence over dynamic routes. Duplicate patterns and static 
 Run `zidren check` to validate templates, references and route patterns. Value-dependent failures such as division by zero occur when the route renders. In development the browser shows the diagnostic. In production the error is logged and a generic or custom error page is returned.
 
 See [JSON API routes](/docs/api.md) to serve JSON from a route without a page. An API and a page cannot occupy the same pattern. Use [query parameters](/docs/navigation.md#url-filters) for optional filters.
+
+## Dynamic routes on serverless
+
+For `people/[name]/page.zidren`, the [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) passes the decoded segment to `params.name`. A new name can be served without a redeploy. A matching static file takes priority in prebuilt output. Static hosting needs concrete page URLs at build time.
+
+The generated serverless adapters accept [Rust JSON endpoints](/docs/serverless.md#rust-api) under `app/routes/api/`. Choose a [native server](/docs/deployment/native.md) for adjacent `server.rs` loaders, middleware or protected pages.
 
 ## Route groups
 
@@ -5714,7 +5729,14 @@ Choose a target based on where the application runs and whether requests need a 
 | [Native executable](/docs/deployment/native.md) | `zidren deploy` | `dist/zidren-app` or `dist/zidren-app.exe` |
 | [Static hosting](/docs/deployment/static.md) | `zidren build --static` | Public HTML and assets in `dist/static/` |
 
-For Vercel or Cloudflare Workers, see [Serverless deploy](/docs/serverless.md) for supported Rust APIs and limitations.
+## Serverless targets
+
+| Target | Build location | Page rendering |
+| --- | --- | --- |
+| [Vercel via GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) | GitHub runner with a cached executable | Static files and Rust rendering on demand |
+| [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) | Vercel on connected pushes | Static files and Rust rendering on demand |
+
+Use [local prebuilding](/docs/serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend) to prepare Vercel output on your own machine. Compare [feature support](/docs/serverless.md#what-changes-on-serverless) before choosing a provider.
 
 ## Build and run
 
@@ -5847,6 +5869,8 @@ Open [the guide](http://127.0.0.1:8080/guide/start/). Zidren writes the homepage
 
 ## Dynamic paths
 
+If new parameter values must work immediately after deployment, use [Vercel dynamic pages](/docs/serverless/vercel.md#dynamic-pages) or a native server. Static hosting serves only the generated files.
+
 With the [development build](/docs/installation.md#development-build), Zidren follows rendered links that start with `/` to discover dynamic pages. For example, an index linking to `/posts/hello` and `/posts/news` generates both pages for `app/routes/posts/[slug]/page.zidren`. Links from layouts, Markdown and rendered loops work too. The build skips external links, ignores queries and fragments, and visits each URL once. Discovery stops with an error above 10,000 discovered pages or 64 levels.
 
 Use `static.paths` for pages reachable only through client-side code or to restrict a route to specific URLs. An explicit list takes precedence for that route pattern. Other patterns can still be discovered automatically.
@@ -5869,24 +5893,37 @@ Before publishing, check the [canonical URLs and sitemap](/docs/seo.md#verify-th
 
 # Serverless deploy overview
 
-Zidren prerenders public pages and discovers Rust JSON handlers under `app/routes/api/`. [Vercel](/docs/serverless/vercel.md) runs them as a native Rust function. [Cloudflare](/docs/serverless/cloudflare.md) runs them as WebAssembly inside a Worker. Zidren generates the provider entry points. On Vercel, a dynamic page can also create a Rust function without an API route.
+Zidren builds public pages from your `.zidren` and Markdown sources. Add a Rust `api.rs` under `app/routes/api/` for a JSON endpoint. Zidren generates the provider entry point. You can use the Rust adapters without writing JavaScript.
+
+## Choose a target
+
+| Target | Pages | Backend |
+| --- | --- | --- |
+| [Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) | Static HTML and dynamic pages rendered on demand | GitHub builds and caches a Rust executable. Vercel runs it |
+| [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) | Static HTML and dynamic pages rendered on demand | Vercel builds and runs the Rust function |
+| [Static hosting](/docs/deployment/static.md) | Prerendered URLs | No function |
+| [Native server](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md) | Full server rendering and loaders | Zidren's native runtime and services |
+
+For a public profile at `/user/[id]`, choose the [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) when new IDs must work immediately. Choose static hosting when the set of URLs is known at build time. For a dashboard that uses Zidren sessions, protected pages and ORM queries in a loader, choose Docker or a native executable.
 
 ## What changes on serverless
 
+These limits apply to the standard generated adapters. A custom Rust backend supplies its own services and access checks.
+
 | Feature | Behavior |
 | --- | --- |
-| Layouts, Markdown, translations, SEO and custom 404 pages | Generated at build time. Rebuild to publish content changes. |
-| Dynamic routes | The Vercel Rust adapter renders new parameter values on demand. Cloudflare, JavaScript adapters and static exports require concrete paths from links or `static.paths`. |
-| Hybrid and client pages | Local state, events and browser requests work. Links load full pages. |
-| Request-time rendering | The Rust page fallback receives path parameters and query values. Prerendered HTML is shared across visitors and has no request query at build time. |
-| Rust APIs | Stateless JSON routes support path parameters, query strings, JSON bodies and validation. |
-| Rust loaders and middleware | The export rejects `server.rs` and `app/middleware.rs`. |
-| Authentication and protected pages | Built-in auth routes block export. Every generated file is public. Keep private data behind an authenticated API. |
-| Server actions, streaming, webhooks and realtime bindings | These require the Zidren server and block export. |
-| Jobs and schedules | The export rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker in the package. |
-| ORM, sessions, cache and private storage | The serverless context exposes only `params` and `query`. Use a native server for the built-in stateful services. |
+| Layouts, components, Markdown, translations and SEO | Available to rendered pages. Publish a new build to change their content |
+| Dynamic parameters | Vercel Rust renders new parameter values on demand. Static builds need concrete URLs from rendered links or `static.paths` |
+| Query values | Available during request-time rendering. Prerendered HTML is shared and has no request query at build time |
+| Browser interactivity | State, events and API requests work. Links load full pages |
+| Rust JSON APIs | Stateless handlers receive route parameters and query values. Writes support JSON decoding and validation |
+| Native loaders and middleware | The exporter rejects `server.rs` and `app/middleware.rs` |
+| Auth and protected pages | Built-in auth pages require the native server. Treat rendered pages as public |
+| ORM, sessions, cache, storage and email | The generated API context exposes `params` and `query`. Native service methods such as `ctx.mail()` are unavailable |
+| Native form actions, streaming, webhooks and realtime | Require a native server. JSON calls through `server()` are supported |
+| Jobs and schedules | The exporter rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker |
 
-Use the provider deployment command for API projects. The standalone `zidren build --static` command rejects Rust handlers. See [static site generation](/docs/deployment.md#static-site-generation) for path discovery and output rules. If the application depends on the Rust backend, choose a [native build](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md).
+Keep secrets in the provider's runtime environment. Anything in `public/` or rendered into HTML can reach the browser. A URL parameter identifies a requested value and cannot establish authorization.
 
 ## Rust API
 
@@ -5903,90 +5940,192 @@ pub fn get(ctx: &Context) -> Result<Data> {
 
 Open `/api/hello?name=Ada` to get `{"greeting":"Hello, Ada!"}`. You can also use `resource("/api/hello")` in a page. For writes, use `server()` with a typed `call` function or use a JSON handler named `post`, `put`, `patch` or `delete`. Zidren's browser runtime handles the CSRF token.
 
-Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. Shared modules in `app/lib.rs`, custom dependencies and database operations require a native server. Keep pages and public files outside `/api`. Projects that already supply `app/serverless.mjs` can keep it as an alternative to Rust routes.
+Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. Shared modules in `app/lib.rs`, custom dependencies and database operations require a native server. Keep pages and public files outside `/api`.
+
+## Build and publish
+
+Run `zidren deploy --target vercel` from the directory containing `zidren.toml`. This creates a local package. Use the [Vercel guide](/docs/serverless/vercel.md) to preview and publish it. The standalone `zidren build --static` command rejects Rust API handlers.
+
+For a handwritten JavaScript API, use `app/serverless.mjs` instead of Rust API routes. This option supports prerendered pages and the regular provider package. The Vercel prebuilt workflow requires a static site or the Rust adapter.
 
 # Vercel
 
-Zidren packages [Rust API routes](/docs/serverless.md#rust-api) as a native Vercel Function using `vercel_runtime`. Review the [serverless limitations](/docs/serverless.md#what-changes-on-serverless) before deployment.
+Choose where to build your application. All commands below start in the directory containing `zidren.toml`.
+
+| Workflow | Who builds the app | What publishes it |
+| --- | --- | --- |
+| [GitHub Actions](#deploy-directly-from-github-actions) | A GitHub Linux runner | Run **Deploy to Cloud** for preview or production |
+| [Vercel Git import](#import-a-git-repository-into-vercel) | Vercel | Push to a connected branch |
+| [Local prebuild](#prebuild-locally-and-reuse-the-rust-backend) | Your machine or CI runner | Run `vercel deploy --prebuilt` |
+
+Choose GitHub Actions to keep Rust compilation off Vercel. Vercel still runs the deployed function for API requests and dynamic pages. Check the [serverless feature table](/docs/serverless.md#what-changes-on-serverless) before choosing a target.
+
+## Deploy directly from GitHub Actions
+
+### 1. Prepare the project
+
+Create or select a Vercel project. You can leave its Git integration disconnected. In your Zidren project, run
+
+```sh
+zidren deploy --target vercel --init --prebuilt
+```
+
+Commit the application sources and both generated files to the default branch.
+
+| File | Purpose |
+| --- | --- |
+| `.github/workflows/zidren-vercel.yml` | Adds a manually triggered workflow using [Zidren Deploy Action](https://github.com/zidren-lab/deploy-action) |
+| `vercel.json` | Sets `git.deploymentEnabled` to `false` so a push cannot start a second Vercel build |
+
+The initializer expects a fresh configuration. Keep `app/`, `zidren.toml`, source assets and your lockfiles in Git. Leave `dist/`, `.zidren/`, `target/`, `.vercel/` and secrets out of Git. The runner generates the HTML and browser runtime from your pages. You do not need to export HTML into the repository.
+
+### 2. Configure credentials
+
+In GitHub, open **Settings → Secrets and variables → Actions** and add three repository secrets. You can also use GitHub environments named `preview` and `production` for separate credentials and approval rules.
+
+| Secret | Where to get the value |
+| --- | --- |
+| `VERCEL_TOKEN` | Create an access token in Vercel with access to the project |
+| `VERCEL_ORG_ID` | The ID of the team or account that owns the project |
+| `VERCEL_PROJECT_ID` | The project ID in Vercel project settings |
+
+You can also run `npx vercel link` locally and select the existing project. Read `orgId` and `projectId` from `.vercel/project.json`. The action takes these IDs from the secrets you supply, even when Git is disconnected.
+
+Configure runtime secrets in the matching Vercel environment. Keep them out of templates, public assets and build logs. The upload step receives the Vercel credentials. The build does not pull application secrets from Vercel.
+
+### 3. Publish a preview
+
+1. Open **Actions → Deploy to Cloud → Run workflow** on GitHub.
+2. Select a trusted branch or tag. Choose `preview`, the default target, then run the workflow.
+3. Open the deployment link in GitHub Environments. If Vercel prompts for access, sign in with an authorized account.
+4. To publish to the production domain, run the workflow with `production` and the tested ref.
+
+A push alone does not publish this workflow. The generated concurrency group cancels a running deployment when another starts. For a brand new Vercel project, check its initial production assignment before sharing the URL.
+
+## What gets built
+
+The action restores the CLI or downloads the selected Linux x64 binary from GitHub Releases and verifies its SHA-256 checksum. Use an action and CLI release that both support external page templates. The optional `zidren-version` input takes an exact version without a leading `v`. A missing binary or invalid checksum stops installation.
+
+The runner renders the frontend, prepares the Rust function if needed and uploads only [Vercel Build Output](https://vercel.com/docs/build-output-api/configuration) with `vercel deploy --prebuilt`.
+
+| Path inside `.vercel/output/` | Contents |
+| --- | --- |
+| `static/` | HTML, browser JavaScript, styles and public assets |
+| `config.json` | Rules for APIs, static files, dynamic pages and errors |
+| `functions/api.func/executable` | Linux x64 Rust executable, when a function is needed |
+| `functions/api.func/.vc-config.json` | Runtime details for Vercel |
+| `functions/api.func/zidren-templates.json` | Private page instructions, layouts, translations and styles loaded once per function instance |
+
+Keep the template bundle inside the function. Anything rendered into a response is visible to the visitor.
+
+## When Rust recompiles
+
+The action caches the CLI, Cargo build files and Rust executable separately. On an exact backend cache hit it skips Cargo and regenerates the UI, template bundle and routing rules. A warm cache with the same CLI and compatible build inputs gives the following behavior.
+
+| Change | Rust compilation |
+| --- | --- |
+| HTML text or Markdown | No |
+| CSS or public assets | No |
+| Zidren component or layout | No |
+| Dynamic page template | No |
+| New UI route with an existing Rust renderer | No. Zidren updates the routes and page data |
+| `api.rs` or other Rust source | Yes |
+| Cargo dependencies or lockfile | Yes |
+
+A static-only site needs no function. Adding its first dynamic route or Rust API requires an initial build. A different CLI version, toolchain, changed backend inputs or an unavailable cache can also trigger a build. Cargo may still reuse dependencies. GitHub runner minutes, cache storage and Vercel runtime usage are separate costs.
+
+Keep Rust build inputs outside frontend-only files such as `app/**/*.zidren`, CSS, Markdown and public assets. A Rust `include_str!` that reads one of these files would make it a backend dependency invisible to the action's cache key.
 
 ## Dynamic pages
 
-With the Rust adapter, save this page as `app/routes/user/[id]/page.zidren`.
+Save this as `app/routes/user/[id]/page.zidren`.
 
 ```html
 <h1>User {params.id}</h1>
+<p>Selected tab: {query.tab}</p>
 ```
 
-Deploy once and open `/user/42` or `/user/123`. The function renders new IDs at request time with the normal layouts, styles and bindings. You can still prerender frequently visited URLs with `static.paths`. In a prebuilt deployment, existing static files take priority over the Rust fallback.
+Deploy once and visit `/user/42?tab=activity` and `/user/123?tab=posts`. The Rust adapter matches the path and renders the page with the current parameters, query, layouts and components. No `api.rs` or list of IDs is required. The ID is URL input. Check record existence and access permissions in an authenticated backend before returning private data.
 
-The parameter comes from the URL. It does not establish that a user exists or authorize access to private data. Use an authenticated API for those checks. This adapter does not run `server.rs` loaders or middleware. The JavaScript adapter and static-only builds still need concrete URLs.
+To prerender selected URLs, put this setting before the first table in `zidren.toml`.
 
-With the prebuilt action, a deploy regenerates HTML, the private template bundle and route rules. The Rust function loads the bundle once per instance. Changing text, CSS, components, dynamic templates or UI routes reuses an existing cached executable. The first function build, a cache miss, changes to Rust handlers or changes to Cargo dependencies require compilation. A static-only site needs its first function when you add a dynamic route.
+```toml
+static.paths = ["/user/42"]
+```
 
-Keep `zidren-templates.json` inside the function package and outside `public/`. Use the matching CLI and action versions. For an existing Git import, refresh the generated Rust entry point, dependencies and rewrites before using dynamic pages. CLI 0.4.6 from crates.io predates this feature.
+In a prebuilt deployment, existing static files take priority over the dynamic page fallback. Now `/user/42` serves shared HTML generated without request query values. A new ID such as `/user/999` still renders on demand. Leave query-dependent pages out of prerendering and check which paths rendered links discover.
+
+Dynamic pages handle `GET` and `HEAD`. Rust JSON endpoints stay under `/api`. The adapter does not execute `server.rs` loaders, middleware or protected native page routes. See the [API example](/docs/serverless.md#rust-api).
 
 ## Import a Git repository into Vercel
 
-Run this once in the application directory, alongside `zidren.toml`. Add your Rust routes before initialization.
+Use this option for automatic builds on Vercel. Add your pages and Rust handlers first, then run
 
 ```sh
 zidren deploy --target vercel --init
 ```
 
-1. Commit and push `vercel.json` with your application. For Rust APIs, include the generated `Cargo.toml`, `api/index.rs` and your route files. Keep `dist/` out of Git.
-2. In Vercel, choose **Add New → Project** and import the repository. Set **Root Directory** to the folder containing `zidren.toml`.
-3. Choose **Other** for **Framework Preset**, leave command overrides disabled, add any environment variables and click **Deploy**.
+1. Commit and push `vercel.json` with the application. For Rust functions include the generated `Cargo.toml` and `api/index.rs`.
+2. In Vercel, choose **Add New → Project** and import the repository.
+3. Set **Root Directory** to the directory containing `zidren.toml`. Choose **Other** for **Framework Preset** and leave command overrides disabled.
+4. Configure environment variables and click **Deploy**.
 
-Vercel builds each connected push from source. The generated configuration installs Rust and the matching Zidren CLI from crates.io. For Rust routes it runs `zidren deploy --target vercel` and publishes `dist/vercel/public`. Static projects use `zidren build --static` and `dist/static`. Compiling the CLI can take several minutes. Update the version in `installCommand` when upgrading Zidren. The initializer checks static compatibility locally and refuses to replace existing configuration or API files.
+The generated install command downloads the matching Linux CLI and verifies its checksum. Static projects publish `dist/static/`. Rust projects publish `dist/vercel/public/` and compile a function on Vercel. The GitHub Actions cache does not apply to this workflow.
 
-The Git build requires a published CLI with the serverless adapter. For a development checkout ahead of the published CLI, use the local package below.
+### If the first deployment doesn't start
+
+If **Deployments** is empty after import, open the **⋯** menu beside the heading and choose **Create Deployment**. Enter the production branch, usually `main`, and confirm. See [manual deployments by branch or commit](https://vercel.com/changelog/manually-create-deployments-by-commit-or-branch-in-the-dashboard).
+
+## Prebuild locally and reuse the Rust backend
+
+For Rust functions, install the Linux x64 target once.
+
+```sh
+rustup target add x86_64-unknown-linux-musl
+```
+
+Linux x64 also needs a musl C compiler such as `musl-tools` on Ubuntu. On other hosts install Zig on your PATH and run `cargo install cargo-zigbuild --locked`. Static-only sites can skip the Rust target setup.
+
+```sh
+zidren deploy --target vercel --prebuilt
+cd dist/vercel-prebuilt
+npx vercel deploy --prebuilt
+```
+
+The Zidren command prepares the package locally. The Vercel command publishes a preview. Link the existing project when prompted. Add `--prod` to the last command to publish to production.
+
+Retain `.zidren/vercel-build/` for a source project or `target/zidren-vercel/` for a standalone Rust export. Cargo checks the inputs and can reuse the executable. Rust builds use two jobs by default. Set `CARGO_BUILD_JOBS=1` to limit parallel work. Share build caches only between trusted builds with compatible toolchains.
 
 ## Publish a local package
 
-For a Vercel preview, run
+To let Vercel compile your package, or when using the optional JavaScript adapter, run
 
 ```sh
 zidren deploy --target vercel
 cd dist/vercel
-npx vercel deploy
+npx vercel dev
 ```
 
-Select your existing project when prompted. Use `npx vercel dev` to test locally and `npx vercel deploy --prod` to publish to production. The package contains `public/`, `vercel.json` and, when enabled, Rust source files and a function in `api/index.rs`.
+Stop the local server and run `npx vercel deploy` for a preview or `npx vercel deploy --prod` for production. The package can contain Rust source and private templates. Publish through the provider CLI and keep only public assets in `public/`.
+
+## Verify the deployment
+
+1. Visit a static page, then open a dynamic URL directly in a new tab. Use an ID absent from the prerendered paths.
+2. If you added the example API, open `/api/hello?name=Ada`. Check for a JSON response and the expected greeting.
+3. Edit a dynamic template and run the same workflow again. Look for `Reused cached Rust function.` in the build log and check the new text at the same URL.
+
+| Symptom | What to check |
+| --- | --- |
+| A push creates no deployment | The generated GitHub workflow runs manually. Use **Run workflow**. For Vercel Git import, check the project's **Deployments** tab |
+| The CLI download fails | Check that the selected release includes the Linux x64 musl binary and its matching SHA-256 file |
+| A new ID returns 404 | Check the route directory, the generated rules in `config.json` and whether the Rust function was included |
+| A page ignores the query string | Look for a matching prerendered file in `static/`. Its HTML is shared across requests |
+| The function reports a missing page bundle | Check that `zidren-templates.json` was packaged with the executable and that both use a compatible format |
+| A UI edit triggers Cargo | Check the cache result, selected CLI, lockfile, toolchain and other tracked files in the same commit |
 
 ## Restore a local package
 
-Each export replaces `dist/vercel/`, including local CLI settings. From the application root, run `zidren deploy --target vercel --rollback` to swap the two latest local packages. Publish the restored directory again to update Vercel. For a Git deployment, revert the relevant change in Git and push it.
-
-# Cloudflare
-
-Zidren compiles [Rust API routes](/docs/serverless.md#rust-api) to WebAssembly and generates the Worker entry point. The first build uses rustup to install `wasm32-unknown-unknown` if needed. Review the [serverless limitations](/docs/serverless.md#what-changes-on-serverless) before deployment.
-
-## Build and preview
-
-From the directory containing `zidren.toml`, run the following commands. Replace `my-site` with your Worker name.
-
-```sh
-zidren deploy --target cloudflare
-cd dist/cloudflare
-npx wrangler dev --name my-site
-```
-
-Open the local URL printed by Wrangler. Check a nested page and a missing URL. If you added the example handler, visit `/api/hello` too.
-
-The package contains `wrangler.toml` and the rendered site in `public/`. When the API is enabled, `worker.mjs` forwards `/api` and `/api/*` to the compiled Rust module and uses the `ASSETS` binding for other paths. The JavaScript bridge handles the HTTP request and the Rust module handles routing and JSON validation.
-
-## Publish
-
-Stop the preview with Ctrl+C. From `dist/cloudflare/`, validate the package and then deploy it.
-
-```sh
-npx wrangler deploy --name my-site --dry-run
-npx wrangler deploy --name my-site
-```
-
-## Restore a local package
-
-Each export replaces `dist/cloudflare/`, including changes to the generated Wrangler configuration. Keep custom settings outside that directory. From the application root, run `zidren deploy --target cloudflare --rollback` to swap the two latest local packages. Run the publish commands again from the restored directory to update the Worker.
+From the application root, use `zidren deploy --target vercel --prebuilt --rollback` for Build Output or `zidren deploy --target vercel --rollback` for a source package. Each command swaps the last two local exports. Publish the restored package separately to change the live deployment.
 
 # CLI reference
 
@@ -6032,6 +6171,19 @@ Run `zidren new` for prompts, or `zidren new notes --interactive` to supply the 
 | `zidren help` | List commands. Use `zidren make --help` for generator options |
 
 With [memory state](/docs/cache.md#choose-a-driver), the web server runs the worker and schedules in the same process. Use `zidren schedule list` to inspect definitions. Separate worker commands and `schedule run` require Redis or SQL.
+
+## Serverless deployment
+
+Run one of these commands from the application root. The CLI writes files locally. The provider CLI or the configured workflow publishes them.
+
+| Command | Result |
+| --- | --- |
+| `zidren deploy --target vercel --init --prebuilt` | [Manual GitHub Actions workflow](/docs/serverless/vercel.md#deploy-directly-from-github-actions) and `vercel.json` |
+| `zidren deploy --target vercel --init` | [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) configuration |
+| `zidren deploy --target vercel --prebuilt` | [Build Output](/docs/serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend) in `dist/vercel-prebuilt/.vercel/output/` |
+| `zidren deploy --target vercel` | [Source package](/docs/serverless/vercel.md#publish-a-local-package) in `dist/vercel/` |
+
+Use `--rollback` on a local package command to swap the last two exports. See [serverless limitations](/docs/serverless.md#what-changes-on-serverless) for the differences between these targets and a native server.
 
 ## Preview and analyze a build
 

@@ -1,9 +1,9 @@
 # Editor support
 
-Zed and VS Code use the same Rust language server. Install the CLI, then check that the editor's terminal can find the command.
+Zed and VS Code use the same Rust language server. [Install the CLI](/docs/installation.md#install-the-cli), then check that the editor's terminal can find the command.
 
 ```sh
-cargo install zidren
+zidren --version
 zidren lsp --help
 ```
 

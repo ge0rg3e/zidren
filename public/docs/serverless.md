@@ -1,23 +1,36 @@
 # Serverless deploy overview
 
-Zidren prerenders public pages and discovers Rust JSON handlers under `app/routes/api/`. [Vercel](/docs/serverless/vercel.md) runs them as a native Rust function. [Cloudflare](/docs/serverless/cloudflare.md) runs them as WebAssembly inside a Worker. Zidren generates the provider entry points. On Vercel, a dynamic page can also create a Rust function without an API route.
+Zidren builds public pages from your `.zidren` and Markdown sources. Add a Rust `api.rs` under `app/routes/api/` for a JSON endpoint. Zidren generates the provider entry point. You can use the Rust adapters without writing JavaScript.
+
+## Choose a target
+
+| Target | Pages | Backend |
+| --- | --- | --- |
+| [Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) | Static HTML and dynamic pages rendered on demand | GitHub builds and caches a Rust executable. Vercel runs it |
+| [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) | Static HTML and dynamic pages rendered on demand | Vercel builds and runs the Rust function |
+| [Static hosting](/docs/deployment/static.md) | Prerendered URLs | No function |
+| [Native server](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md) | Full server rendering and loaders | Zidren's native runtime and services |
+
+For a public profile at `/user/[id]`, choose the [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) when new IDs must work immediately. Choose static hosting when the set of URLs is known at build time. For a dashboard that uses Zidren sessions, protected pages and ORM queries in a loader, choose Docker or a native executable.
 
 ## What changes on serverless
 
+These limits apply to the standard generated adapters. A custom Rust backend supplies its own services and access checks.
+
 | Feature | Behavior |
 | --- | --- |
-| Layouts, Markdown, translations, SEO and custom 404 pages | Generated at build time. Rebuild to publish content changes. |
-| Dynamic routes | The Vercel Rust adapter renders new parameter values on demand. Cloudflare, JavaScript adapters and static exports require concrete paths from links or `static.paths`. |
-| Hybrid and client pages | Local state, events and browser requests work. Links load full pages. |
-| Request-time rendering | The Rust page fallback receives path parameters and query values. Prerendered HTML is shared across visitors and has no request query at build time. |
-| Rust APIs | Stateless JSON routes support path parameters, query strings, JSON bodies and validation. |
-| Rust loaders and middleware | The export rejects `server.rs` and `app/middleware.rs`. |
-| Authentication and protected pages | Built-in auth routes block export. Every generated file is public. Keep private data behind an authenticated API. |
-| Server actions, streaming, webhooks and realtime bindings | These require the Zidren server and block export. |
-| Jobs and schedules | The export rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker in the package. |
-| ORM, sessions, cache and private storage | The serverless context exposes only `params` and `query`. Use a native server for the built-in stateful services. |
+| Layouts, components, Markdown, translations and SEO | Available to rendered pages. Publish a new build to change their content |
+| Dynamic parameters | Vercel Rust renders new parameter values on demand. Static builds need concrete URLs from rendered links or `static.paths` |
+| Query values | Available during request-time rendering. Prerendered HTML is shared and has no request query at build time |
+| Browser interactivity | State, events and API requests work. Links load full pages |
+| Rust JSON APIs | Stateless handlers receive route parameters and query values. Writes support JSON decoding and validation |
+| Native loaders and middleware | The exporter rejects `server.rs` and `app/middleware.rs` |
+| Auth and protected pages | Built-in auth pages require the native server. Treat rendered pages as public |
+| ORM, sessions, cache, storage and email | The generated API context exposes `params` and `query`. Native service methods such as `ctx.mail()` are unavailable |
+| Native form actions, streaming, webhooks and realtime | Require a native server. JSON calls through `server()` are supported |
+| Jobs and schedules | The exporter rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker |
 
-Use the provider deployment command for API projects. The standalone `zidren build --static` command rejects Rust handlers. See [static site generation](/docs/deployment.md#static-site-generation) for path discovery and output rules. If the application depends on the Rust backend, choose a [native build](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md).
+Keep secrets in the provider's runtime environment. Anything in `public/` or rendered into HTML can reach the browser. A URL parameter identifies a requested value and cannot establish authorization.
 
 ## Rust API
 
@@ -34,4 +47,10 @@ pub fn get(ctx: &Context) -> Result<Data> {
 
 Open `/api/hello?name=Ada` to get `{"greeting":"Hello, Ada!"}`. You can also use `resource("/api/hello")` in a page. For writes, use `server()` with a typed `call` function or use a JSON handler named `post`, `put`, `patch` or `delete`. Zidren's browser runtime handles the CSRF token.
 
-Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. Shared modules in `app/lib.rs`, custom dependencies and database operations require a native server. Keep pages and public files outside `/api`. Projects that already supply `app/serverless.mjs` can keep it as an alternative to Rust routes.
+Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. Shared modules in `app/lib.rs`, custom dependencies and database operations require a native server. Keep pages and public files outside `/api`.
+
+## Build and publish
+
+Run `zidren deploy --target vercel` from the directory containing `zidren.toml`. This creates a local package. Use the [Vercel guide](/docs/serverless/vercel.md) to preview and publish it. The standalone `zidren build --static` command rejects Rust API handlers.
+
+For a handwritten JavaScript API, use `app/serverless.mjs` instead of Rust API routes. This option supports prerendered pages and the regular provider package. The Vercel prebuilt workflow requires a static site or the Rust adapter.

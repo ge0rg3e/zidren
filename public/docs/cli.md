@@ -43,6 +43,19 @@ Run `zidren new` for prompts, or `zidren new notes --interactive` to supply the 
 
 With [memory state](/docs/cache.md#choose-a-driver), the web server runs the worker and schedules in the same process. Use `zidren schedule list` to inspect definitions. Separate worker commands and `schedule run` require Redis or SQL.
 
+## Serverless deployment
+
+Run one of these commands from the application root. The CLI writes files locally. The provider CLI or the configured workflow publishes them.
+
+| Command | Result |
+| --- | --- |
+| `zidren deploy --target vercel --init --prebuilt` | [Manual GitHub Actions workflow](/docs/serverless/vercel.md#deploy-directly-from-github-actions) and `vercel.json` |
+| `zidren deploy --target vercel --init` | [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) configuration |
+| `zidren deploy --target vercel --prebuilt` | [Build Output](/docs/serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend) in `dist/vercel-prebuilt/.vercel/output/` |
+| `zidren deploy --target vercel` | [Source package](/docs/serverless/vercel.md#publish-a-local-package) in `dist/vercel/` |
+
+Use `--rollback` on a local package command to swap the last two exports. See [serverless limitations](/docs/serverless.md#what-changes-on-serverless) for the differences between these targets and a native server.
+
 ## Preview and analyze a build
 
 ```sh

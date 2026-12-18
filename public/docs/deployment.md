@@ -8,7 +8,14 @@ Choose a target based on where the application runs and whether requests need a 
 | [Native executable](/docs/deployment/native.md) | `zidren deploy` | `dist/zidren-app` or `dist/zidren-app.exe` |
 | [Static hosting](/docs/deployment/static.md) | `zidren build --static` | Public HTML and assets in `dist/static/` |
 
-For Vercel or Cloudflare Workers, see [Serverless deploy](/docs/serverless.md) for supported Rust APIs and limitations.
+## Serverless targets
+
+| Target | Build location | Page rendering |
+| --- | --- | --- |
+| [Vercel via GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) | GitHub runner with a cached executable | Static files and Rust rendering on demand |
+| [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) | Vercel on connected pushes | Static files and Rust rendering on demand |
+
+Use [local prebuilding](/docs/serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend) to prepare Vercel output on your own machine. Compare [feature support](/docs/serverless.md#what-changes-on-serverless) before choosing a provider.
 
 ## Build and run
 

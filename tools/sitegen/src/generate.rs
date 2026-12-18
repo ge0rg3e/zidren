@@ -32,9 +32,6 @@ fn icon_for(page: &Page) -> &'static str {
     if page.slug == "serverless/vercel" {
         return "/serverless/vercel.svg";
     }
-    if page.slug == "serverless/cloudflare" {
-        return "/storage/r2.svg";
-    }
     if page.slug == "payments/stripe" {
         return "/payments/stripe.svg";
     }

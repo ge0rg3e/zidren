@@ -18,7 +18,16 @@ irm https://zidren.org/install.ps1 | iex
 
 Rerun the installer to update. To pin a release, set `ZIDREN_VERSION` without the leading `v`. If binaries are unavailable, build from source with `cargo install zidren --locked`.
 
-Run `zidren doctor` to check your setup. If your shell cannot find `zidren`, check that Cargo's bin directory is on your PATH.
+## Verify the installation
+
+```sh
+zidren --version
+zidren doctor
+```
+
+The installer uses `$CARGO_HOME/bin` or `~/.cargo/bin` by default. On Windows the default is `$HOME\.cargo\bin`. Add this directory to your PATH if the command is missing. A failed checksum check leaves the installed executable in place.
+
+The downloaded CLI can generate a site without compiling the CLI itself. Native applications and serverless Rust functions still need a Rust toolchain on the machine that builds them. With [GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) that machine is the runner. See [when Rust recompiles](/docs/serverless/vercel.md#when-rust-recompiles) for the cache rules.
 
 ## Development build
 

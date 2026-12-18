@@ -58,7 +58,7 @@ Both `canonical` and `image` accept a path starting with one slash or an absolut
 
 ## Sitemap and robots.txt
 
-The `sitemap` and `robots` switches are independent and both default to `false`. A generated `sitemap.xml` includes page routes, installed locales and concrete dynamic URLs listed in [static.paths](/docs/deployment.md#dynamic-paths). Static exports from the [development build](/docs/installation.md#development-build) also include dynamic URLs discovered from rendered links.
+The `sitemap` and `robots` switches are independent and both default to `false`. A generated `sitemap.xml` includes page routes, installed locales and concrete dynamic URLs listed in [static.paths](/docs/deployment.md#dynamic-paths). Static exports also include dynamic URLs discovered from rendered links. [Vercel request-time rendering](/docs/serverless/vercel.md#dynamic-pages) can serve more URLs than the sitemap lists. Requests do not change the sitemap.
 
 ```toml
 static.paths = ["/posts/hello", "/posts/second"]

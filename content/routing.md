@@ -26,6 +26,12 @@ Run `zidren check` to validate templates, references and route patterns. Value-d
 
 See [JSON API routes](/docs/api.md) to serve JSON from a route without a page. An API and a page cannot occupy the same pattern. Use [query parameters](/docs/navigation.md#url-filters) for optional filters.
 
+## Dynamic routes on serverless
+
+For `people/[name]/page.zidren`, the [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) passes the decoded segment to `params.name`. A new name can be served without a redeploy. A matching static file takes priority in prebuilt output. Static hosting needs concrete page URLs at build time.
+
+The generated serverless adapters accept [Rust JSON endpoints](/docs/serverless.md#rust-api) under `app/routes/api/`. Choose a [native server](/docs/deployment/native.md) for adjacent `server.rs` loaders, middleware or protected pages.
+
 ## Route groups
 
 Wrap a directory name in parentheses to share a layout without adding a URL segment. For example, these files put the catalog and checkout inside a shop layout while keeping the help page outside it.
