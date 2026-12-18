@@ -1,7 +1,11 @@
 use crate::{Site, optimize};
 use anyhow::{Result, ensure};
-use std::{fmt::Write, fs, path::Path};
-use zidren_compiler::codegen::emit;
+use serde_json::json;
+use std::{fs, path::Path};
+
+#[path = "page_data.rs"]
+#[allow(dead_code)]
+mod page_data;
 
 /// Freeze the same template instructions used by the native server. The
 /// function never needs the compiler, the project tree or a writable disk.
@@ -22,51 +26,33 @@ pub(super) fn generate(site: &Site, dir: &Path, src: &mut String) -> Result<()> 
     } else {
         fs::write(asset, js)?;
     }
-    src.push_str("\nfn build_pages() -> zidren_server::Site {\n");
-    src.push_str("#[allow(unused_imports)] use zidren_runtime::{Op, Expr, Value};\n");
-    src.push_str("let mut site = zidren_server::Site::default();\n");
-    writeln!(
-        src,
-        "site.runtime=Some({url:?}.into());site.prefetch_public=true;"
-    )?;
-    writeln!(
-        src,
-        "site.title={:?}.into();site.hints={:?}.into();site.transition_ms={:?};",
-        site.title, site.hints, site.transition_ms
-    )?;
-    writeln!(
-        src,
-        "site.seo=zidren_runtime::Seo{{site_url:{:?}.into(),image:{:?}.into(),twitter_card:{:?}.into()}};",
-        site.seo.site_url, site.seo.image, site.seo.twitter_card
-    )?;
-    for (field, json) in [
-        ("routes", serde_json::to_string(&site.routes)?),
-        ("layouts", serde_json::to_string(&site.layouts)?),
-        ("locales", serde_json::to_string(&site.locales)?),
-        ("islands", serde_json::to_string(&site.islands)?),
-    ] {
-        writeln!(src, "site.{field}=serde_json::from_str({json:?}).unwrap();")?;
-    }
-    writeln!(src, "site.styles={:?}.into();", site.styles)?;
-    for route in patterns {
-        if let Some(css) = site.route_styles.get(route) {
-            writeln!(
-                src,
-                "site.route_styles.insert({route:?}.into(),{css:?}.into());"
-            )?;
-        }
-        if let Some(mode) = site.render_modes.get(route) {
-            writeln!(
-                src,
-                "site.render_modes.insert({route:?}.into(),zidren_runtime::RenderMode::{mode:?});"
-            )?;
-        }
-    }
+    let mut templates = serde_json::Map::new();
     for (name, ops) in &site.templates {
         if !name.starts_with('/') || name.contains('[') {
-            writeln!(src, "site.templates.insert({name:?}.into(),{});", emit(ops))?;
+            let tokens = page_data::encode(ops);
+            templates.insert(name.clone(), serde_json::Value::Array(tokens));
         }
     }
-    src.push_str("site\n}\n");
+    let modes: std::collections::BTreeMap<_, _> = site
+        .render_modes
+        .iter()
+        .filter(|(route, _)| route.contains('['))
+        .map(|(route, mode)| (route, format!("{mode:?}").to_ascii_lowercase()))
+        .collect();
+    let bundle = json!({
+        "version": 1, "runtime": url, "templates": templates,
+        "title": site.title, "hints": site.hints, "transition_ms": site.transition_ms,
+        "site_url": site.seo.site_url, "image": site.seo.image, "twitter_card": site.seo.twitter_card,
+        "routes": site.routes, "layouts": site.layouts, "locales": site.locales,
+        "islands": site.islands, "styles": site.styles, "route_styles": site.route_styles,
+        "modes": modes,
+    });
+    fs::write(
+        dir.join("zidren-templates.json"),
+        serde_json::to_vec(&bundle)?,
+    )?;
+    src.push_str("#[allow(dead_code)] mod zidren_page_data {\n");
+    src.push_str(include_str!("page_data.rs"));
+    src.push_str("\n}\n");
     Ok(())
 }

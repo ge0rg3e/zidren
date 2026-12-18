@@ -120,8 +120,10 @@ pub(super) fn package(root: &Path, dir: &Path) -> Result<()> {
                     .is_some_and(|obj| obj.keys().all(|key| matches!(
                         key.as_str(),
                         "rewrites" | "outputDirectory"
-                    ) || (key == "git"
-                        && config[key] == json!({"deploymentEnabled":false})))),
+                    ) || (key == "functions"
+                        && config[key]
+                            == json!({"api/index.rs":{"includeFiles":"zidren-templates.json"}}))
+                        || (key == "git" && config[key] == json!({"deploymentEnabled":false})))),
             "Expected the standard Zidren Vercel export with public/ and rewrites"
         );
         pages = super::serverless::page_rules(root)?;
@@ -168,11 +170,29 @@ pub(super) fn package(root: &Path, dir: &Path) -> Result<()> {
             sync_sources(generated.path(), &path)?;
             path
         };
-        compile(
-            &source,
-            &cache.join("target"),
-            &out.join("functions/api.func"),
-        )?;
+        let function = out.join("functions/api.func");
+        if let Some(cached) = std::env::var_os("ZIDREN_CACHED_FUNCTION") {
+            // The action restores only the executable and runtime descriptor
+            // under an exact backend cache key. Routing and pages are fresh.
+            let cached = Path::new(&cached);
+            fs::create_dir_all(&function)?;
+            for name in ["executable", ".vc-config.json"] {
+                let path = cached.join(name);
+                ensure!(
+                    path.is_file() && !path.is_symlink() && path.metadata()?.len() > 0,
+                    "Invalid cached function"
+                );
+                fs::copy(path, function.join(name))?;
+            }
+            println!("Reused cached Rust function.");
+        } else {
+            compile(&source, &cache.join("target"), &function)?;
+        }
+        let bundle = if exported { root } else { generated.path() }.join("zidren-templates.json");
+        if bundle.try_exists()? {
+            ensure!(!bundle.is_symlink(), "Invalid template bundle");
+            fs::copy(bundle, function.join("zidren-templates.json"))?;
+        }
     }
     fs::write(
         out.join("config.json"),
@@ -247,6 +267,7 @@ mod tests {
         for input in [
             &cached,
             &cache.join("api/index.rs"),
+            &cache.join("zidren_pages.rs"),
             &cache.join("Cargo.toml"),
         ] {
             fs::File::options()
@@ -255,10 +276,19 @@ mod tests {
                 .set_modified(old)?;
         }
         fs::write(&page, "<h1>After</h1>")?;
+        let profile = root.join("app/routes/user/[id]");
+        fs::create_dir_all(&profile)?;
+        fs::write(profile.join("page.zidren"), "<p>Profile {params.id}</p>")?;
         generate()?;
+        assert!(fs::read_to_string(cache.join("zidren-templates.json"))?.contains("Profile"));
+        assert!(fs::read_to_string(cache.join("zidren-pages.json"))?.contains("/user/[id]"));
+        fs::write(profile.join("page.zidren"), "<p>Updated {params.id}</p>")?;
+        generate()?;
+        assert!(fs::read_to_string(cache.join("zidren-templates.json"))?.contains("Updated"));
         for input in [
             &cached,
             &cache.join("api/index.rs"),
+            &cache.join("zidren_pages.rs"),
             &cache.join("Cargo.toml"),
         ] {
             assert_eq!(fs::metadata(input)?.modified()?, old);

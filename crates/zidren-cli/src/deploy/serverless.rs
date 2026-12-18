@@ -167,6 +167,14 @@ fn vercel_config(mut settings: Value, api: Api, dir: &Path) -> Result<String> {
     if api != Api::Static {
         let mut rewrites = vec![json!({ "source": "/api/:path*", "destination": "/api" })];
         if api == Api::Rust {
+            if dir.join("zidren-templates.json").is_file() {
+                let prefix = if settings.get("buildCommand").is_some() {
+                    "dist/vercel/"
+                } else {
+                    ""
+                };
+                settings["functions"] = json!({"api/index.rs":{"includeFiles":format!("{prefix}zidren-templates.json")}});
+            }
             rewrites.push(json!({"source": "/_zidren/csrf", "destination": "/api"}));
             for (source, _) in page_rules(dir)? {
                 rewrites.push(json!({"source":source,"destination":"/api"}));

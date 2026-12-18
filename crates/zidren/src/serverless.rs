@@ -67,7 +67,7 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
         let mut manifest =
             include_str!("serverless/vercel.toml").replace("{version}", env!("CARGO_PKG_VERSION"));
         let handler = include_str!("serverless/vercel.rs");
-        if dynamic {
+        if dynamic || !patterns.is_empty() {
             let mut module = String::new();
             pages::generate(&site, dir, &mut module)?;
             module.push_str(include_str!("serverless/page_handler.rs"));
