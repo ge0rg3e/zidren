@@ -6,7 +6,6 @@
 - [Call local and external JSON APIs with `http()`](requests.md#http-client)
 - [Load reactive data and call typed Rust functions](requests.md#choose-a-request-binding)
 - [Shared state, resources, typed server calls, validation and middleware](launch.md)
-- [Static site generation and dynamic paths](deployment.md#static-site-generation)
 - [Rust handlers, forms, sessions and deployment](full-stack.md)
 - [Mail, dynamic email templates, the local inbox and SMTP](mail.md)
 - [Cache API, server state drivers and database-free HTTP handlers](cache.md)
@@ -18,6 +17,13 @@
 - [Organizations, roles, email invitations and teams](organizations.md)
 - [Zidren ORM and remote databases](orm.md)
 - [Brand assets](../brand/)
+
+## Deploy
+
+- [Overview](deployment.md)
+- [Docker](deployment.md#docker)
+- [Native executable](deployment.md#build-and-run)
+- [Static hosting](deployment.md#static-site-generation)
 
 ## Serverless deploy
 
