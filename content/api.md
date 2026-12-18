@@ -10,6 +10,12 @@ Use `let project = http("api/projects/42").get()` in a component to load the exa
 
 For Stripe callbacks, use a [signed webhook handler](/docs/payments/stripe.md#signed-webhooks) in its own API route. Zidren verifies the original request body before dispatch.
 
+## Session and cache behavior
+
+A native HTTP-only application can use `HttpContext` without a database. In a database build, `HttpContext` aliases `Context`. Both types use the same session handling in that build. See [automatic state selection](/docs/cache.md#automatic-selection).
+
+Zidren sends the CSRF token in the `x-zidren-csrf` response header on a successful native JSON GET. A same-origin client can use that token for writes in the same session. Obtain a fresh token after a sign-in or sign-out. Keep session responses private. The [generated Vercel adapter](/docs/serverless.md#rust-api) uses a separate stateless request context.
+
 ## Query a model
 
 Create the table and model from [Zidren ORM](/docs/orm.md). Save this handler in `app/routes/api/books/api.rs`. Restart the dev server and visit `/api/books?available=true`.
@@ -74,11 +80,9 @@ Define only the methods the route supports. For `get` and `call`, return `Result
 
 ## Realtime endpoints
 
-In the [development build](/docs/installation.md#development-build), each `api.rs` can define one GET handler. Choose `get` for JSON, [`websocket`](/docs/realtime.md#websocket-handler) for two-way text messages, [`sse`](/docs/realtime.md#sse-handler) for a one-way feed or [`stream`](/docs/realtime.md#streaming-html) for progressive HTML. The WebSocket handler returns `Result<Socket>`. Both streaming handlers return `Result<Stream>`.
+Each `api.rs` can define one GET handler. Choose `get` for JSON, [`websocket`](/docs/realtime.md#websocket-handler) for two-way text messages, [`sse`](/docs/realtime.md#sse-handler) for a one-way feed or [`stream`](/docs/realtime.md#streaming-html) for progressive HTML. The WebSocket handler returns `Result<Socket>`. Both streaming handlers return `Result<Stream>`.
 
 ## OpenAPI and Swagger UI
-
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
 
 Set `openapi = true` at the top level of `zidren.toml` and restart the server. Visit `/openapi.json` for the OpenAPI 3.1 document and `/swagger` for Swagger UI. This exposes the route inventory. Swagger UI loads its assets from jsDelivr. The generator reads public handlers from `api.rs`, including named `call` arguments and bracket path parameters. Dynamic JSON and unsupported Rust types use open schemas. Existing authentication and CSRF requirements still apply to actual requests.
 

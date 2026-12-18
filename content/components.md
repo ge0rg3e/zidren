@@ -169,7 +169,7 @@ Use PNG, JPEG or WebP up to 12 megapixels and 8192 pixels per side. All files in
 
 ## Islands and deferred JavaScript
 
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). In `zidren.toml`, choose server rendering and register each interactive component by name.
+In `zidren.toml`, choose server rendering and register each interactive component by name.
 
 ```toml
 render = "server"

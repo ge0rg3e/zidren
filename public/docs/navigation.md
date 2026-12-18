@@ -29,7 +29,7 @@ Keep shared stylesheets as matching top-level links in a common layout. Zidren l
 
 ## Link prefetching
 
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). Add this table to `zidren.toml`.
+Add this table to `zidren.toml`.
 
 ```toml
 [navigation_options]

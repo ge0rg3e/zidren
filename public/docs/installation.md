@@ -1,6 +1,6 @@
 # Installation
 
-Install stable Rust, Cargo and your platform's native build tools to compile Rust applications.
+Install the prebuilt CLI for Linux, macOS or Windows. Install stable Rust, Cargo and your platform's native build tools on the machine that compiles Rust applications.
 
 ## Install the CLI
 
@@ -20,7 +20,16 @@ To pin a release, set `ZIDREN_VERSION` without the leading `v` before running th
 
 ## Update the CLI
 
-Run `zidren upgrade --cli --check` to check GitHub Releases. Run `zidren upgrade --cli` to install the latest release. The updater uses curl to download the binary and verifies its SHA-256 checksum before replacing the installed executable.
+From any directory, check the installed version against the [latest GitHub Release](https://github.com/zidren-lab/zidren/releases/latest). Run the second command to install an available update.
+
+```sh
+zidren upgrade --cli --check
+zidren upgrade --cli
+```
+
+The check exits with a nonzero status when an upgrade is available or the check fails. The installer uses curl, verifies the platform binary against its SHA-256 file and refuses downgrades. If the installed version matches the release, the command skips the binary download.
+
+Use `zidren upgrade --cli --version 0.4.8` to select that exact release. The updater installs into `$CARGO_INSTALL_ROOT/bin` when configured. Otherwise it uses `$CARGO_HOME/bin` or `~/.cargo/bin`. Check `command -v zidren` or `Get-Command zidren` if a different executable still runs.
 
 ## Verify the installation
 
@@ -32,17 +41,6 @@ zidren doctor
 The installer uses `$CARGO_HOME/bin` or `~/.cargo/bin` by default. On Windows the default is `$HOME\.cargo\bin`. Add this directory to your PATH if the command is missing. A failed checksum check leaves the installed executable in place.
 
 The downloaded CLI can generate a site without compiling the CLI itself. Native applications and serverless Rust functions still need a Rust toolchain on the machine that builds them. With [GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) that machine is the runner. See [when Rust recompiles](/docs/serverless/vercel.md#when-rust-recompiles) for the cache rules.
-
-## Development build
-
-For [native realtime bindings](/docs/realtime.md), use the [framework source](https://github.com/zidren-lab/zidren/tree/main) with `examples/realtime/app/routes/socket/api.rs`. From the framework repository root, build the CLI with the locked dependencies.
-
-```sh
-cargo build --locked -p zidren --bin zidren
-cargo run --locked -p zidren --bin zidren -- doctor
-```
-
-If the CLI rejects `websocket()`, check which executable your shell finds and restart the development server after installing the new build.
 
 ## Create an app
 

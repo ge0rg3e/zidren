@@ -2,7 +2,7 @@
 
 Use `websocket()` for two-way messages and `sse()` for a read-only feed. Declare them in a `.zidren` page and handle connections in `api.rs`. Zidren generates the browser code and manages each connection.
 
-**Development build required.** Install the [development CLI](/docs/installation.md#development-build) to run the [native realtime example](https://github.com/zidren-lab/zidren/tree/main/examples/realtime). The page uses Zidren bindings for both connections.
+[Install Zidren](/docs/installation.md) to run the [native realtime example](https://github.com/zidren-lab/zidren/tree/main/examples/realtime). The page uses Zidren bindings for both connections.
 
 ## WebSockets and server-sent events
 
@@ -131,9 +131,3 @@ Use `&HttpContext` for lightweight handlers or `&Context` for sessions and datab
 ## Streaming HTML
 
 For a single progressive HTTP response, use a separate `stream` handler in `api.rs`. Return `zidren_actions::stream_html` and use a `data-reload` link to open the document. Escape user text with `zidren_actions::escape_html` before inserting it into HTML.
-
-## Migrating from 0.4.0
-
-Move each endpoint from `app/realtime.rs` into its own route directory. Choose one GET handler per `api.rs` file from `get`, `websocket`, `sse` and `stream`. Replace the browser connection script with page bindings and remove its script tag to avoid duplicate subscriptions. Switch pages using `render = "server"` to hybrid or client rendering.
-
-The low-level Axum router in `app/realtime.rs` remains available for custom endpoints. Those routes run outside the usual Zidren middleware and session pipeline and need their own access checks.

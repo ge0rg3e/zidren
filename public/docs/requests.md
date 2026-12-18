@@ -2,7 +2,7 @@
 
 Call a JSON API with `http("api").get()`. The path resolves to `/api` even on nested pages. For automatic loading and caching, use `resource()`. For a Rust function with checked arguments, use `server()`. All three work in hybrid and client pages.
 
-For continuous updates, see [WebSockets and server-sent events](/docs/realtime.md). The development build supports `websocket("/socket")` and `sse("/feed")` directly in a page script.
+For continuous updates, see [WebSockets and server-sent events](/docs/realtime.md). Zidren supports `websocket("/socket")` and `sse("/feed")` directly in a page script.
 
 ## HTTP client
 

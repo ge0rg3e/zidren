@@ -30,8 +30,6 @@ Create `app/routes/people/[name]/page.zidren` and visit `/people/Ada`.
 
 ## Markdown pages
 
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
-
 Write `app/routes/about/page.md` in place of `page.zidren`. Parent layouts, components, static exports and live reload work with Markdown routes. Use trusted project sources because raw HTML and component tags enter the template compiler.
 
 ```md

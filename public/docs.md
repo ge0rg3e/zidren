@@ -46,9 +46,7 @@ Working with an AI assistant? See the [AI guide](/docs/ai.md) for a single Markd
 
 Use this index to find a working example or jump to the relevant reference. Press **Ctrl K** or **Command K** to search the manual by feature, file or command.
 
-## Development features
-
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
+## Development tools and rendering
 
 - [Interactive project setup](/docs/cli.md#interactive-setup), [static preview and build analysis](/docs/cli.md#preview-and-analyze-a-build) and [command plugins](/docs/cli.md#command-plugins).
 - [Markdown pages](/docs/pages.md#markdown-pages), [typed routes](/docs/routing.md#typed-routes-and-link-checks) and [VS Code completions](/docs/editors.md#route-completions).
@@ -115,7 +113,7 @@ For these development features, use the [CLI from a source checkout](/docs/insta
 
 # Installation
 
-Install stable Rust, Cargo and your platform's native build tools to compile Rust applications.
+Install the prebuilt CLI for Linux, macOS or Windows. Install stable Rust, Cargo and your platform's native build tools on the machine that compiles Rust applications.
 
 ## Install the CLI
 
@@ -135,7 +133,16 @@ To pin a release, set `ZIDREN_VERSION` without the leading `v` before running th
 
 ## Update the CLI
 
-Run `zidren upgrade --cli --check` to check GitHub Releases. Run `zidren upgrade --cli` to install the latest release. The updater uses curl to download the binary and verifies its SHA-256 checksum before replacing the installed executable.
+From any directory, check the installed version against the [latest GitHub Release](https://github.com/zidren-lab/zidren/releases/latest). Run the second command to install an available update.
+
+```sh
+zidren upgrade --cli --check
+zidren upgrade --cli
+```
+
+The check exits with a nonzero status when an upgrade is available or the check fails. The installer uses curl, verifies the platform binary against its SHA-256 file and refuses downgrades. If the installed version matches the release, the command skips the binary download.
+
+Use `zidren upgrade --cli --version 0.4.8` to select that exact release. The updater installs into `$CARGO_INSTALL_ROOT/bin` when configured. Otherwise it uses `$CARGO_HOME/bin` or `~/.cargo/bin`. Check `command -v zidren` or `Get-Command zidren` if a different executable still runs.
 
 ## Verify the installation
 
@@ -147,17 +154,6 @@ zidren doctor
 The installer uses `$CARGO_HOME/bin` or `~/.cargo/bin` by default. On Windows the default is `$HOME\.cargo\bin`. Add this directory to your PATH if the command is missing. A failed checksum check leaves the installed executable in place.
 
 The downloaded CLI can generate a site without compiling the CLI itself. Native applications and serverless Rust functions still need a Rust toolchain on the machine that builds them. With [GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) that machine is the runner. See [when Rust recompiles](/docs/serverless/vercel.md#when-rust-recompiles) for the cache rules.
-
-## Development build
-
-For [native realtime bindings](/docs/realtime.md), use the [framework source](https://github.com/zidren-lab/zidren/tree/main) with `examples/realtime/app/routes/socket/api.rs`. From the framework repository root, build the CLI with the locked dependencies.
-
-```sh
-cargo build --locked -p zidren --bin zidren
-cargo run --locked -p zidren --bin zidren -- doctor
-```
-
-If the CLI rejects `websocket()`, check which executable your shell finds and restart the development server after installing the new build.
 
 ## Create an app
 
@@ -235,7 +231,7 @@ In VS Code, run **Extensions: Install from VSIX…** and choose the generated `z
 
 ## Route completions
 
-Start the language server from the [development build](/docs/installation.md#development-build). In a Zidren template, type `href="` to see page paths or `prefetch="` to choose `hover`, `viewport` or `none`. Replace dynamic segments like `[id]` with a concrete value before following the link. See [typed routes](/docs/routing.md#typed-routes-and-link-checks).
+Start the language server with `zidren lsp`. In a Zidren template, type `href="` to see page paths or `prefetch="` to choose `hover`, `viewport` or `none`. Replace dynamic segments like `[id]` with a concrete value before following the link. See [typed routes](/docs/routing.md#typed-routes-and-link-checks).
 
 ## Realtime completions
 
@@ -285,11 +281,11 @@ render = "hybrid"
 
 See [navigation](/docs/navigation.md) for per-link and per-form overrides. A page may override [rendering](/docs/pages.md#rendering-modes) with `<zidren:options render="server" />`. That page uses native links and forms. Change the development address with `zidren dev --host 127.0.0.1 --port 3100`.
 
-Put top-level keys such as `openapi` and `strict_links` before the first TOML table header. The new options require the [development build](/docs/installation.md#development-build).
+Put top-level keys such as `openapi` and `strict_links` before the first TOML table header.
 
 ## Environment variables
 
-With the [development build](/docs/installation.md#development-build), put `NAME=value` pairs in `.env` in the project root and restart Zidren after editing them.
+Put `NAME=value` pairs in `.env` in the project root and restart Zidren after editing them.
 
 ```sh
 ZIDREN_AUTH_URL="http://localhost:3000"
@@ -423,8 +419,6 @@ Create `app/routes/people/[name]/page.zidren` and visit `/people/Ada`.
 ```
 
 ## Markdown pages
-
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
 
 Write `app/routes/about/page.md` in place of `page.zidren`. Parent layouts, components, static exports and live reload work with Markdown routes. Use trusted project sources because raw HTML and component tags enter the template compiler.
 
@@ -890,7 +884,7 @@ Use PNG, JPEG or WebP up to 12 megapixels and 8192 pixels per side. All files in
 
 ## Islands and deferred JavaScript
 
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). In `zidren.toml`, choose server rendering and register each interactive component by name.
+In `zidren.toml`, choose server rendering and register each interactive component by name.
 
 ```toml
 render = "server"
@@ -1391,7 +1385,7 @@ Keep shared stylesheets as matching top-level links in a common layout. Zidren l
 
 ## Link prefetching
 
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). Add this table to `zidren.toml`.
+Add this table to `zidren.toml`.
 
 ```toml
 [navigation_options]
@@ -1456,7 +1450,7 @@ In a Rust loader or action, `ctx.query.get("q")` returns `Option<&str>` and `ctx
 
 Call a JSON API with `http("api").get()`. The path resolves to `/api` even on nested pages. For automatic loading and caching, use `resource()`. For a Rust function with checked arguments, use `server()`. All three work in hybrid and client pages.
 
-For continuous updates, see [WebSockets and server-sent events](/docs/realtime.md). The development build supports `websocket("/socket")` and `sse("/feed")` directly in a page script.
+For continuous updates, see [WebSockets and server-sent events](/docs/realtime.md). Zidren supports `websocket("/socket")` and `sse("/feed")` directly in a page script.
 
 ## HTTP client
 
@@ -2060,6 +2054,12 @@ Use `let project = http("api/projects/42").get()` in a component to load the exa
 
 For Stripe callbacks, use a [signed webhook handler](/docs/payments/stripe.md#signed-webhooks) in its own API route. Zidren verifies the original request body before dispatch.
 
+## Session and cache behavior
+
+A native HTTP-only application can use `HttpContext` without a database. In a database build, `HttpContext` aliases `Context`. Both types use the same session handling in that build. See [automatic state selection](/docs/cache.md#automatic-selection).
+
+Zidren sends the CSRF token in the `x-zidren-csrf` response header on a successful native JSON GET. A same-origin client can use that token for writes in the same session. Obtain a fresh token after a sign-in or sign-out. Keep session responses private. The [generated Vercel adapter](/docs/serverless.md#rust-api) uses a separate stateless request context.
+
 ## Query a model
 
 Create the table and model from [Zidren ORM](/docs/orm.md). Save this handler in `app/routes/api/books/api.rs`. Restart the dev server and visit `/api/books?available=true`.
@@ -2124,11 +2124,9 @@ Define only the methods the route supports. For `get` and `call`, return `Result
 
 ## Realtime endpoints
 
-In the [development build](/docs/installation.md#development-build), each `api.rs` can define one GET handler. Choose `get` for JSON, [`websocket`](/docs/realtime.md#websocket-handler) for two-way text messages, [`sse`](/docs/realtime.md#sse-handler) for a one-way feed or [`stream`](/docs/realtime.md#streaming-html) for progressive HTML. The WebSocket handler returns `Result<Socket>`. Both streaming handlers return `Result<Stream>`.
+Each `api.rs` can define one GET handler. Choose `get` for JSON, [`websocket`](/docs/realtime.md#websocket-handler) for two-way text messages, [`sse`](/docs/realtime.md#sse-handler) for a one-way feed or [`stream`](/docs/realtime.md#streaming-html) for progressive HTML. The WebSocket handler returns `Result<Socket>`. Both streaming handlers return `Result<Stream>`.
 
 ## OpenAPI and Swagger UI
-
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
 
 Set `openapi = true` at the top level of `zidren.toml` and restart the server. Visit `/openapi.json` for the OpenAPI 3.1 document and `/swagger` for Swagger UI. This exposes the route inventory. Swagger UI loads its assets from jsDelivr. The generator reads public handlers from `api.rs`, including named `call` arguments and bracket path parameters. Dynamic JSON and unsupported Rust types use open schemas. Existing authentication and CSRF requirements still apply to actual requests.
 
@@ -2174,7 +2172,7 @@ Start [Studio](/docs/sessions.md) and choose **Try the live demo**. In a second 
 
 Use `websocket()` for two-way messages and `sse()` for a read-only feed. Declare them in a `.zidren` page and handle connections in `api.rs`. Zidren generates the browser code and manages each connection.
 
-**Development build required.** Install the [development CLI](/docs/installation.md#development-build) to run the [native realtime example](https://github.com/zidren-lab/zidren/tree/main/examples/realtime). The page uses Zidren bindings for both connections.
+[Install Zidren](/docs/installation.md) to run the [native realtime example](https://github.com/zidren-lab/zidren/tree/main/examples/realtime). The page uses Zidren bindings for both connections.
 
 ## WebSockets and server-sent events
 
@@ -2303,12 +2301,6 @@ Use `&HttpContext` for lightweight handlers or `&Context` for sessions and datab
 ## Streaming HTML
 
 For a single progressive HTTP response, use a separate `stream` handler in `api.rs`. Return `zidren_actions::stream_html` and use a `data-reload` link to open the document. Escape user text with `zidren_actions::escape_html` before inserting it into HTML.
-
-## Migrating from 0.4.0
-
-Move each endpoint from `app/realtime.rs` into its own route directory. Choose one GET handler per `api.rs` file from `get`, `websocket`, `sse` and `stream`. Replace the browser connection script with page bindings and remove its script tag to avoid duplicate subscriptions. Switch pages using `render = "server"` to hybrid or client rendering.
-
-The low-level Axum router in `app/realtime.rs` remains available for custom endpoints. Those routes run outside the usual Zidren middleware and session pipeline and need their own access checks.
 
 # Middleware
 
@@ -2534,7 +2526,19 @@ zidren dev
 
 `zidren db check` runs a connection probe without applying migrations. Set the same variable for migration and serving. A bad URL or failed connection stops startup. Unset both `ZIDREN_DATABASE_URL` and `ZIDREN_AUTH_STORAGE` to return to the SQLite defaults. Changing the URL does not copy existing records.
 
-The pool uses up to eight connections per server process and a ten-second acquisition timeout. Remote connections verify the certificate and hostname using [PostgreSQL VerifyFull](https://docs.rs/sqlx/0.9.1/sqlx/postgres/enum.PgSslMode.html#variant.VerifyFull) or [MySQL and MariaDB VerifyIdentity](https://docs.rs/sqlx/0.9.1/sqlx/mysql/enum.MySqlSslMode.html#variant.VerifyIdentity). For a private certificate authority, append `?ssl-ca=/path/to/ca.pem` with the server-local path URL-encoded. Plaintext requires explicit `?sslmode=disable` on loopback.
+The pool uses up to eight connections per server process and a ten-second acquisition timeout. Remote connections verify the certificate and hostname using [PostgreSQL VerifyFull](https://docs.rs/sqlx/0.9.1/sqlx/postgres/enum.PgSslMode.html#variant.VerifyFull) or [MySQL and MariaDB VerifyIdentity](https://docs.rs/sqlx/0.9.1/sqlx/mysql/enum.MySqlSslMode.html#variant.VerifyIdentity). For a private certificate authority, use the driver's CA parameter, such as `sslrootcert` for PostgreSQL or `ssl-ca` for MySQL, with a URL-encoded path on the server. Plaintext requires explicit `sslmode=disable` on loopback.
+
+## PostgreSQL on Neon
+
+Use the direct host from the Neon connection dialog for schema setup. Choose the database and branch that the application will use. See [Neon connection pooling](https://neon.com/docs/connect/connection-pooling) for the differences between direct and pooled endpoints.
+
+```text
+postgresql://ROLE:PASSWORD@DIRECT_HOST/DATABASE?sslmode=verify-full
+```
+
+Zidren 0.4.8 validates URL parameters before connecting. A URL containing `channel_binding=require` fails with `Unsupported ZIDREN_DATABASE_URL option`. Changing the hostname alone leaves that option in place. The example uses TLS certificate and hostname verification. It does not enforce channel binding. If your database policy requires channel binding, this driver configuration is incompatible.
+
+For a native application with remote accounts, set `ZIDREN_AUTH_STORAGE=orm` alongside the database URL. Run `zidren db check` to test connectivity and `zidren db migrate` to apply the schema. A successful connection alone does not create identity tables. In a serverless environment each warm instance can open its own pool. Check the database connection budget before increasing concurrency.
 
 ## Local SQLite storage
 
@@ -2566,6 +2570,10 @@ In this mode, the server stores passwords as hashes, sessions, one-time challeng
 Use `ctx.orm` for application data and `database/orm` for SQL. The server rejects local application migrations in unified mode. The `ctx.db` handle is a read-only in-memory connection for parameter conversion in this mode. Applications using SQLite directly, including Studio, should keep the default storage until their queries and migrations are ported. Set `ZIDREN_AUTH_STORAGE=sqlite` or unset it to keep local identities at `ZIDREN_DB` or `.zidren/app.sqlite3`. Remove both variables for SQLite everywhere.
 
 **Existing accounts** need a separate data migration. Changing modes creates tables without copying data. Back up the old store, preserve user IDs and verify account ownership before connecting an existing application database. Reusing an ID for a different account could expose private records.
+
+## Session reads and transactions
+
+With remote identity storage, Zidren runs a standalone identity lookup directly through the pool. Resuming a valid session uses one SQL statement. Creating a session, fetching account details and running application queries can require additional statements. Explicit transactions keep their own connection. PostgreSQL read transactions use a read-only, repeatable-read snapshot.
 
 ## Create the books table
 
@@ -2694,6 +2702,8 @@ Development applies SQLite migrations automatically. Use `zidren db migrate` for
 # Cache and server state
 
 Write HTTP handlers, background jobs and schedules in Rust. A project that uses only `HttpContext` can start with `zidren dev` without creating a database, installing a service or running migrations.
+
+Use `ctx.cache()` to store application values. A cache hit here still runs the handler. For a public response that can be served without invoking Rust, see [HTTP caching on Vercel](/docs/serverless/vercel.md#api-latency-and-caching). The [GitHub Actions build cache](/docs/serverless/vercel.md#when-rust-recompiles) stores build inputs and executables separately.
 
 ## Try the demo
 
@@ -4460,6 +4470,8 @@ http://127.0.0.1:3000/_zidren/auth/github/callback
 
 > **Match the origin** The example uses Studio on port 3000. If you run on port 3002, change the port here and in `ZIDREN_AUTH_URL`. For production, register `https://app.example.com/_zidren/auth/github/callback` with your own host.
 
+For separate preview and production domains, give each environment its own matching origin and OAuth app. A successful sign-in redirect should include your intended origin followed by `/_zidren/auth/github/callback` in the `redirect_uri` parameter. On [Vercel](/docs/serverless/vercel.md#database-and-github-sign-in), check the variables in the target environment and redeploy after changing them.
+
 ## 2. Configure Zidren
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
@@ -5764,7 +5776,7 @@ Static exports select runtime features for each route, including its layouts, co
 
 ## Prerendering and regeneration
 
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). For hybrid rendering with incremental static regeneration (ISR), add this table to `zidren.toml` and run `zidren build`.
+For hybrid rendering with incremental static regeneration (ISR), add this table to `zidren.toml` and run `zidren build`.
 
 ```toml
 [hybrid]
@@ -5875,7 +5887,7 @@ Open [the guide](http://127.0.0.1:8080/guide/start/). Zidren writes the homepage
 
 If new parameter values must work immediately after deployment, use [Vercel dynamic pages](/docs/serverless/vercel.md#dynamic-pages) or a native server. Static hosting serves only the generated files.
 
-With the [development build](/docs/installation.md#development-build), Zidren follows rendered links that start with `/` to discover dynamic pages. For example, an index linking to `/posts/hello` and `/posts/news` generates both pages for `app/routes/posts/[slug]/page.zidren`. Links from layouts, Markdown and rendered loops work too. The build skips external links, ignores queries and fragments, and visits each URL once. Discovery stops with an error above 10,000 discovered pages or 64 levels.
+Zidren follows rendered links that start with `/` to discover dynamic pages. For example, an index linking to `/posts/hello` and `/posts/news` generates both pages for `app/routes/posts/[slug]/page.zidren`. Links from layouts, Markdown and rendered loops work too. The build skips external links, ignores queries and fragments, and visits each URL once. Discovery stops with an error above 10,000 discovered pages or 64 levels.
 
 Use `static.paths` for pages reachable only through client-side code or to restrict a route to specific URLs. An explicit list takes precedence for that route pattern. Other patterns can still be discovered automatically.
 
@@ -5909,6 +5921,10 @@ Zidren builds public pages from your `.zidren` and Markdown sources. Add a Rust 
 | [Native server](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md) | Full server rendering and loaders | Zidren's native runtime and services |
 
 For a public profile at `/user/[id]`, choose the [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) when new IDs must work immediately. Choose static hosting when the set of URLs is known at build time. For a dashboard that uses Zidren sessions, protected pages and ORM queries in a loader, choose Docker or a native executable.
+
+## Build and request costs
+
+GitHub Actions can reuse a prebuilt Rust function across UI changes. The first Rust build still needs Cargo on the runner. Vercel serves the uploaded files and runs the function for dynamic requests. [Build caches](/docs/serverless/vercel.md#when-rust-recompiles) and [HTTP caching](/docs/serverless/vercel.md#api-latency-and-caching) are independent.
 
 ## What changes on serverless
 
@@ -5944,7 +5960,7 @@ pub fn get(ctx: &Context) -> Result<Data> {
 
 Open `/api/hello?name=Ada` to get `{"greeting":"Hello, Ada!"}`. You can also use `resource("/api/hello")` in a page. For writes, use `server()` with a typed `call` function or use a JSON handler named `post`, `put`, `patch` or `delete`. Zidren's browser runtime handles the CSRF token.
 
-Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. Shared modules in `app/lib.rs`, custom dependencies and database operations require a native server. Keep pages and public files outside `/api`.
+Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. For shared modules, custom dependencies or database operations, choose a native server or integrate your own [custom Rust backend](/docs/serverless/vercel.md#custom-rust-backend). Keep pages and public files outside `/api`.
 
 ## Build and publish
 
@@ -6008,7 +6024,9 @@ A push alone does not publish this workflow. The generated concurrency group can
 
 ## What gets built
 
-The action restores the CLI or downloads the selected Linux x64 binary from GitHub Releases and verifies its SHA-256 checksum. Use an action and CLI release that both support external page templates. The optional `zidren-version` input takes an exact version without a leading `v`. A missing binary or invalid checksum stops installation.
+The generated workflow pins the action to a commit and sets `zidren-version` to the CLI version that created it. For example, Zidren 0.4.8 writes `zidren-version: '0.4.8'`. Check this input in the committed workflow. Running `zidren upgrade --cli` on your computer leaves the workflow and any custom Cargo dependencies unchanged.
+
+The runner restores the CLI from cache or downloads the matching Linux x64 binary from [GitHub Releases](https://github.com/zidren-lab/zidren/releases) and verifies SHA-256. A missing binary or mismatched checksum stops installation. The CLI generates the application. Cargo still compiles the application's Rust function on the first build. Generated Rust exports include the Zidren libraries they use as local source dependencies.
 
 The runner renders the frontend, prepares the Rust function if needed and uploads only [Vercel Build Output](https://vercel.com/docs/build-output-api/configuration) with `vercel deploy --prebuilt`.
 
@@ -6024,7 +6042,15 @@ Keep the template bundle inside the function. Anything rendered into a response 
 
 ## When Rust recompiles
 
-The action caches the CLI, Cargo build files and Rust executable separately. On an exact backend cache hit it skips Cargo and regenerates the UI, template bundle and routing rules. A warm cache with the same CLI and compatible build inputs gives the following behavior.
+Check **Deploy to Vercel** in the GitHub Actions log. The action stores three separate caches.
+
+| Cache | Work skipped on a hit |
+| --- | --- |
+| Zidren CLI | Downloading the verified CLI again |
+| Rust executable | Running Cargo. Look for `Reused cached Rust function.` |
+| Cargo build files | Rebuilding unchanged dependencies when the executable needs to change |
+
+For an existing Rust function, these results assume a matching executable cache, the same CLI version and no other changes in the commit.
 
 | Change | Rust compilation |
 | --- | --- |
@@ -6036,9 +6062,51 @@ The action caches the CLI, Cargo build files and Rust executable separately. On 
 | `api.rs` or other Rust source | Yes |
 | Cargo dependencies or lockfile | Yes |
 
-A static-only site needs no function. Adding its first dynamic route or Rust API requires an initial build. A different CLI version, toolchain, changed backend inputs or an unavailable cache can also trigger a build. Cargo may still reuse dependencies. GitHub runner minutes, cache storage and Vercel runtime usage are separate costs.
+For a source project, the action excludes `app/**/*.zidren`, CSS, Markdown and HTML under `app/`, the `static/` and `public/` directories, `vercel.json` and generated page data from the executable key. Other tracked files count toward the key. Even a README or workflow edit can change the executable key. A static-only site needs no function. Adding its first dynamic route or Rust API requires an initial build. A different CLI version, toolchain, changed backend inputs or an unavailable cache can also trigger a build. Cargo may still reuse dependencies. GitHub runner minutes, cache storage and Vercel runtime usage are separate costs.
 
 Keep Rust build inputs outside frontend-only files such as `app/**/*.zidren`, CSS, Markdown and public assets. A Rust `include_str!` that reads one of these files would make it a backend dependency invisible to the action's cache key.
+
+To measure a cold build, use a fresh test repository or remove its Zidren caches under **Actions → Caches**. Check the log for misses on all three keys. Compare the Cargo `Finished` line with the full workflow duration. Run the same commit again to measure reuse. Deleting a shared cache affects other builds.
+
+## Custom Rust backend
+
+The generated Rust adapter handles public pages and stateless JSON routes. If you already maintain a Vercel Rust function that runs Zidren Auth, ORM or Mail, set `custom-backend` in the deploy step's `with` block and keep a single `zidren-version` entry. Keep the token, project, organization and target inputs.
+
+```yaml
+custom-backend: 'true'
+zidren-version: '0.4.8'
+```
+
+This mode requires a root `Cargo.toml`, `api/index.rs`, `vercel.json`, `zidren.toml` and your application sources. Commit `Cargo.lock` and keep the root `public/` path free. The action renders pages into that directory, copies assets from `static/` and builds your entry point. Your manifest controls the Rust dependencies. Use the same Git tag or commit for all Zidren dependencies in a custom manifest. For example, the following dependency points to the source used by the 0.4.8 CLI.
+
+```toml
+[dependencies]
+zidren-actions = { git = "https://github.com/zidren-lab/zidren.git", tag = "v0.4.8" }
+```
+
+Cargo resolves the source revision into `Cargo.lock`. The GitHub Release provides the CLI binary. The runner compiles the application's own Rust code and its dependencies when needed.
+
+Your function must implement its own service setup, request routing and access checks. For dynamic pages, the action supplies the Rust renderer path in `ZIDREN_VERCEL_PAGES` at build time. Your entry point must include the renderer and call it for page requests. The flag alone does not connect native handlers or enable authentication. For automatic native routing and services, use a native server or Docker.
+
+### Database and GitHub sign-in
+
+1. Set `ZIDREN_DATABASE_URL` and `ZIDREN_AUTH_STORAGE=orm` in the intended [Vercel environment](https://vercel.com/docs/environment-variables). Use separate credentials and databases for preview and production. Keep secrets in the runtime environment.
+2. Apply the [identity and application schema](/docs/orm.md#unified-storage) to that database from a trusted process. A custom function needs its own migration entry point. Publishing a prebuilt function does not initialize tables.
+3. For a backend using the Zidren session API, set `ZIDREN_HTTPS=1`, `ZIDREN_AUTH_API=session`, `ZIDREN_AUTH_PROVIDERS=github` and both [GitHub credentials](/docs/authentication/github.md). Use `ZIDREN_GITHUB_CLIENT_ID` and `ZIDREN_GITHUB_CLIENT_SECRET` for the OAuth app. Set `ZIDREN_AUTH_URL` to the exact public origin, for example `https://app.example.com`. Register `https://app.example.com/_zidren/auth/github/callback` with GitHub.
+4. Redeploy after editing runtime variables. Open the configured origin and test sign-in separately from the public routes. A successful public GET can run without accessing the database.
+
+## API latency and caching
+
+Place the [function region](https://vercel.com/docs/functions/configuring-functions/region) close to the database for session and ORM requests. A function close to the browser can still spend most of its time waiting for a distant database. Compare repeated requests over the same connection. Separate the first invocation from subsequent requests.
+
+Build caches speed up deployment. They have no effect on HTTP responses. The generated Rust API sends `Cache-Control: no-store` on successful responses. A custom function can opt into [Vercel CDN caching](https://vercel.com/docs/caching/cache-control-headers) for a public, session-independent response. For example, these response headers let Vercel reuse a successful public GET for five minutes while browsers revalidate.
+
+```http
+Cache-Control: public, max-age=0, must-revalidate
+Vercel-CDN-Cache-Control: public, s-maxage=300
+```
+
+Apply these headers only to explicitly public routes with identical responses for all visitors at that URL. Keep sessions, CSRF tokens, user data, writes and errors out of shared caches. Inspect `x-vercel-cache` on repeated requests. A `HIT` measures delivery from cache. To time Rust code, instrument the function with `Server-Timing` and inspect a request that actually ran the function.
 
 ## Dynamic pages
 
@@ -6126,6 +6194,9 @@ Stop the local server and run `npx vercel deploy` for a preview or `npx vercel d
 | A page ignores the query string | Look for a matching prerendered file in `static/`. Its HTML is shared across requests |
 | The function reports a missing page bundle | Check that `zidren-templates.json` was packaged with the executable and that both use a compatible format |
 | A UI edit triggers Cargo | Check the cache result, selected CLI, lockfile, toolchain and other tracked files in the same commit |
+| The build cannot find a Zidren crate on crates.io | In a custom manifest, check each Git or local path dependency. For a generated export, keep its bundled crate directories |
+| Public routes work but sign-in fails | Check the deployment environment, database schema, session endpoints and OAuth origin. Preview and production can have different settings |
+| GitHub redirects to an old preview | Check `ZIDREN_AUTH_URL` and the registered callback URL, then redeploy the affected environment |
 
 ## Restore a local package
 
@@ -6145,9 +6216,21 @@ zidren dev --port 3100
 
 `zidren doctor` checks the Rust toolchain. The default `minimal` template includes a counter, reusable components and a dynamic route. For accounts, SQLite tasks and JSON routes, use `zidren new dashboard --template studio`. Both commands expect a fresh directory.
 
-## Interactive setup
+## Upgrade the CLI or project
 
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
+| Command | Scope |
+| --- | --- |
+| `zidren upgrade --cli --check` | Compare the installed executable with the latest GitHub Release |
+| `zidren upgrade --cli` | Download and verify the [platform binary](/docs/installation.md#update-the-cli) when a newer release is available |
+| `zidren upgrade --cli --dry-run` | Show the proposed CLI update without installing it |
+| `zidren upgrade --check` | Validate the project and report pending configuration changes |
+| `zidren upgrade --dry-run` | Preview the project changes |
+| `zidren upgrade` | Update `zidren.toml` and save a configuration backup |
+| `zidren upgrade --rollback` | Restore the previous configuration if the file has no newer edits |
+
+A CLI update leaves your project's [Vercel workflow](/docs/serverless/vercel.md#what-gets-built), Cargo dependencies and deployed binaries unchanged.
+
+## Interactive setup
 
 Run `zidren new` for prompts, or `zidren new notes --interactive` to supply the directory up front. The minimal template starts with a small site. Studio includes accounts and SQLite. You can also choose the development port and the default prefetch behavior. Existing scripts can keep using `zidren new notes`.
 

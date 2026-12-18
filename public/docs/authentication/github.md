@@ -18,6 +18,8 @@ http://127.0.0.1:3000/_zidren/auth/github/callback
 
 > **Match the origin** The example uses Studio on port 3000. If you run on port 3002, change the port here and in `ZIDREN_AUTH_URL`. For production, register `https://app.example.com/_zidren/auth/github/callback` with your own host.
 
+For separate preview and production domains, give each environment its own matching origin and OAuth app. A successful sign-in redirect should include your intended origin followed by `/_zidren/auth/github/callback` in the `redirect_uri` parameter. On [Vercel](/docs/serverless/vercel.md#database-and-github-sign-in), check the variables in the target environment and redeploy after changing them.
+
 ## 2. Configure Zidren
 
 Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.

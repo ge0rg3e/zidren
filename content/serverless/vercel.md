@@ -54,7 +54,9 @@ A push alone does not publish this workflow. The generated concurrency group can
 
 ## What gets built
 
-The action restores the CLI or downloads the selected Linux x64 binary from GitHub Releases and verifies its SHA-256 checksum. Use an action and CLI release that both support external page templates. The optional `zidren-version` input takes an exact version without a leading `v`. A missing binary or invalid checksum stops installation.
+The generated workflow pins the action to a commit and sets `zidren-version` to the CLI version that created it. For example, Zidren 0.4.8 writes `zidren-version: '0.4.8'`. Check this input in the committed workflow. Running `zidren upgrade --cli` on your computer leaves the workflow and any custom Cargo dependencies unchanged.
+
+The runner restores the CLI from cache or downloads the matching Linux x64 binary from [GitHub Releases](https://github.com/zidren-lab/zidren/releases) and verifies SHA-256. A missing binary or mismatched checksum stops installation. The CLI generates the application. Cargo still compiles the application's Rust function on the first build. Generated Rust exports include the Zidren libraries they use as local source dependencies.
 
 The runner renders the frontend, prepares the Rust function if needed and uploads only [Vercel Build Output](https://vercel.com/docs/build-output-api/configuration) with `vercel deploy --prebuilt`.
 
@@ -70,7 +72,15 @@ Keep the template bundle inside the function. Anything rendered into a response 
 
 ## When Rust recompiles
 
-The action caches the CLI, Cargo build files and Rust executable separately. On an exact backend cache hit it skips Cargo and regenerates the UI, template bundle and routing rules. A warm cache with the same CLI and compatible build inputs gives the following behavior.
+Check **Deploy to Vercel** in the GitHub Actions log. The action stores three separate caches.
+
+| Cache | Work skipped on a hit |
+| --- | --- |
+| Zidren CLI | Downloading the verified CLI again |
+| Rust executable | Running Cargo. Look for `Reused cached Rust function.` |
+| Cargo build files | Rebuilding unchanged dependencies when the executable needs to change |
+
+For an existing Rust function, these results assume a matching executable cache, the same CLI version and no other changes in the commit.
 
 | Change | Rust compilation |
 | --- | --- |
@@ -82,9 +92,51 @@ The action caches the CLI, Cargo build files and Rust executable separately. On 
 | `api.rs` or other Rust source | Yes |
 | Cargo dependencies or lockfile | Yes |
 
-A static-only site needs no function. Adding its first dynamic route or Rust API requires an initial build. A different CLI version, toolchain, changed backend inputs or an unavailable cache can also trigger a build. Cargo may still reuse dependencies. GitHub runner minutes, cache storage and Vercel runtime usage are separate costs.
+For a source project, the action excludes `app/**/*.zidren`, CSS, Markdown and HTML under `app/`, the `static/` and `public/` directories, `vercel.json` and generated page data from the executable key. Other tracked files count toward the key. Even a README or workflow edit can change the executable key. A static-only site needs no function. Adding its first dynamic route or Rust API requires an initial build. A different CLI version, toolchain, changed backend inputs or an unavailable cache can also trigger a build. Cargo may still reuse dependencies. GitHub runner minutes, cache storage and Vercel runtime usage are separate costs.
 
 Keep Rust build inputs outside frontend-only files such as `app/**/*.zidren`, CSS, Markdown and public assets. A Rust `include_str!` that reads one of these files would make it a backend dependency invisible to the action's cache key.
+
+To measure a cold build, use a fresh test repository or remove its Zidren caches under **Actions → Caches**. Check the log for misses on all three keys. Compare the Cargo `Finished` line with the full workflow duration. Run the same commit again to measure reuse. Deleting a shared cache affects other builds.
+
+## Custom Rust backend
+
+The generated Rust adapter handles public pages and stateless JSON routes. If you already maintain a Vercel Rust function that runs Zidren Auth, ORM or Mail, set `custom-backend` in the deploy step's `with` block and keep a single `zidren-version` entry. Keep the token, project, organization and target inputs.
+
+```yaml
+custom-backend: 'true'
+zidren-version: '0.4.8'
+```
+
+This mode requires a root `Cargo.toml`, `api/index.rs`, `vercel.json`, `zidren.toml` and your application sources. Commit `Cargo.lock` and keep the root `public/` path free. The action renders pages into that directory, copies assets from `static/` and builds your entry point. Your manifest controls the Rust dependencies. Use the same Git tag or commit for all Zidren dependencies in a custom manifest. For example, the following dependency points to the source used by the 0.4.8 CLI.
+
+```toml
+[dependencies]
+zidren-actions = { git = "https://github.com/zidren-lab/zidren.git", tag = "v0.4.8" }
+```
+
+Cargo resolves the source revision into `Cargo.lock`. The GitHub Release provides the CLI binary. The runner compiles the application's own Rust code and its dependencies when needed.
+
+Your function must implement its own service setup, request routing and access checks. For dynamic pages, the action supplies the Rust renderer path in `ZIDREN_VERCEL_PAGES` at build time. Your entry point must include the renderer and call it for page requests. The flag alone does not connect native handlers or enable authentication. For automatic native routing and services, use a native server or Docker.
+
+### Database and GitHub sign-in
+
+1. Set `ZIDREN_DATABASE_URL` and `ZIDREN_AUTH_STORAGE=orm` in the intended [Vercel environment](https://vercel.com/docs/environment-variables). Use separate credentials and databases for preview and production. Keep secrets in the runtime environment.
+2. Apply the [identity and application schema](/docs/orm.md#unified-storage) to that database from a trusted process. A custom function needs its own migration entry point. Publishing a prebuilt function does not initialize tables.
+3. For a backend using the Zidren session API, set `ZIDREN_HTTPS=1`, `ZIDREN_AUTH_API=session`, `ZIDREN_AUTH_PROVIDERS=github` and both [GitHub credentials](/docs/authentication/github.md). Use `ZIDREN_GITHUB_CLIENT_ID` and `ZIDREN_GITHUB_CLIENT_SECRET` for the OAuth app. Set `ZIDREN_AUTH_URL` to the exact public origin, for example `https://app.example.com`. Register `https://app.example.com/_zidren/auth/github/callback` with GitHub.
+4. Redeploy after editing runtime variables. Open the configured origin and test sign-in separately from the public routes. A successful public GET can run without accessing the database.
+
+## API latency and caching
+
+Place the [function region](https://vercel.com/docs/functions/configuring-functions/region) close to the database for session and ORM requests. A function close to the browser can still spend most of its time waiting for a distant database. Compare repeated requests over the same connection. Separate the first invocation from subsequent requests.
+
+Build caches speed up deployment. They have no effect on HTTP responses. The generated Rust API sends `Cache-Control: no-store` on successful responses. A custom function can opt into [Vercel CDN caching](https://vercel.com/docs/caching/cache-control-headers) for a public, session-independent response. For example, these response headers let Vercel reuse a successful public GET for five minutes while browsers revalidate.
+
+```http
+Cache-Control: public, max-age=0, must-revalidate
+Vercel-CDN-Cache-Control: public, s-maxage=300
+```
+
+Apply these headers only to explicitly public routes with identical responses for all visitors at that URL. Keep sessions, CSRF tokens, user data, writes and errors out of shared caches. Inspect `x-vercel-cache` on repeated requests. A `HIT` measures delivery from cache. To time Rust code, instrument the function with `Server-Timing` and inspect a request that actually ran the function.
 
 ## Dynamic pages
 
@@ -172,6 +224,9 @@ Stop the local server and run `npx vercel deploy` for a preview or `npx vercel d
 | A page ignores the query string | Look for a matching prerendered file in `static/`. Its HTML is shared across requests |
 | The function reports a missing page bundle | Check that `zidren-templates.json` was packaged with the executable and that both use a compatible format |
 | A UI edit triggers Cargo | Check the cache result, selected CLI, lockfile, toolchain and other tracked files in the same commit |
+| The build cannot find a Zidren crate on crates.io | In a custom manifest, check each Git or local path dependency. For a generated export, keep its bundled crate directories |
+| Public routes work but sign-in fails | Check the deployment environment, database schema, session endpoints and OAuth origin. Preview and production can have different settings |
+| GitHub redirects to an old preview | Check `ZIDREN_AUTH_URL` and the registered callback URL, then redeploy the affected environment |
 
 ## Restore a local package
 

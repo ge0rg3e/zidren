@@ -2,6 +2,8 @@
 
 Write HTTP handlers, background jobs and schedules in Rust. A project that uses only `HttpContext` can start with `zidren dev` without creating a database, installing a service or running migrations.
 
+Use `ctx.cache()` to store application values. A cache hit here still runs the handler. For a public response that can be served without invoking Rust, see [HTTP caching on Vercel](/docs/serverless/vercel.md#api-latency-and-caching). The [GitHub Actions build cache](/docs/serverless/vercel.md#when-rust-recompiles) stores build inputs and executables separately.
+
 ## Try the demo
 
 Run the [cache playground](https://github.com/zidren-lab/zidren/tree/main/examples/state) from the framework checkout.

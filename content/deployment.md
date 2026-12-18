@@ -39,7 +39,7 @@ Static exports select runtime features for each route, including its layouts, co
 
 ## Prerendering and regeneration
 
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build). For hybrid rendering with incremental static regeneration (ISR), add this table to `zidren.toml` and run `zidren build`.
+For hybrid rendering with incremental static regeneration (ISR), add this table to `zidren.toml` and run `zidren build`.
 
 ```toml
 [hybrid]

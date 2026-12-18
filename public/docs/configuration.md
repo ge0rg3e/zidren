@@ -28,11 +28,11 @@ render = "hybrid"
 
 See [navigation](/docs/navigation.md) for per-link and per-form overrides. A page may override [rendering](/docs/pages.md#rendering-modes) with `<zidren:options render="server" />`. That page uses native links and forms. Change the development address with `zidren dev --host 127.0.0.1 --port 3100`.
 
-Put top-level keys such as `openapi` and `strict_links` before the first TOML table header. The new options require the [development build](/docs/installation.md#development-build).
+Put top-level keys such as `openapi` and `strict_links` before the first TOML table header.
 
 ## Environment variables
 
-With the [development build](/docs/installation.md#development-build), put `NAME=value` pairs in `.env` in the project root and restart Zidren after editing them.
+Put `NAME=value` pairs in `.env` in the project root and restart Zidren after editing them.
 
 ```sh
 ZIDREN_AUTH_URL="http://localhost:3000"

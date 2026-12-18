@@ -12,9 +12,21 @@ zidren dev --port 3100
 
 `zidren doctor` checks the Rust toolchain. The default `minimal` template includes a counter, reusable components and a dynamic route. For accounts, SQLite tasks and JSON routes, use `zidren new dashboard --template studio`. Both commands expect a fresh directory.
 
-## Interactive setup
+## Upgrade the CLI or project
 
-For these development features, use the [CLI from a source checkout](/docs/installation.md#development-build).
+| Command | Scope |
+| --- | --- |
+| `zidren upgrade --cli --check` | Compare the installed executable with the latest GitHub Release |
+| `zidren upgrade --cli` | Download and verify the [platform binary](/docs/installation.md#update-the-cli) when a newer release is available |
+| `zidren upgrade --cli --dry-run` | Show the proposed CLI update without installing it |
+| `zidren upgrade --check` | Validate the project and report pending configuration changes |
+| `zidren upgrade --dry-run` | Preview the project changes |
+| `zidren upgrade` | Update `zidren.toml` and save a configuration backup |
+| `zidren upgrade --rollback` | Restore the previous configuration if the file has no newer edits |
+
+A CLI update leaves your project's [Vercel workflow](/docs/serverless/vercel.md#what-gets-built), Cargo dependencies and deployed binaries unchanged.
+
+## Interactive setup
 
 Run `zidren new` for prompts, or `zidren new notes --interactive` to supply the directory up front. The minimal template starts with a small site. Studio includes accounts and SQLite. You can also choose the development port and the default prefetch behavior. Existing scripts can keep using `zidren new notes`.
 
