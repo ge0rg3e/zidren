@@ -33,6 +33,28 @@ async fn remote_identity() {
         b.register(&member, password).unwrap();
         let mut a = start(Some(&a.token));
         assert_eq!(a.require_user().unwrap().email, user);
+        // A read inside a write transaction must see its uncommitted changes.
+        let uid = a.require_user().unwrap().id;
+        let email = |db: super::Identity<'_>| {
+            db.query_row("SELECT email FROM zidren_users WHERE id=?1", [uid], |r| r.get::<_, String>(0)).unwrap()
+        };
+        {
+            let tx = a.identity().transaction().unwrap();
+            let temporary = format!("temp{user}");
+            tx.execute("UPDATE zidren_users SET email=?1 WHERE id=?2", rusqlite::params![temporary, uid]).unwrap();
+            assert_eq!(email(*tx), temporary);
+        }
+        assert_eq!(email(a.identity()), user);
+        if orm.driver() == "postgres" {
+            let tx = a.identity().unchecked_transaction().unwrap();
+            let settings: (String, String) = tx.query_row(
+                "SELECT current_setting('transaction_isolation'), current_setting('transaction_read_only')",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            ).unwrap();
+            assert_eq!(settings, ("repeatable read".into(), "on".into()));
+            tx.commit().unwrap();
+        }
         // The disposable database suite must never write to a configured cloud bucket.
         if std::env::var("ZIDREN_STORAGE_DRIVER").as_deref() == Ok("local")
             && std::env::var_os("ZIDREN_STORAGE_DIR").is_some()

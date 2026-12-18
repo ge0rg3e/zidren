@@ -209,11 +209,15 @@ impl<'a> Identity<'a> {
                     .collect::<Result<Vec<Value>>>()
             })?
         };
-        let write = !sql.trim_start().starts_with("SELECT ");
         if let Some(tx) = remote.tx.borrow_mut().as_mut() {
             return tx.run(sql, &args, &remote.inserted);
         }
-        let mut tx = Tx::begin(&remote.pool, write)?;
+        // A single framework SELECT already observes a statement snapshot.
+        // Explicit transactions above must keep using their own connection.
+        if sql.trim_start().starts_with("SELECT ") {
+            return remote::read(&remote.pool, sql, &args);
+        }
+        let mut tx = Tx::begin(&remote.pool, true)?;
         let out = tx.run(sql, &args, &remote.inserted)?;
         tx.commit()?;
         Ok(out)

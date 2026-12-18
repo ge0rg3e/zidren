@@ -75,6 +75,32 @@ fn my_row(row: sqlx::mysql::MySqlRow) -> std::result::Result<Vec<Value>, sqlx::E
         .collect()
 }
 
+pub(super) fn read(pool: &Pool, source: &str, args: &[Value]) -> Result<Output> {
+    let sql = dialect::adapt(source, matches!(pool, Pool::Postgres(_)))?;
+    let rt = Handle::current();
+    let rows = match pool {
+        Pool::Postgres(pool) => {
+            let mut query = build::<Postgres>(&sql, args)?;
+            rt.block_on(query.build().fetch_all(pool))
+                .map_err(failed)?
+                .into_iter()
+                .map(pg_row)
+                .collect::<std::result::Result<Rows, _>>()
+        }
+        Pool::Mysql(pool) | Pool::MariaDb(pool) => {
+            let mut query = build::<MySql>(&sql, args)?;
+            rt.block_on(query.build().fetch_all(pool))
+                .map_err(failed)?
+                .into_iter()
+                .map(my_row)
+                .collect::<std::result::Result<Rows, _>>()
+        }
+        Pool::Sqlite(_) => return Err(Error::InvalidQuery),
+    }
+    .map_err(failed)?;
+    Ok((rows.len(), rows))
+}
+
 impl Tx {
     pub fn begin(pool: &Pool, write: bool) -> Result<Self> {
         let rt = Handle::current();
@@ -83,19 +109,18 @@ impl Tx {
         let lock = "SELECT id FROM zidren_identity_guard WHERE id=1 FOR UPDATE";
         match pool {
             Pool::Postgres(pool) => {
-                let mut tx = rt.block_on(pool.begin()).map_err(failed)?;
-                if write {
-                    rt.block_on(sqlx::query(lock).fetch_one(&mut *tx))
-                        .map_err(failed)?;
-                } else {
-                    // The membership check and the directory/audit reads must
-                    // observe the same snapshot even during a role change.
-                    rt.block_on(
-                        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-                            .execute(&mut *tx),
-                    )
-                    .map_err(failed)?;
+                if !write {
+                    // Membership checks and directory reads need the same snapshot.
+                    return rt
+                        .block_on(
+                            pool.begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY"),
+                        )
+                        .map(Self::Pg)
+                        .map_err(failed);
                 }
+                let mut tx = rt.block_on(pool.begin()).map_err(failed)?;
+                rt.block_on(sqlx::query(lock).fetch_one(&mut *tx))
+                    .map_err(failed)?;
                 Ok(Self::Pg(tx))
             }
             Pool::Mysql(pool) | Pool::MariaDb(pool) => {
