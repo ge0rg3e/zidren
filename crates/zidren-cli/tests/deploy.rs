@@ -12,6 +12,39 @@ fn deploy(root: &Path, args: &[&str], ok: bool) {
 }
 
 #[test]
+fn prebuilt_refreshes_assets_and_preserves_only_the_project_link() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let page = root.join("app/routes/page.zidren");
+    fs::create_dir_all(page.parent().unwrap()).unwrap();
+    fs::write(root.join("zidren.toml"), "name='Test'").unwrap();
+    fs::write(&page, "<h1>First</h1>").unwrap();
+    let args = ["--target", "vercel", "--prebuilt"];
+    deploy(root, &["--target", "cloudflare", "--prebuilt"], false);
+    deploy(root, &["--target", "vercel", "--init", "--prebuilt"], false);
+    deploy(root, &args, true);
+    let dir = root.join("dist/vercel-prebuilt/.vercel");
+    let html = dir.join("output/static/index.html");
+    let project = dir.join("project.json");
+    fs::write(&project, "{}").unwrap();
+    fs::write(dir.join(".env.production.local"), "secret").unwrap();
+    fs::write(&page, "<h1>Second</h1>").unwrap();
+    deploy(root, &args, true);
+    assert_eq!(fs::read_to_string(project).unwrap(), "{}");
+    assert!(!dir.join(".env.production.local").exists());
+    assert!(fs::read_to_string(&html).unwrap().contains("Second"));
+    fs::write(root.join("app/serverless.mjs"), "export default {}").unwrap();
+    deploy(root, &args, false);
+    assert!(fs::read_to_string(&html).unwrap().contains("Second"));
+    deploy(
+        root,
+        &["--target", "vercel", "--prebuilt", "--rollback"],
+        true,
+    );
+    assert!(fs::read_to_string(html).unwrap().contains("First"));
+}
+
+#[test]
 fn rust_routes_generate_a_native_vercel_function_and_git_entry() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

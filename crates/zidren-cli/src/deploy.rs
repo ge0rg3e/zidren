@@ -2,6 +2,7 @@ use anyhow::{Context, Result, ensure};
 use clap::{Args, ValueEnum};
 use std::{fs, path::Path, process::Command};
 
+mod prebuilt;
 mod serverless;
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -22,6 +23,9 @@ pub struct Options {
     /// Create vercel.json for Git deployments with --target vercel.
     #[arg(long, conflicts_with_all = ["docker", "image", "rollback", "migrate"])]
     init: bool,
+    /// Prepare a Vercel Build Output package locally, reusing compiled Rust code.
+    #[arg(long, conflicts_with_all = ["init", "docker", "image", "migrate"])]
+    prebuilt: bool,
     /// Build a Docker image locally with this tag. Implies --docker.
     #[arg(long, value_name = "TAG", conflicts_with = "rollback")]
     image: Option<String>,
@@ -100,6 +104,10 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
         return serverless::init_vercel(root);
     }
     ensure!(
+        !options.prebuilt || matches!(target, Target::Vercel),
+        "--prebuilt requires --target vercel"
+    );
+    ensure!(
         options.image.is_none() || matches!(target, Target::Docker),
         "--image requires Docker"
     );
@@ -116,6 +124,7 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
     let name = match target {
         Target::Native => &native_name,
         Target::Docker => "docker",
+        Target::Vercel if options.prebuilt => "vercel-prebuilt",
         Target::Vercel => "vercel",
         Target::Cloudflare => "cloudflare",
     };
@@ -160,7 +169,12 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
     let staging = tempfile::tempdir_in(&dist)?;
     let next = staging.path().join(name);
     if matches!(target, Target::Vercel | Target::Cloudflare) {
-        let command = serverless::package(root, &next, target)?;
+        let command = if options.prebuilt {
+            prebuilt::package(root, &next)?;
+            "npx vercel deploy --prebuilt"
+        } else {
+            serverless::package(root, &next, target)?
+        };
         activate(&next, &current, &previous)?;
         println!(
             "Prepared {}. Publish from that directory with {command}",
