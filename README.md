@@ -62,7 +62,9 @@ Use [zidren-lab/deploy-action@v1](https://github.com/zidren-lab/deploy-action) t
 | `VERCEL_ORG_ID` | Team or account ID that owns the project |
 | `VERCEL_PROJECT_ID` | Existing Vercel project ID |
 
-GitHub Actions uses runner minutes and caches the CLI, Cargo files and exported backend. On a standalone export, changes confined to `public/` can reuse the function without invoking Cargo. Keep Rust build inputs outside `public/`. Vercel still charges applicable runtime usage. Disable automatic Git builds to avoid duplicate deployments.
+GitHub Actions caches the CLI, Cargo files and Rust executable separately. Each run regenerates the routing configuration and packages the current UI. On a backend cache hit, editing HTML, CSS, components, dynamic templates or UI routes skips Cargo. Changing Rust code, Cargo dependencies, the toolchain file or the selected CLI invalidates the executable cache. The first function build and cache misses also require compilation. Keep Rust build inputs outside public assets and frontend templates.
+
+The action uploads `.vercel/output`. Its `static/` directory holds public assets, while `functions/api.func/` holds the executable, runtime settings and private `zidren-templates.json` bundle for Rust rendering. GitHub runner minutes and Vercel runtime usage still apply.
 
 ## Inputs and output
 
