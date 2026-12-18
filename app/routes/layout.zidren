@@ -19,6 +19,6 @@
 </header>
 <slot />
 <footer class="wrap flex flex-wrap items-center justify-between gap-4">
-  <span>Built with Zidren v0.4.0</span>
+  <span>Built with Zidren v0.4.8</span>
   <div class="flex gap-5"><a href="/docs/ai">AI Guide</a><a href="/llms.txt">llms.txt</a><a href="/docs.md">Markdown</a></div>
 </footer>

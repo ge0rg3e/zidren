@@ -25,13 +25,12 @@ jobs:
       - id: pages
         if: github.event.repository.has_pages
         uses: actions/configure-pages@v5
-      - name: Install Zidren
+      - name: Install the verified Zidren CLI
         env:
-          CARGO_PROFILE_DEV_DEBUG: "0"
-        run: >-
-          cargo install --git https://github.com/zidren-lab/zidren.git
-          --rev 02c8f6dde52ca4305a9eccac3e10c0f816963c56
-          --locked --debug zidren
+          ZIDREN_VERSION: '0.4.8'
+        run: |
+          sh public/install.sh
+          test "$(zidren --version)" = "zidren $ZIDREN_VERSION"
       - name: Test the Markdown generator
         run: cargo test --locked --manifest-path tools/sitegen/Cargo.toml
       - name: Render Markdown to Zidren routes and build static HTML
