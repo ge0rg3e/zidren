@@ -33,7 +33,7 @@
 
 ## Installation
 
-Follow the [quickstart](../README.md#get-started) to install from GitHub. Once the first release is on crates.io, use `cargo install zidren`. For a local checkout, run `cargo install --locked --path crates/zidren-cli` from the repository root. Add `--force` if you want to replace the old `zidren-cli` executable.
+Follow the [quickstart](../README.md#try-a-working-app) to install a prebuilt CLI. The installers verify SHA-256 and replace `zidren` in Cargo's bin directory. Set `ZIDREN_VERSION` to an exact version without the leading `v` to pin a release. Rerun the installer for binary updates. To build from source, run `cargo install zidren --locked` or `cargo install --locked --path crates/zidren-cli` from a local checkout.
 
 ## Development server
 

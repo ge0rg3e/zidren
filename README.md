@@ -27,10 +27,22 @@
 
 ## Try a working app
 
-Install [Rust and Cargo](https://rustup.rs/), then start with the Studio template. It includes a task manager, user accounts, a JSON API and SQLite migrations.
+Install [Rust and Cargo](https://rustup.rs/) to build applications. For [releases with CLI binaries](https://github.com/zidren-lab/zidren/releases), install the prebuilt CLI into Cargo's bin directory on Linux or macOS with
 
 ```sh
-cargo install zidren
+curl -fsSL https://zidren.org/install.sh | sh
+```
+
+On Windows x64, run this in PowerShell
+
+```powershell
+irm https://zidren.org/install.ps1 | iex
+```
+
+If binaries are unavailable, use `cargo install zidren --locked`. Then start with the Studio template. It includes a task manager, user accounts, a JSON API and SQLite migrations.
+
+```sh
+zidren --version
 zidren new my-app --template studio
 cd my-app
 zidren dev

@@ -2,6 +2,12 @@
 
 The package in `crates/zidren-cli` installs the `zidren` executable. The library in `crates/zidren` is published as `zidren-core`. Within this workspace the CLI imports it as `zidren`.
 
+## CLI binaries
+
+Publishing a stable GitHub release starts **Release CLI binaries** independently of crates.io. The workflow builds the tagged source for Linux x64 and ARM64, macOS Intel and Apple Silicon, and Windows x64. It checks each executable's version before attaching all five binaries and their SHA-256 files to the release.
+
+To populate an existing release without assets, run that workflow manually from main with its exact tag (for example `v0.4.6`). It does not publish crates or overwrite assets. Verify all ten files are available before enabling that version in the deploy action. While assets are pending, use `cargo install zidren --locked` or pin a previous binary release with `ZIDREN_VERSION`.
+
 ## Verify a release
 
 Use current stable Rust, Git and Python 3.11 or later. Set `workspace.package.version` and the exact internal dependency versions in the root `Cargo.toml` and `crates/zidren-actions/Cargo.toml` together. Refresh and commit `Cargo.lock` with the changes. From the repository root run
