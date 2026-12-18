@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Exercise the action steps without a Vercel account, network or Rust compiler.
+set -euo pipefail
+action=$(pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export RUNNER_TEMP="$tmp" GITHUB_OUTPUT="$tmp/output"
+export TOKEN_SET=true TEAM_SET=true PROJECT_SET=true TARGET=preview
+export CLI_VERSION=0.4.6 RUNNER_OS=Linux RUNNER_ARCH=X64
+mkdir "$tmp/app"
+cd "$tmp/app"
+git init -q
+mkdir -p api public
+touch Cargo.toml api/index.rs
+echo '{}' > vercel.json
+echo hello > public/index.html
+git add .
+key() {
+  bash "$action/inputs.sh"
+  tail -n 1 "$GITHUB_OUTPUT"
+}
+first=$(key)
+echo world > public/index.html
+git add public
+test "$first" = "$(key)"
+echo change > api/index.rs
+git add api
+test "$first" != "$(key)"
+if TOKEN_SET=false bash "$action/inputs.sh"; then exit 1; fi
+
+out=dist/vercel-prebuilt/.vercel/output
+mkdir -p "$out/functions/api.func"
+echo '{"version":3}' > "$out/config.json"
+echo binary > "$out/functions/api.func/executable"
+CACHE_HIT=true bash "$action/build.sh"
+test "$(cat "$out/static/index.html")" = world
+test "$(cat "$out/functions/api.func/executable")" = binary
+echo private > dist/vercel-prebuilt/.env
+bin="$tmp/zidren-vercel-cli/node_modules/.bin"
+mkdir -p "$bin"
+cat > "$bin/vercel" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+test -f .vercel/output/config.json
+test -f .vercel/output/static/index.html
+test -f .vercel/output/functions/api.func/executable
+test ! -e Cargo.toml
+test ! -e .env
+test "$(ls -A)" = .vercel
+test "$VERCEL_PROJECT_ID" = project
+test "$VERCEL_ORG_ID" = team
+test "$VERCEL_TOKEN" = dummy
+echo "$*" > "$RUNNER_TEMP/args"
+echo '{"url":"example.vercel.app"}'
+STUB
+chmod +x "$bin/vercel"
+export VERCEL_TOKEN=dummy VERCEL_PROJECT_ID=project VERCEL_ORG_ID=team
+bash "$action/deploy.sh"
+test "$(cat "$tmp/args")" = 'deploy --prebuilt --yes --json'
+test "$(tail -n 1 "$GITHUB_OUTPUT")" = url=https://example.vercel.app
+TARGET=production bash "$action/deploy.sh"
+test "$(cat "$tmp/args")" = 'deploy --prebuilt --yes --json --prod'
+if TARGET=invalid bash "$action/deploy.sh"; then exit 1; fi
+echo 'Offline checks passed'

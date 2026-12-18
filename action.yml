@@ -1,0 +1,96 @@
+name: Deploy Zidren to Vercel
+description: Build a Zidren application on a Linux runner and deploy only the prebuilt output.
+branding:
+  icon: upload-cloud
+  color: green
+inputs:
+  vercel-token:
+    description: Vercel access token
+    required: true
+  vercel-org-id:
+    description: ID of the Vercel team or account that owns the project
+    required: true
+  vercel-project-id:
+    description: ID of an existing Vercel project
+    required: true
+  target:
+    description: preview or production
+    default: preview
+    required: false
+  zidren-version:
+    description: Exact Zidren CLI release
+    default: '0.4.6'
+    required: false
+outputs:
+  url:
+    description: URL returned by the Vercel CLI
+    value: ${{ steps.publish.outputs.url }}
+runs:
+  using: composite
+  steps:
+    - name: Check credentials and project
+      id: inputs
+      shell: bash
+      env:
+        TOKEN_SET: ${{ inputs.vercel-token != '' }}
+        TEAM_SET: ${{ inputs.vercel-org-id != '' }}
+        PROJECT_SET: ${{ inputs.vercel-project-id != '' }}
+        TARGET: ${{ inputs.target }}
+        CLI_VERSION: ${{ inputs.zidren-version }}
+      run: bash "$GITHUB_ACTION_PATH/inputs.sh"
+    - name: Restore standalone Rust function
+      if: steps.inputs.outputs.kind == 'export'
+      id: backend
+      uses: actions/cache@v6
+      with:
+        path: |
+          dist/vercel-prebuilt/.vercel/output/functions
+          dist/vercel-prebuilt/.vercel/output/config.json
+        key: zidren-v1-function-linux-x64-${{ inputs.zidren-version }}-${{ steps.inputs.outputs.key }}
+    - name: Restore Zidren CLI
+      if: steps.backend.outputs.cache-hit != 'true'
+      id: cli
+      uses: actions/cache@v6
+      with:
+        path: ~/.zidren-cli/bin
+        key: zidren-v1-cli-linux-x64-${{ inputs.zidren-version }}
+    - name: Install Zidren CLI
+      if: steps.backend.outputs.cache-hit != 'true' && steps.cli.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CLI_VERSION: ${{ inputs.zidren-version }}
+      run: cargo +stable install zidren --version "=$CLI_VERSION" --locked --root "$HOME/.zidren-cli" --jobs 2
+    - name: Restore Cargo build files
+      if: steps.backend.outputs.cache-hit != 'true'
+      uses: actions/cache@v6
+      with:
+        path: |
+          .zidren/vercel-build
+          target/zidren-vercel
+        key: zidren-v1-cargo-linux-x64-${{ inputs.zidren-version }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'app/**/*.rs', 'api/**/*.rs', 'zidren.toml') }}
+        restore-keys: |
+          zidren-v1-cargo-linux-x64-${{ inputs.zidren-version }}-
+    - name: Prepare Build Output on GitHub
+      shell: bash
+      env:
+        CACHE_HIT: ${{ steps.backend.outputs.cache-hit }}
+        CARGO_BUILD_JOBS: '2'
+      run: bash "$GITHUB_ACTION_PATH/build.sh"
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '24'
+        package-manager-cache: false
+    - name: Install Vercel CLI
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP"
+        npm install --prefix "$RUNNER_TEMP/zidren-vercel-cli" --no-audit --no-fund --no-save vercel@69.5.0
+    - name: Upload prebuilt output
+      id: publish
+      shell: bash
+      env:
+        VERCEL_TOKEN: ${{ inputs.vercel-token }}
+        VERCEL_ORG_ID: ${{ inputs.vercel-org-id }}
+        VERCEL_PROJECT_ID: ${{ inputs.vercel-project-id }}
+        TARGET: ${{ inputs.target }}
+      run: bash "$GITHUB_ACTION_PATH/deploy.sh"
