@@ -10,6 +10,7 @@ async fn handler(req: Request) -> std::result::Result<Response<String>, vercel_r
     let (parts, input) = req.into_parts();
     let method = parts.method.as_str();
     let path = parts.uri.path();
+    /* pages */
     let header = |name: &str| {
         parts
             .headers

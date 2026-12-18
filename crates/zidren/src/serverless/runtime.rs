@@ -45,7 +45,8 @@ fn encode(value: impl serde::Serialize) -> Result<String> {
 }
 
 fn dispatch(method: &str, path: &str, query: &str, body: &str) -> Result<String> {
-    let routes = (/* routes */).map(String::from);
+    let routes: [&str; /* count */] = /* routes */;
+    let routes = routes.map(String::from);
     let path = zidren_router::decode(path).ok_or(Error::NotFound)?;
     let (route, params) = zidren_router::resolve(&routes, &path).ok_or(Error::NotFound)?;
     let ctx = &Context {

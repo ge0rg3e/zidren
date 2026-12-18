@@ -206,6 +206,14 @@ pub(crate) fn static_runtime(site: &Site, route: &str) -> Result<(String, String
                 .flatten()
                 .any(|key| required(site, key, feature))
     });
+    runtime_bundle(source)
+}
+
+pub(crate) fn dynamic_runtime(site: &Site) -> Result<(String, String)> {
+    runtime_bundle(bindings(site))
+}
+
+fn runtime_bundle(source: String) -> Result<(String, String)> {
     let source = format!("{source}\nexport {{mount,start}};");
     let output = javascript(&source, true).context("Cannot optimize static runtime")?;
     Ok((asset_path("runtime", &output, "js"), output))

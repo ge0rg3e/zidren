@@ -74,6 +74,7 @@ pub(super) fn init_vercel(root: &Path) -> Result<()> {
             "outputDirectory": if api == Api::Rust { "dist/vercel/public" } else { "dist/static" }
         }),
         api,
+        staging.path(),
     )?;
     let mut created = Vec::new();
     let mut install = |name: &str, data: &str| -> Result<()> {
@@ -122,11 +123,54 @@ pub(super) fn init_vercel(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn vercel_config(mut settings: Value, api: Api) -> Result<String> {
+// Vercel Git imports use path-to-regexp. Build Output uses regular expressions.
+pub(super) fn page_rules(dir: &Path) -> Result<Vec<(String, String)>> {
+    let path = dir.join("zidren-pages.json");
+    if !path.try_exists()? {
+        return Ok(Vec::new());
+    }
+    let patterns: Vec<String> = serde_json::from_slice(&fs::read(path)?)?;
+    let mut rules = Vec::new();
+    for pattern in patterns {
+        ensure!(
+            pattern.starts_with('/') && pattern.contains('['),
+            "Invalid page pattern"
+        );
+        let mut source = String::new();
+        let mut regex = String::from("^");
+        for (index, segment) in pattern.split('/').skip(1).enumerate() {
+            source.push('/');
+            regex.push('/');
+            if segment.starts_with('[') && segment.ends_with(']') {
+                source.push_str(&format!(":z{index}"));
+                regex.push_str("[^/]+");
+            } else {
+                for ch in segment.chars() {
+                    if r"\:*+?(){}[]".contains(ch) {
+                        source.push('\\');
+                    }
+                    if r"\.^$|?*+()[]{}".contains(ch) {
+                        regex.push('\\');
+                    }
+                    source.push(ch);
+                    regex.push(ch);
+                }
+            }
+        }
+        regex.push_str("/?$");
+        rules.push((source, regex));
+    }
+    Ok(rules)
+}
+
+fn vercel_config(mut settings: Value, api: Api, dir: &Path) -> Result<String> {
     if api != Api::Static {
         let mut rewrites = vec![json!({ "source": "/api/:path*", "destination": "/api" })];
         if api == Api::Rust {
             rewrites.push(json!({"source": "/_zidren/csrf", "destination": "/api"}));
+            for (source, _) in page_rules(dir)? {
+                rewrites.push(json!({"source":source,"destination":"/api"}));
+            }
         }
         settings["rewrites"] = Value::Array(rewrites);
     }
@@ -147,7 +191,7 @@ pub(super) fn package(root: &Path, dir: &Path, target: Target) -> Result<&'stati
                 fs::create_dir(dir.join("api"))?;
                 fs::write(dir.join("api/index.mjs"), include_str!("vercel.mjs"))?;
             }
-            let config = vercel_config(json!({"outputDirectory": "public"}), api)?;
+            let config = vercel_config(json!({"outputDirectory": "public"}), api, dir)?;
             fs::write(dir.join("vercel.json"), config)?;
             Ok("npx vercel deploy")
         }

@@ -77,7 +77,7 @@ fn compile(project: &Path, target_dir: &Path, function: &Path) -> Result<()> {
     Ok(())
 }
 
-fn routes(rust: bool, auth: bool, not_found: bool) -> Value {
+fn routes(rust: bool, auth: bool, not_found: bool, pages: &[(String, String)]) -> Value {
     let mut rules = Vec::new();
     if rust {
         rules.push(json!({"src": "^/api(?:/.*)?$", "dest": "/api"}));
@@ -87,6 +87,9 @@ fn routes(rust: bool, auth: bool, not_found: bool) -> Value {
         }
     }
     rules.push(json!({"handle": "filesystem"}));
+    for (_, pattern) in pages {
+        rules.push(json!({"src":pattern,"dest":"/api"}));
+    }
     if not_found {
         rules.push(json!({"handle": "error"}));
         rules.push(json!({"src": "^/.*$", "status": 404, "dest": "/404.html"}));
@@ -101,6 +104,7 @@ pub(super) fn package(root: &Path, dir: &Path) -> Result<()> {
     let generated = tempfile::tempdir_in(dir)?;
     let mut auth = false;
     let exported = !root.join("zidren.toml").is_file();
+    let pages;
     let rust = if exported {
         ensure!(
             root.join("Cargo.toml").is_file()
@@ -120,16 +124,17 @@ pub(super) fn package(root: &Path, dir: &Path) -> Result<()> {
                         && config[key] == json!({"deploymentEnabled":false})))),
             "Expected the standard Zidren Vercel export with public/ and rewrites"
         );
+        pages = super::serverless::page_rules(root)?;
         for rule in config["rewrites"]
             .as_array()
             .context("Expected Vercel rewrites")?
         {
             ensure!(
                 rule["destination"] == "/api"
-                    && matches!(
+                    && (matches!(
                         rule["source"].as_str(),
                         Some("/api/:path*" | "/_zidren/csrf" | "/_zidren/auth/:path*")
-                    ),
+                    ) || pages.iter().any(|(source, _)| rule["source"] == *source)),
                 "Unsupported rewrite in vercel.json"
             );
             auth |= rule["source"] == "/_zidren/auth/:path*";
@@ -142,6 +147,7 @@ pub(super) fn package(root: &Path, dir: &Path) -> Result<()> {
             "--prebuilt supports Rust and static sites only"
         );
         let rust = zidren::export_serverless(root, generated.path(), false)?;
+        pages = super::serverless::page_rules(generated.path())?;
         fs::rename(generated.path().join("public"), &assets)?;
         rust
     };
@@ -170,7 +176,12 @@ pub(super) fn package(root: &Path, dir: &Path) -> Result<()> {
     }
     fs::write(
         out.join("config.json"),
-        serde_json::to_vec_pretty(&routes(rust, auth, assets.join("404.html").is_file()))?,
+        serde_json::to_vec_pretty(&routes(
+            rust,
+            auth,
+            assets.join("404.html").is_file(),
+            &pages,
+        ))?,
     )?;
     // Keep the user's Vercel project link across atomic replacements. Never
     // copy environment files, build logs or credentials into the output.
@@ -259,9 +270,40 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_fallback_follows_static_files_and_precedes_the_error_page() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path();
+        let dir = root.join("app/routes/team/[team]/user/[id]");
+        fs::create_dir_all(&dir)?;
+        fs::write(
+            root.join("zidren.toml"),
+            "name='Profiles'\nstatic.paths=['/team/a/user/1']",
+        )?;
+        fs::write(dir.join("page.zidren"), "<p>{params.team} {params.id}</p>")?;
+        let stage = tempfile::tempdir()?;
+        assert!(zidren::export_serverless(root, stage.path(), false)?);
+        assert!(
+            stage
+                .path()
+                .join("public/team/a/user/1/index.html")
+                .exists()
+        );
+        let pages = super::super::serverless::page_rules(stage.path())?;
+        let config = routes(true, false, true, &pages);
+        assert_eq!(config["routes"][2]["handle"], "filesystem");
+        assert_eq!(config["routes"][3]["src"], "^/team/[^/]+/user/[^/]+/?$");
+        assert_eq!(config["routes"][4]["handle"], "error");
+        Ok(())
+    }
+
+    #[test]
     fn only_the_native_export_routes_auth() {
-        assert!(!routes(true, false, false).to_string().contains("/auth"));
-        let config = routes(true, true, true);
+        assert!(
+            !routes(true, false, false, &[])
+                .to_string()
+                .contains("/auth")
+        );
+        let config = routes(true, true, true, &[]);
         assert_eq!(config["routes"][2]["dest"], "/api");
         assert!(config.to_string().contains("/auth"));
         assert!(config.to_string().contains("/404.html"));

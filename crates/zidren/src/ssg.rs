@@ -31,7 +31,7 @@ fn validate_path(path: &str) -> Result<()> {
     Ok(())
 }
 
-fn paths(site: &Site, configured: Vec<String>) -> Result<BTreeSet<String>> {
+fn paths(site: &Site, configured: Vec<String>, fallback: bool) -> Result<BTreeSet<String>> {
     let mut pages = BTreeSet::new();
     let mut explicit = BTreeSet::new();
     let mut discover = BTreeSet::new();
@@ -121,7 +121,7 @@ fn paths(site: &Site, configured: Vec<String>) -> Result<BTreeSet<String>> {
         frontier.is_empty(),
         "Static link discovery exceeded 64 levels. Set static.paths explicitly"
     );
-    if let Some(route) = discover.difference(&covered).next() {
+    if !fallback && let Some(route) = discover.difference(&covered).next() {
         bail!(
             "Dynamic route {route} requires concrete URLs in [static] paths in zidren.toml or a rendered link"
         );
@@ -269,14 +269,14 @@ pub fn build_static(root: &Path) -> Result<PathBuf> {
 
 /// Render public files into a new directory inside a deployment staging area.
 pub fn export_static(root: &Path, dir: &Path) -> Result<()> {
-    export_pages(root, dir, false)
+    export_pages(root, dir, false, false).map(drop)
 }
 
-pub(super) fn export_pages(root: &Path, dir: &Path, api: bool) -> Result<()> {
+pub(super) fn export_pages(root: &Path, dir: &Path, api: bool, fallback: bool) -> Result<Site> {
     let mut site = prepare(root, api)?;
     let config = config(root)?;
     let settings = config.static_site;
-    let pages = paths(&site, settings.paths)?;
+    let pages = paths(&site, settings.paths, fallback)?;
     if let Some(seo) = config.seo
         && seo.sitemap
         && !root.join("public/sitemap.xml").try_exists()?
@@ -302,7 +302,7 @@ pub(super) fn export_pages(root: &Path, dir: &Path, api: bool) -> Result<()> {
         pages.len() + usize::from(site.templates.contains_key("404")),
         site.assets.len() + bundles.values().collect::<BTreeSet<_>>().len()
     );
-    Ok(())
+    Ok(site)
 }
 
 fn publish(stage: tempfile::TempDir, output: &Path) -> Result<()> {

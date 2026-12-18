@@ -86,6 +86,40 @@ fn git_prebuild_preserves_export_rewrites_and_refuses_custom_settings() {
 }
 
 #[test]
+fn vercel_renders_unknown_parameters_without_an_api_or_static_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let page = root.join("app/routes/user/[id]/page.zidren");
+    fs::create_dir_all(page.parent().unwrap()).unwrap();
+    fs::write(root.join("zidren.toml"), "name='Profiles'").unwrap();
+    fs::write(page, "<h1>{params.id} {query.tab}</h1>").unwrap();
+    deploy(root, &["--target", "cloudflare"], false);
+    deploy(root, &["--target", "vercel"], true);
+    let export = root.join("dist/vercel");
+    let function = fs::read_to_string(export.join("api/index.rs")).unwrap();
+    assert!(function.contains("zidren_page(method"));
+    assert!(export.join("zidren_pages.rs").is_file());
+    assert!(!export.join("public/user").exists());
+    assert!(
+        fs::read_to_string(export.join("Cargo.toml"))
+            .unwrap()
+            .contains("zidren-server")
+    );
+    deploy(root, &["--target", "vercel", "--init"], true);
+    for path in [root, export.as_path()] {
+        let config: serde_json::Value =
+            serde_json::from_slice(&fs::read(path.join("vercel.json")).unwrap()).unwrap();
+        assert!(
+            config["rewrites"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["source"] == "/user/:z1" && r["destination"] == "/api")
+        );
+    }
+}
+
+#[test]
 fn rust_routes_generate_a_native_vercel_function_and_git_entry() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

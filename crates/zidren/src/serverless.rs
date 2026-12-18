@@ -2,6 +2,8 @@ use crate::project::{files, public_route, relative};
 use anyhow::{Context, Result, ensure};
 use std::{fmt::Write, fs, path::Path, process::Command};
 
+mod pages;
+
 const TARGET: &str = "wasm32-unknown-unknown";
 
 /// Render pages separately from the stateless Rust API. No source goes in public/.
@@ -12,15 +14,17 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
         .into_iter()
         .filter(|p| p.ends_with("api.rs"))
         .collect();
-    if handlers.is_empty() {
-        crate::export_static(root, public)?;
+    let javascript = root.join("app/serverless.mjs").try_exists()?;
+    let fallback = !cloudflare && !javascript;
+    let site = crate::ssg::export_pages(root, public, !handlers.is_empty(), fallback)?;
+    let dynamic = fallback && site.routes.iter().any(|route| route.contains('['));
+    if handlers.is_empty() && !dynamic {
         return Ok(false);
     }
     ensure!(
-        !root.join("app/serverless.mjs").try_exists()?,
+        !javascript,
         "Choose Rust api.rs routes or app/serverless.mjs, not both"
     );
-    crate::ssg::export_pages(root, public, true)?;
     ensure!(
         !public.join("api").try_exists()?,
         "Rust serverless routes reserve /api"
@@ -55,16 +59,37 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
     }
     patterns.sort_by(|a, b| zidren_router::priority(a).cmp(&zidren_router::priority(b)));
     source = source
+        .replace("/* count */", &patterns.len().to_string())
         .replace("/* routes */", &format!("{patterns:?}"))
         .replace("/* methods */", &arms);
     if !cloudflare {
         fs::create_dir(dir.join("api"))?;
-        source.push_str(include_str!("serverless/vercel.rs"));
+        let mut manifest =
+            include_str!("serverless/vercel.toml").replace("{version}", env!("CARGO_PKG_VERSION"));
+        let handler = include_str!("serverless/vercel.rs");
+        if dynamic {
+            let mut module = String::new();
+            pages::generate(&site, dir, &mut module)?;
+            module.push_str(include_str!("serverless/page_handler.rs"));
+            fs::write(dir.join("zidren_pages.rs"), module)?;
+            source.push_str("\ninclude!(\"../zidren_pages.rs\");\n");
+            writeln!(
+                manifest,
+                "\nzidren-server = \"={}\"",
+                env!("CARGO_PKG_VERSION")
+            )?;
+            source.push_str(&handler.replace(
+                "/* pages */",
+                r#"
+    if let Some(page) = zidren_page(method, path, parts.uri.query().unwrap_or("")) {
+        return Ok(page);
+    }"#,
+            ));
+        } else {
+            source.push_str(handler);
+        }
         fs::write(dir.join("api/index.rs"), source)?;
-        fs::write(
-            dir.join("Cargo.toml"),
-            include_str!("serverless/vercel.toml").replace("{version}", env!("CARGO_PKG_VERSION")),
-        )?;
+        fs::write(dir.join("Cargo.toml"), manifest)?;
         return Ok(true);
     }
     source.push_str(include_str!("serverless/worker.rs"));
