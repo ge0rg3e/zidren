@@ -22,7 +22,7 @@ Configure `CARGO_REGISTRY_TOKEN` as a repository secret or a secret in the `crat
 Choose one way to publish each version. Pushing a tag alone leaves the workflow idle.
 
 - **Manual** - Open **Actions > Publish Zidren > Run workflow** and select a trusted branch such as `main`. The workflow publishes the version in the selected commit's `Cargo.toml`. No tag is required.
-- **Automatic** - Publish a GitHub Release with a matching tag such as `v0.4.1`. Published pre-releases also trigger the workflow. Saving a draft leaves it idle.
+- **Automatic** - Publish a GitHub Release with a matching tag such as `v0.4.5`. Published pre-releases also trigger the workflow. Saving a draft leaves it idle.
 
 Both paths check out the triggering commit and run the workspace tests. For releases and manual runs on a tag, the release script checks that the tag matches the workspace version before publication. Cargo verifies and publishes the crates in dependency order.
 
