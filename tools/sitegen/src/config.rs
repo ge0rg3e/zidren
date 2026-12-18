@@ -32,7 +32,7 @@ pub fn groups() -> Vec<(&'static str, Vec<&'static str>)> {
         (
             "Building your app",
             vec![
-                "pages", "seo", "routing", "components", "ui", "styles", "state", "stores", "navigation",
+                "pages", "seo", "routing", "components", "styles", "state", "stores", "navigation",
             ],
         ),
         (
@@ -100,7 +100,6 @@ pub fn description(slug: &str, title: &str, group: &str) -> String {
         "features" => "Find working Zidren features by task, from reactive components and routing to databases and deployment.",
         "configuration" => "Configure zidren.toml, ports, rendering, database URLs, storage and server environment variables.",
         "development" => "Use live updates, diagnose compiler errors and verify an application before release.",
-        "ui" => "Install and customize Panel, Button, Field, Alert, Switch and Disclosure in your app.",
         "context" => "Look up route data, session methods, SQLite, ORM and response helpers on the Rust Context.",
         "introduction" => "Build full-stack Rust apps and choose server, client or hybrid rendering for each page.",
         "installation" => "Install the Zidren CLI, create your first Rust app and try a reactive counter.",

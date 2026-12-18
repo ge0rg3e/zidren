@@ -128,7 +128,7 @@ Bind to a single `let mut` or `prop mut` name. A wrapper component can forward t
 
 The same shorthand works on form controls, including `<input type="checkbox" bind:checked />`. Server rendering supplies initial values. Live updates require hybrid or client rendering. Binding a value does not save it to a database.
 
-Run `zidren ui add Field Switch` for [Field](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/components/Field.zidren) and [Switch](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/components/Switch.zidren) with two-way bindings. The command preserves existing files. If you already copied the components, update their declarations and inputs using the linked examples. VS Code offers `zbind` for a mutable prop.
+In VS Code, use `zbind` to insert a mutable prop.
 
 ## Error boundaries
 
@@ -179,12 +179,3 @@ Create `app/components/Counter.zidren`.
 ```
 
 Use `<Counter />` on a server page. Each instance activates independently on `visible`, `idle` or `load`. Avoid parent bindings, enhanced actions and layout scripts inside islands. Test over HTTP.
-
-## UI library
-
-```sh
-zidren ui list
-zidren ui add Panel Button Switch
-```
-
-The CLI copies editable [UI components](/docs/ui.md) into your project.

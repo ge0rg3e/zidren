@@ -13,7 +13,6 @@
 - [Native SEO](/docs/seo.md)
 - [Routing and layouts](/docs/routing.md)
 - [Components](/docs/components.md)
-- [UI kit](/docs/ui.md)
 - [Styling](/docs/styles.md)
 - [Client state](/docs/state.md)
 - [Stores and context](/docs/stores.md)

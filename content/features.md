@@ -15,7 +15,7 @@ Search by feature, file or command with **Ctrl K** or **Command K**.
 - [Server, client and hybrid rendering](/docs/pages.md#rendering-modes)
 - [Native SEO](/docs/seo.md)
 - [Page metadata](/docs/pages.md#page-metadata)
-- [Components, props and slots](/docs/components.md) · [six editable UI components](/docs/ui.md)
+- [Components, props and slots](/docs/components.md)
 - [Error boundaries](/docs/components.md#error-boundaries)
 - [Responsive images](/docs/components.md#responsive-images)
 - [Scoped styles](/docs/styles.md)

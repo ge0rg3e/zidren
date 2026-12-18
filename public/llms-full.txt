@@ -59,7 +59,7 @@ Search by feature, file or command with **Ctrl K** or **Command K**.
 - [Server, client and hybrid rendering](/docs/pages.md#rendering-modes)
 - [Native SEO](/docs/seo.md)
 - [Page metadata](/docs/pages.md#page-metadata)
-- [Components, props and slots](/docs/components.md) · [six editable UI components](/docs/ui.md)
+- [Components, props and slots](/docs/components.md)
 - [Error boundaries](/docs/components.md#error-boundaries)
 - [Responsive images](/docs/components.md#responsive-images)
 - [Scoped styles](/docs/styles.md)
@@ -839,7 +839,7 @@ Bind to a single `let mut` or `prop mut` name. A wrapper component can forward t
 
 The same shorthand works on form controls, including `<input type="checkbox" bind:checked />`. Server rendering supplies initial values. Live updates require hybrid or client rendering. Binding a value does not save it to a database.
 
-Run `zidren ui add Field Switch` for [Field](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/components/Field.zidren) and [Switch](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/components/Switch.zidren) with two-way bindings. The command preserves existing files. If you already copied the components, update their declarations and inputs using the linked examples. VS Code offers `zbind` for a mutable prop.
+In VS Code, use `zbind` to insert a mutable prop.
 
 ## Error boundaries
 
@@ -890,71 +890,6 @@ Create `app/components/Counter.zidren`.
 ```
 
 Use `<Counter />` on a server page. Each instance activates independently on `visible`, `idle` or `load`. Avoid parent bindings, enhanced actions and layout scripts inside islands. Test over HTTP.
-
-## UI library
-
-```sh
-zidren ui list
-zidren ui add Panel Button Switch
-```
-
-The CLI copies editable [UI components](/docs/ui.md) into your project.
-
-# UI kit
-
-The CLI copies six editable components into `app/components`. Each file contains its own styles. You can change markup, props and interactions in your project.
-
-## Install components
-
-```sh
-zidren ui list
-zidren ui add Panel Button Field Switch Alert Disclosure
-```
-
-Ask for just the files you need. If the selection includes an unknown name or an existing component, resolve the conflict before retrying.
-
-## Props and slots
-
-| Component | Required props | Content |
-| --- | --- | --- |
-| Panel | None | Optional `title` defaults to Overview. Slots for title, status, body and actions |
-| Button | `href` | Link text with an arrow |
-| Field | `name`, `label` | Optional placeholder defaults to the label. Use `bind:value` to share edits |
-| Switch | `label`, `name` | Native switch with an optional `bind:checked` binding |
-| Alert | `title` | Message with a dismiss button |
-| Disclosure | `title` | Text inside native details |
-
-```zidren
-<Panel title="Workspace">
-  <Field name="team" label="Team name" placeholder="Studio" />
-  <Switch label="Weekly summary" name="digest" />
-  <Disclosure title="Who receives it?">Workspace owners.</Disclosure>
-  <Button href="/settings">Open settings</Button>
-</Panel>
-<Alert title="Welcome">Choose a name to get started.</Alert>
-```
-
-Create the destination with `zidren make page settings`. For [form actions](/docs/handlers.md), use a native submit button. The kit's Button renders a link. An unchecked Switch omits its field when the form submits.
-
-See [named slots](/docs/components.md#named-slots-and-fallback-content) and [component bindings](/docs/components.md#two-way-component-bindings) to customize these controls.
-
-## Customize the theme
-
-Set CSS variables on a parent in your layout. Each component reads the variables it uses and supplies a fallback.
-
-```zidren
-<div class="workspace"><slot /></div>
-
-<style>
-  .workspace {
-    --z-panel: #18181b;
-    --z-text: #f7f7f8;
-    --z-border: #343438;
-    --z-accent: #ff6729;
-    --z-on-accent: #120c08;
-  }
-</style>
-```
 
 # Styling
 
@@ -6047,15 +5982,13 @@ zidren make jobs
 zidren make schedule
 zidren make migration create_projects
 zidren make migration create_books --orm
-zidren ui list
-zidren ui add Panel Button Switch
 zidren check
 zidren build
 ```
 
 Run individual commands as needed. Use `/` as the route for the project root. `make server` requires an existing page. `make api` takes the entire URL path and creates an independent `api.rs`. Use a PascalCase component name. The generators preserve existing files.
 
-Edit SQL files before starting development. Plain migrations target `database/migrations/`. The `--orm` flag writes to `database/orm/`. See [UI kit](/docs/ui.md) for all components available through `zidren ui add`.
+Edit SQL files before starting development. Plain migrations target `database/migrations/`. The `--orm` flag writes to `database/orm/`.
 
 ## Data and mail
 

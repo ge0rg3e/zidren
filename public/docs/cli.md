@@ -104,15 +104,13 @@ zidren make jobs
 zidren make schedule
 zidren make migration create_projects
 zidren make migration create_books --orm
-zidren ui list
-zidren ui add Panel Button Switch
 zidren check
 zidren build
 ```
 
 Run individual commands as needed. Use `/` as the route for the project root. `make server` requires an existing page. `make api` takes the entire URL path and creates an independent `api.rs`. Use a PascalCase component name. The generators preserve existing files.
 
-Edit SQL files before starting development. Plain migrations target `database/migrations/`. The `--orm` flag writes to `database/orm/`. See [UI kit](/docs/ui.md) for all components available through `zidren ui add`.
+Edit SQL files before starting development. Plain migrations target `database/migrations/`. The `--orm` flag writes to `database/orm/`.
 
 ## Data and mail
 
