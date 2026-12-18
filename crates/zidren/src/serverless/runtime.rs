@@ -60,6 +60,7 @@ fn dispatch(method: &str, path: &str, query: &str, body: &str) -> Result<String>
 
 fn respond(method: &str, path: &str, query: &str, body: &str) -> (u16, String) {
     match dispatch(method, path, query, body) {
+        Ok(data) if method == "POST" => (201, data),
         Ok(data) => (200, data),
         Err(Error::Fields(fields)) => (422, json!({"errors": fields}).to_string()),
         Err(error) => {
