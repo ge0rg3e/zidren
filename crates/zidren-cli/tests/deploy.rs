@@ -29,7 +29,10 @@ fn rust_routes_generate_a_native_vercel_function_and_git_entry() {
     let route = "app/routes/api/estimate/api.rs";
     fs::write(
         root.join(route),
-        include_str!("../../../examples/launch/app/routes/api/estimate/api.rs"),
+        r#"use zidren_actions::{HttpContext, Data, Result, json};
+pub fn call(_: &HttpContext, seats: i64) -> Result<Data> {
+    Ok(json!({"total": seats * 12}))
+}"#,
     )
     .unwrap();
     let args = ["--target", "vercel"];
