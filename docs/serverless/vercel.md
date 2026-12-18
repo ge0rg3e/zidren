@@ -26,6 +26,42 @@ If the **Deployments** tab is empty after you import the project and click **Dep
 2. Open the **⋯** menu next to the **Deployments** heading and select **Create Deployment**.
 3. Enter your production branch name (usually `main`) and click **Create Deployment**.
 
+## Prebuild locally and reuse the Rust backend
+
+Use this workflow for repeated deployments from a development machine or a CI runner with persistent storage. It prepares [Vercel Build Output](https://vercel.com/docs/build-output-api/configuration) locally. Vercel receives the executable and public assets when you [deploy the prebuilt output](https://vercel.com/docs/cli/build).
+
+For static sites, skip the Rust target setup. For Rust routes, install the Linux x64 target once with the project's Rust toolchain.
+
+```sh
+rustup target add x86_64-unknown-linux-musl
+```
+
+Use a Linux x64 runner with a musl C compiler (for example `musl-tools` on Ubuntu). On other hosts, install Zig on your PATH and run `cargo install cargo-zigbuild --locked` once. The JavaScript adapter uses the regular deployment workflow below.
+
+Run this in the Zidren application directory or a standalone Rust export with its original `vercel.json`.
+
+```sh
+zidren deploy --target vercel --prebuilt
+```
+
+The command only prepares `dist/vercel-prebuilt/.vercel/output`. To publish a preview, run the following from the application root. Select the existing project on the first run. Add `--prod` to the last command for production.
+
+```sh
+cd dist/vercel-prebuilt
+npx vercel deploy --prebuilt
+```
+
+The first Rust build compiles the application's own handlers and dependencies. Later builds regenerate the static files. Cargo checks the backend inputs and reuses the release executable for frontend-only edits. A changed handler, toolchain or dependency can trigger recompilation. Set `CARGO_BUILD_JOBS=1` to reduce parallel work further. The default is two jobs.
+
+| Project | Cache to retain between builds |
+| --- | --- |
+| Zidren source project | `.zidren/vercel-build/` |
+| Standalone Rust export | `target/zidren-vercel/` |
+
+Keep caches private to trusted builds with the same OS, architecture and Rust toolchain. Do not commit the cache or deployment output. The package keeps the Vercel project link between builds. Restore the previous local package with `zidren deploy --target vercel --prebuilt --rollback`.
+
+Prebuilding changes where compilation happens. It does not reduce the CPU time spent handling requests or change [serverless feature support](README.md#what-changes-on-serverless). If your project also has Git deployments enabled, pushes can still trigger separate Vercel builds. Use a single publishing workflow to avoid duplicate builds.
+
 ## Publish a local package
 
 For a Vercel preview, run
