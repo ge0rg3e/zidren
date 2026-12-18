@@ -27,7 +27,9 @@ Run `zidren new` for prompts, or `zidren new notes --interactive` to supply the 
 | `zidren check` | Validate routes, compile native handlers and list registered pages and APIs |
 | `zidren test` | Run Rust application tests from `tests/*.rs` |
 | `zidren test --browser` | Run [Playwright tests](/docs/development.md#browser-tests-with-playwright) in Chromium. Pass a filename filter, `--list` or `--watch` |
-| `zidren build --static` | [Pre-render a static site](/docs/deployment.md#static-site-generation) in `dist/static/` |
+| `zidren deploy` | [Build a native executable and keep the previous release](/docs/deployment/native.md) |
+| `zidren deploy --docker` | [Export a Docker build context](/docs/deployment/docker.md) |
+| `zidren build --static` | [Pre-render a static site](/docs/deployment/static.md) in `dist/static/` |
 | `zidren preview` | [Serve a static export locally](/docs/cli.md#preview-and-analyze-a-build) |
 | `zidren analyze` | Inspect output sizes |
 | `zidren plugin docs` | Run a [configured command](/docs/cli.md#command-plugins) |

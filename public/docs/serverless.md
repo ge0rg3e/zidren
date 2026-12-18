@@ -17,7 +17,7 @@ Zidren prerenders public pages and discovers Rust JSON handlers under `app/route
 | Jobs and schedules | The export rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker in the package. |
 | ORM, sessions, cache and private storage | The serverless context exposes only `params` and `query`. Use a native server for the built-in stateful services. |
 
-Use the provider deployment command for API projects. The standalone `zidren build --static` command rejects Rust handlers. See [static site generation](/docs/deployment.md#static-site-generation) for path discovery and output rules. If the application depends on the Rust backend, choose a [native build](/docs/deployment.md#build-and-run) or Docker.
+Use the provider deployment command for API projects. The standalone `zidren build --static` command rejects Rust handlers. See [static site generation](/docs/deployment.md#static-site-generation) for path discovery and output rules. If the application depends on the Rust backend, choose a [native build](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md).
 
 ## Rust API
 

@@ -45,8 +45,9 @@ pub fn groups() -> Vec<(&'static str, Vec<&'static str>)> {
         ("Authentication", auth),
         ("Payments", vec!["payments", "payments/stripe"]),
         ("Storage", storage),
+        ("Deploy", vec!["deployment", "deployment/docker", "deployment/native", "deployment/static"]),
         ("Serverless deploy", vec!["serverless", "serverless/vercel", "serverless/cloudflare"]),
-        ("Reference", vec!["deployment", "cli", "ai"]),
+        ("Reference", vec!["cli", "ai"]),
     ]
 }
 
@@ -120,7 +121,10 @@ pub fn description(slug: &str, title: &str, group: &str) -> String {
         "orm" => "Query SQLite, PostgreSQL, MySQL and MariaDB with Rust models, migrations and verified TLS connections.",
         "database" => "Create SQLite migrations and query the database from Rust handlers.",
         "sessions" => "Manage sessions, sign-in, email verification and password recovery in Zidren Studio.",
-        "deployment" => "Build a standalone executable, migrate your database and serve optimized assets.",
+        "deployment" => "Choose a deployment target and configure production assets, storage, workers and graceful shutdown.",
+        "deployment/docker" => "Build a Linux container image, mount persistent storage and run database migrations in Docker.",
+        "deployment/native" => "Build and run a native Zidren executable, apply migrations and restore the previous release.",
+        "deployment/static" => "Export a static site, discover dynamic paths and preview HTML and assets before publishing.",
         "cli" => "Find Zidren commands for generating, checking, running and building projects.",
         "ai" => "Get the full manual or individual documentation pages in Markdown for AI tools.",
         _ => "",
