@@ -12,6 +12,51 @@ fn deploy(root: &Path, args: &[&str], ok: bool) {
 }
 
 #[test]
+fn serverless_packages_isolate_assets_and_preserve_last_success() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("app/routes/guide")).unwrap();
+    fs::write(root.join("zidren.toml"), "name='Test'\nport=0").unwrap();
+    fs::write(
+        root.join("app/routes/guide/page.zidren"),
+        "<main>Guide</main>",
+    )
+    .unwrap();
+    fs::write(root.join("app/routes/404.zidren"), "<main>Lost</main>").unwrap();
+    fs::write(root.join(".env"), "SECRET=private").unwrap();
+    let handler = root.join("app/serverless.mjs");
+    let backend = root.join("app/routes/server.rs");
+    for (target, config, entry) in [
+        ("vercel", "vercel.json", "api/index.mjs"),
+        ("cloudflare", "wrangler.toml", "worker.mjs"),
+    ] {
+        let project = root.join("dist").join(target);
+        let args = ["--target", target];
+        deploy(root, &args, true);
+        assert!(project.join(config).is_file());
+        assert!(!project.join(entry).exists());
+        assert!(project.join("public/guide/index.html").is_file());
+        assert!(project.join("public/404.html").is_file());
+        assert!(!project.join(".env").exists());
+        fs::write(&handler, "export default () => new Response('ok')").unwrap();
+        deploy(root, &args, true);
+        assert!(project.join(entry).is_file());
+        assert!(project.join("serverless.mjs").is_file());
+        assert!(!project.join("public/serverless.mjs").exists());
+        fs::write(&backend, "").unwrap();
+        deploy(root, &args, false);
+        assert!(project.join(entry).is_file());
+        fs::remove_file(&backend).unwrap();
+        fs::remove_file(&handler).unwrap();
+        deploy(root, &["--target", target, "--migrate"], false);
+        deploy(root, &["--target", target, "--image", "test"], false);
+        deploy(root, &["--target", target, "--rollback"], true);
+        assert!(!project.join(entry).exists());
+    }
+    assert!(!root.join("dist/static").exists());
+}
+
+#[test]
 fn portable_context_is_replaced_only_after_success() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

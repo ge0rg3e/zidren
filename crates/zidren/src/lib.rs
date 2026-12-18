@@ -10,6 +10,6 @@ pub use build::{
     uses_database,
 };
 pub use project::{Config, StateDriver, config, live, load};
-pub use ssg::build_static;
+pub use ssg::{build_static, export_static};
 pub use zidren_runtime as runtime;
 pub use zidren_server::{LiveSite, Site, serve};

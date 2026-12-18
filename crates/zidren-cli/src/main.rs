@@ -81,7 +81,7 @@ enum Action {
     },
     /// Migrate zidren.toml or update the CLI from crates.io or a trusted checkout.
     Upgrade(upgrade::Options),
-    /// Package a native executable or a portable Docker build context.
+    /// Package a native executable, Docker context or serverless project.
     Deploy(deploy::Options),
     /// Validate routes, expressions, components and styles.
     Check,

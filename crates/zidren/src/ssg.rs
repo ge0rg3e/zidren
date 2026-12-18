@@ -247,6 +247,23 @@ fn prepare(root: &Path) -> Result<Site> {
 
 /// Build into a fresh directory so a bad route cannot corrupt the last export.
 pub fn build_static(root: &Path) -> Result<PathBuf> {
+    let dist = root.join("dist");
+    fs::create_dir_all(&dist)?;
+    ensure!(
+        !fs::symlink_metadata(&dist)?.is_symlink(),
+        "Refusing to export through a symlinked dist"
+    );
+    let output = dist.join("static");
+    let stage = tempfile::tempdir_in(&dist)?;
+    let dir = stage.path().join("site");
+    export_static(root, &dir)?;
+    write(&dir, &format!("/{MARKER}"), SIGNATURE)?;
+    publish(stage, &output)?;
+    Ok(output)
+}
+
+/// Render public files into a new directory inside a deployment staging area.
+pub fn export_static(root: &Path, dir: &Path) -> Result<()> {
     let mut site = prepare(root)?;
     let config = config(root)?;
     let settings = config.static_site;
@@ -258,36 +275,25 @@ pub fn build_static(root: &Path) -> Result<PathBuf> {
         crate::project::install_sitemap(&mut site, &seo.exclude, &pages);
     }
     let relative = settings.relative_links.then_some(&pages);
-    let dist = root.join("dist");
-    fs::create_dir_all(&dist)?;
-    ensure!(
-        !fs::symlink_metadata(&dist)?.is_symlink(),
-        "Refusing to export through a symlinked dist"
-    );
-    let output = dist.join("static");
-    let stage = tempfile::tempdir_in(&dist)?;
-    let dir = stage.path().join("site");
-    fs::create_dir(&dir)?;
-    write(&dir, &format!("/{MARKER}"), SIGNATURE)?;
+    fs::create_dir(dir)?;
     for (url, (_, bytes)) in &site.assets {
         let bytes =
             optimize::public(url, bytes).with_context(|| format!("Cannot optimize {url}"))?;
-        write(&dir, url, &bytes)?;
+        write(dir, url, &bytes)?;
     }
     let mut bundles = std::collections::BTreeMap::new();
     for path in &pages {
-        render(&mut site, &dir, path, relative, &mut bundles)?;
+        render(&mut site, dir, path, relative, &mut bundles)?;
     }
     if site.templates.contains_key("404") {
-        render(&mut site, &dir, "404", relative, &mut bundles)?;
+        render(&mut site, dir, "404", relative, &mut bundles)?;
     }
-    publish(stage, &output)?;
     println!(
         "Generated {} pages and {} assets",
         pages.len() + usize::from(site.templates.contains_key("404")),
         site.assets.len() + bundles.values().collect::<BTreeSet<_>>().len()
     );
-    Ok(output)
+    Ok(())
 }
 
 fn publish(stage: tempfile::TempDir, output: &Path) -> Result<()> {
