@@ -99,8 +99,6 @@ See the [accounts example](examples/auth) for registration and recovery. In Stud
 - `zidren build` bundles the server and optimized assets in one executable under `dist/`.
 - `zidren build --static` exports sites that don't require a backend to `dist/static/`.
 - `zidren deploy --target vercel --init --prebuilt` creates a [GitHub Actions workflow](docs/serverless/vercel.md#deploy-directly-from-github-actions) that builds on GitHub and uploads only the Vercel output.
-- `zidren deploy --target vercel --init` configures [Git builds on Vercel](docs/serverless/vercel.md#import-a-git-repository-into-vercel).
-- `zidren deploy --target vercel --prebuilt` prepares a [local package](docs/serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend) with public assets and an optional Rust function.
 
 For a page like `/user/[id]`, [Vercel's Rust adapter](docs/serverless/vercel.md#dynamic-pages) can render new IDs on demand. The prebuilt workflow reuses the cached Rust executable across UI edits. Review [serverless limits](docs/serverless/README.md#what-changes-on-serverless) before choosing a host for an app that uses native services.
 

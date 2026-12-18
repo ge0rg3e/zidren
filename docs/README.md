@@ -29,8 +29,6 @@
 
 - [Overview and feature limitations](serverless/README.md)
 - [Vercel with GitHub Actions](serverless/vercel.md#deploy-directly-from-github-actions)
-- [Vercel Git import](serverless/vercel.md#import-a-git-repository-into-vercel)
-- [Local prebuild](serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend)
 - [Dynamic pages and request parameters](serverless/vercel.md#dynamic-pages)
 - [When Rust recompiles](serverless/vercel.md#when-rust-recompiles)
 - [Custom Rust backends and authentication](serverless/vercel.md#custom-rust-backend)

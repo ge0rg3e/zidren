@@ -74,11 +74,7 @@ A successful rebuild replaces the generated directory and removes stale pages. K
 
 Use the [serverless overview](serverless/README.md) to check which native services your app needs. The standard Rust adapter packages public pages and stateless JSON endpoints.
 
-| Goal | Command |
-| --- | --- |
-| [Build on GitHub and upload the prebuilt output](serverless/vercel.md#deploy-directly-from-github-actions) | `zidren deploy --target vercel --init --prebuilt` |
-| [Build on Vercel after Git pushes](serverless/vercel.md#import-a-git-repository-into-vercel) | `zidren deploy --target vercel --init` |
-| [Prepare Vercel Build Output locally](serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend) | `zidren deploy --target vercel --prebuilt` |
+Run `zidren deploy --target vercel --init --prebuilt` to create the [GitHub Actions workflow for Vercel](serverless/vercel.md#deploy-directly-from-github-actions). Commit the generated files, configure the three repository secrets and run **Deploy to Cloud** on GitHub.
 
 For [dynamic pages on Vercel](serverless/vercel.md#dynamic-pages), `static.paths` controls which URLs are prerendered. The Rust function can still render other parameter values. On static hosting, a new page URL needs a new export.
 
