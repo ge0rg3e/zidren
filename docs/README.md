@@ -130,8 +130,6 @@ zidren make migration create_projects
 zidren make migration create_books --orm
 zidren make test projects
 zidren test
-zidren ui list
-zidren ui add Panel Button Switch
 zidren check
 zidren build
 ```

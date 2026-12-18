@@ -228,7 +228,7 @@ Bind to a single `let mut` or `prop mut` name. A wrapper component can forward t
 
 The same shorthand works on form controls, including `<input type="checkbox" bind:checked />`. Server rendering supplies initial values. Live updates require hybrid or client rendering. Binding a value does not save it to a database.
 
-Run `zidren ui add Field Switch` for [Field](../examples/playground/app/components/Field.zidren) and [Switch](../examples/playground/app/components/Switch.zidren) with two-way bindings. The command preserves existing files. If you already copied the components, update their declarations and inputs using the linked examples. VS Code offers `zbind` for a mutable prop.
+In VS Code, use `zbind` to insert a mutable prop.
 
 ## Template language
 
