@@ -116,6 +116,11 @@ fn sidebar(pages: &[Page], groups: &[(&str, Vec<&str>)], current: &Page) -> Stri
             out.push('\n');
         }
         let asset = match *group {
+            "Getting started" => "/categories/compass.svg",
+            "Building your app" => "/categories/layers.svg",
+            "Backend" => "/categories/server.svg",
+            "Authentication" => "/categories/shield.svg",
+            "Reference" => "/categories/book.svg",
             "Deploy" => "/deployment/deploy.svg",
             "Serverless deploy" => "/serverless/cloud.svg",
             "Payments" => "/payments/card.svg",
