@@ -5694,6 +5694,111 @@ The example above accepts multiple files within the [combined 8 MiB limit](/docs
 
 For connection errors inside a container, remember that `127.0.0.1` points to the container running Zidren. Configure an HTTPS endpoint reachable from that container.
 
+# Serverless deploy overview
+
+Zidren prerenders public pages and discovers Rust JSON handlers under `app/routes/api/`. [Vercel](/docs/serverless/vercel.md) runs them as a native Rust function. [Cloudflare](/docs/serverless/cloudflare.md) runs them as WebAssembly inside a Worker. Zidren generates the provider entry points. A site without API routes only needs static assets.
+
+## What changes on serverless
+
+| Feature | Behavior |
+| --- | --- |
+| Layouts, Markdown, translations, SEO and custom 404 pages | Generated at build time. Rebuild to publish content changes. |
+| Dynamic routes | Only exported URLs exist. List paths that the crawler cannot discover in `static.paths`. |
+| Hybrid and client pages | Local state, events and browser requests work. Links load full pages. |
+| Request-time rendering | HTML is shared across visitors. Query values are empty during rendering. Read the URL in the browser or the optional API for request-specific data. |
+| Rust APIs | Stateless JSON routes support path parameters, query strings, JSON bodies and validation. |
+| Rust loaders and middleware | The export rejects `server.rs` and `app/middleware.rs`. |
+| Authentication and protected pages | Built-in auth routes block export. Every generated file is public. Keep private data behind an authenticated API. |
+| Server actions, streaming, webhooks and realtime bindings | These require the Zidren server and block export. |
+| Jobs and schedules | The export rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker in the package. |
+| ORM, sessions, cache and private storage | The serverless context exposes only `params` and `query`. Use a native server for the built-in stateful services. |
+
+Use the provider deployment command for API projects. The standalone `zidren build --static` command rejects Rust handlers. See [static site generation](/docs/deployment.md#static-site-generation) for path discovery and output rules. If the application depends on the Rust backend, choose a [native build](/docs/deployment.md#build-and-run) or Docker.
+
+## Rust API
+
+Use your existing `api.rs` files. For example, save this handler in `app/routes/api/hello/api.rs`.
+
+```rust
+use zidren_actions::{Context, Data, Result, json};
+
+pub fn get(ctx: &Context) -> Result<Data> {
+    let name = ctx.query.get("name").unwrap_or("World");
+    Ok(json!({ "greeting": format!("Hello, {name}!") }))
+}
+```
+
+Open `/api/hello?name=Ada` to get `{"greeting":"Hello, Ada!"}`. You can also use `resource("/api/hello")` in a page. For writes, use `server()` with a typed `call` function or use a JSON handler named `post`, `put`, `patch` or `delete`. Zidren's browser runtime handles the CSRF token.
+
+Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. Shared modules in `app/lib.rs`, custom dependencies and database operations require a native server. Keep pages and public files outside `/api`. Projects that already supply `app/serverless.mjs` can keep it as an alternative to Rust routes.
+
+# Vercel
+
+Zidren packages [Rust API routes](/docs/serverless.md#rust-api) as a native Vercel Function using `vercel_runtime`. Review the [serverless limitations](/docs/serverless.md#what-changes-on-serverless) before deployment.
+
+## Import a Git repository into Vercel
+
+Run this once in the application directory, alongside `zidren.toml`. Add your Rust routes before initialization.
+
+```sh
+zidren deploy --target vercel --init
+```
+
+1. Commit and push `vercel.json` with your application. For Rust APIs, include the generated `Cargo.toml`, `api/index.rs` and your route files. Keep `dist/` out of Git.
+2. In Vercel, choose **Add New → Project** and import the repository. Set **Root Directory** to the folder containing `zidren.toml`.
+3. Choose **Other** for **Framework Preset**, leave command overrides disabled, add any environment variables and click **Deploy**.
+
+Vercel builds each connected push from source. The generated configuration installs Rust and the matching Zidren CLI from crates.io. For Rust routes it runs `zidren deploy --target vercel` and publishes `dist/vercel/public`. Static projects use `zidren build --static` and `dist/static`. Compiling the CLI can take several minutes. Update the version in `installCommand` when upgrading Zidren. The initializer checks static compatibility locally and refuses to replace existing configuration or API files.
+
+The Git build requires a published CLI with the serverless adapter. For a development checkout ahead of the published CLI, use the local package below.
+
+## Publish a local package
+
+For a Vercel preview, run
+
+```sh
+zidren deploy --target vercel
+cd dist/vercel
+npx vercel deploy
+```
+
+Select your existing project when prompted. Use `npx vercel dev` to test locally and `npx vercel deploy --prod` to publish to production. The package contains `public/`, `vercel.json` and, when enabled, Rust source files and a function in `api/index.rs`.
+
+## Restore a local package
+
+Each export replaces `dist/vercel/`, including local CLI settings. From the application root, run `zidren deploy --target vercel --rollback` to swap the two latest local packages. Publish the restored directory again to update Vercel. For a Git deployment, revert the relevant change in Git and push it.
+
+# Cloudflare
+
+Zidren compiles [Rust API routes](/docs/serverless.md#rust-api) to WebAssembly and generates the Worker entry point. The first build uses rustup to install `wasm32-unknown-unknown` if needed. Review the [serverless limitations](/docs/serverless.md#what-changes-on-serverless) before deployment.
+
+## Build and preview
+
+From the directory containing `zidren.toml`, run the following commands. Replace `my-site` with your Worker name.
+
+```sh
+zidren deploy --target cloudflare
+cd dist/cloudflare
+npx wrangler dev --name my-site
+```
+
+Open the local URL printed by Wrangler. Check a nested page and a missing URL. If you added the example handler, visit `/api/hello` too.
+
+The package contains `wrangler.toml` and the rendered site in `public/`. When the API is enabled, `worker.mjs` forwards `/api` and `/api/*` to the compiled Rust module and uses the `ASSETS` binding for other paths. The JavaScript bridge handles the HTTP request and the Rust module handles routing and JSON validation.
+
+## Publish
+
+Stop the preview with Ctrl+C. From `dist/cloudflare/`, validate the package and then deploy it.
+
+```sh
+npx wrangler deploy --name my-site --dry-run
+npx wrangler deploy --name my-site
+```
+
+## Restore a local package
+
+Each export replaces `dist/cloudflare/`, including changes to the generated Wrangler configuration. Keep custom settings outside that directory. From the application root, run `zidren deploy --target cloudflare --rollback` to swap the two latest local packages. Run the publish commands again from the restored directory to update the Worker.
+
 # Deployment
 
 ## Build and run

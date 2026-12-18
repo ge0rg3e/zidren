@@ -23,6 +23,12 @@ fn save(root: &Path, relative: &str, text: &str) -> Result<(), String> {
 
 fn icon_for(page: &Page) -> &'static str {
     let id = page.slug.split('/').nth(1);
+    if page.slug == "serverless/vercel" {
+        return "/serverless/vercel.svg";
+    }
+    if page.slug == "serverless/cloudflare" {
+        return "/storage/r2.svg";
+    }
     if page.slug == "payments/stripe" {
         return "/payments/stripe.svg";
     }
@@ -67,7 +73,7 @@ fn sidebar_link(page: &Page, current: &Page) -> String {
             asset
         )
     };
-    let label = if matches!(page.slug.as_str(), "authentication" | "payments" | "storage") {
+    let label = if matches!(page.slug.as_str(), "authentication" | "payments" | "storage" | "serverless") {
         "Overview".to_string()
     } else {
         page.title.clone()
@@ -85,7 +91,7 @@ fn sidebar_link(page: &Page, current: &Page) -> String {
         markdown::escape_html(&label)
     );
     let id = page.slug.split('/').nth(1);
-    if page.slug == "payments/stripe" || page.slug == format!("storage/{}", config::STORAGE_PROVIDERS[0]) {
+    if matches!(page.slug.as_str(), "payments/stripe" | "serverless/vercel") || page.slug == format!("storage/{}", config::STORAGE_PROVIDERS[0]) {
         return format!("<span class=\"subgroup\">Providers</span>{}", link);
     }
     if id == Some(config::PROVIDERS[0]) {
@@ -101,6 +107,7 @@ fn sidebar(pages: &[Page], groups: &[(&str, Vec<&str>)], current: &Page) -> Stri
             out.push('\n');
         }
         let asset = match *group {
+            "Serverless deploy" => "/serverless/cloud.svg",
             "Payments" => "/payments/card.svg",
             "Storage" => "/storage/storage.svg",
             _ => "",
