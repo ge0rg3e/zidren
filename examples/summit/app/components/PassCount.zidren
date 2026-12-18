@@ -1,0 +1,8 @@
+<script>
+  let mut count = store("passes")
+  let mut unit = context("currency")
+</script>
+<label>Passes (80 {unit} each) <input type="number" bind:value={count} /></label>
+<style>
+  input { width: 90px; margin-left: 10px }
+</style>

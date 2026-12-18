@@ -1,0 +1,36 @@
+* { box-sizing: border-box }
+body { margin: auto; max-width: 1030px; padding: 0 5% 60px; color: #172f28; background: #f7f7ef; font: 16px/1.5 system-ui, sans-serif }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px }
+nav, header, .toolbar, article { display: flex; align-items: center; gap: 20px; flex-wrap: wrap }
+nav { padding: 22px 0; border-bottom: 1px solid #bec8bd }
+nav a { font-size: 15px; text-decoration: none }
+nav a:first-child { margin-right: auto; font-size: 22px; font-weight: 850; letter-spacing: -.05em }
+nav a:first-child::before { content: "✳"; margin-right: 7px; color: #bb421b }
+main { margin-top: clamp(32px, 6vw, 72px) }
+header, .toolbar { justify-content: space-between }
+h1, h2, p { margin: 0 }
+h1 { font-size: clamp(38px, 6vw, 72px); letter-spacing: -.065em; line-height: 1.12 }
+h2 { font-size: 28px; letter-spacing: -.04em }
+main > p, label { display: block; margin: 20px 0 }
+.eyebrow { font: 600 14px monospace; color: #ac3d12; text-transform: uppercase; letter-spacing: .07em; margin: 0 0 8px }
+button, .cta, input { border-radius: 9px; font: inherit; padding: 11px 16px }
+button, .cta { background: #183f31; color: white; border: 0; cursor: pointer; font-weight: 600; text-decoration: none }
+button:hover, .cta:hover { background: #275b46 }
+input { background: white; border: 1px solid #aeb9af; max-width: 100%; color: inherit }
+input[type=search] { width: 310px }
+.toolbar { margin: 48px 0 18px }
+article { padding: 16px 0; border-top: 1px solid #c6cfc4 }
+article strong { font-size: 19px; letter-spacing: -.02em }
+article p { color: #56655c }
+time { font: 16px monospace; margin-right: 4% }
+article a { margin-left: auto; font-weight: 550 }
+output { display: block; margin-top: 24px; padding: 20px; border-radius: 12px; background: #e0edca; font-size: 20px; overflow-wrap: anywhere }
+[role=alert] { color: #aa391d }
+@media (max-width: 640px) {
+  nav { gap: 14px }
+  nav a:first-child { width: 100% }
+  article { gap: 8px }
+  article div { order: 3; width: 100% }
+  .toolbar { margin-top: 32px; gap: 10px }
+  input[type=search] { width: 100% }
+}

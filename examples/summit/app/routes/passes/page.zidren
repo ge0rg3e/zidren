@@ -1,0 +1,16 @@
+<script>
+  let mut passes = store("passes", 2)
+  let mut currency = context("currency", "EUR")
+  let mut workshop = false
+  let quote = server("/api/passes")
+</script>
+<h1>Passes</h1>
+<p>Save €10 per person for groups of four or more.</p>
+<PassCount />
+<label><input type="checkbox" bind:checked={workshop} /> Add the workshop (€25 per person)</label>
+<button disabled={quote.loading} onclick={() => quote.call(passes, workshop)}>Calculate total</button>
+{#if quote.error != ""}
+  <p role="alert">{quote.error}</p>
+{:else if quote.status == 201}
+  <output>Total: {quote.data.total} {currency} · Saved {quote.data.discount} {currency}</output>
+{/if}

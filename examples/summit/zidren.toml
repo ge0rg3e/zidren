@@ -1,0 +1,9 @@
+name = "Fieldwork Summit"
+port = 3178
+state = "memory"
+static.paths = ["/rooms/studio", "/rooms/hall"]
+
+[seo]
+site_url = "https://summit.example"
+sitemap = true
+robots = true

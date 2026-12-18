@@ -1,0 +1,34 @@
+<script>
+  let mut search = ""
+  let agenda = resource("/api/agenda?q={search}", { debounce: 200, cache: 60 })
+</script>
+<zidren:head title="Program · Fieldwork Summit" description="Explore the conference schedule in Bucharest." />
+<header>
+  <div>
+    <p class="eyebrow">Bucharest · 12 June 2027</p>
+    <h1>Fieldwork Summit</h1>
+  </div>
+  <a class="cta" href="/passes">Plan your visit ↗</a>
+</header>
+<section class="toolbar">
+  <h2>Program</h2>
+  <input type="search" aria-label="Search program" placeholder="Search talks, speakers, rooms" bind:value={search} />
+</section>
+<div aria-live="polite">
+  {#await agenda}
+    <p role="status">Loading program…</p>
+  {:then talks}
+    {#each talks as talk (talk.time)}
+      <article>
+        <time>{talk.time}</time>
+        <div><strong>{talk.title}</strong><p>{talk.speaker}</p></div>
+        <a href={talk.url}>{talk.room} ↗</a>
+      </article>
+    {:else}
+      <p>No matching talks.</p>
+    {/each}
+  {:catch error}
+    <p role="alert">{error.message}</p>
+    <button onclick={() => agenda.refresh()}>Retry</button>
+  {/await}
+</div>

@@ -1,0 +1,14 @@
+<script>
+  let room = params.room
+  let details = resource("/api/rooms/{room}")
+</script>
+<p class="eyebrow">Venue</p>
+{#await details}
+  <p>Loading room…</p>
+{:then info}
+  <h1>{info.name}</h1>
+  <p>{info.floor} · {info.capacity} seats</p>
+{:catch error}
+  <p role="alert">{error.message}</p>
+{/await}
+<a href="/">← All talks</a>

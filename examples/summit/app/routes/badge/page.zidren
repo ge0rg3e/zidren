@@ -1,0 +1,16 @@
+<script>
+  let api = http("api/badge").get()
+  let mut name = ""
+</script>
+<h1>Badge preview</h1>
+<p>Try a display name before the event. Previews are temporary.</p>
+<label>Display name <input bind:value={name} /></label>
+<button onclick={() => api.post({ name })}>Preview</button>
+<button onclick={() => api.delete()}>Clear</button>
+{#await api}
+  <p>Preparing preview…</p>
+{:then badge}
+  {#if badge.name != ""}<output>{badge.name}</output>{/if}
+{:catch problem}
+  <p role="alert">{problem.message}</p>
+{/await}
