@@ -1,7 +1,7 @@
 & {
     $ErrorActionPreference = 'Stop'
     if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -ne 'AMD64') {
-        throw 'Unsupported platform. Use cargo install zidren --locked.'
+        throw 'No Zidren binary for this platform. See https://github.com/zidren-lab/zidren/releases'
     }
     $release = 'latest/download'
     if ($env:ZIDREN_VERSION) {

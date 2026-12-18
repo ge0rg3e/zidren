@@ -16,7 +16,11 @@ On Windows x64, open PowerShell and run
 irm https://zidren.org/install.ps1 | iex
 ```
 
-Rerun the installer to update. To pin a release, set `ZIDREN_VERSION` without the leading `v`. If binaries are unavailable, build from source with `cargo install zidren --locked`.
+To pin a release, set `ZIDREN_VERSION` without the leading `v` before running the installer. Check the release assets for your platform if a download fails.
+
+## Update the CLI
+
+Run `zidren upgrade --cli --check` to check GitHub Releases. Run `zidren upgrade --cli` to install the latest release. The updater uses curl to download the binary and verifies its SHA-256 checksum before replacing the installed executable.
 
 ## Verify the installation
 
@@ -31,11 +35,11 @@ The downloaded CLI can generate a site without compiling the CLI itself. Native 
 
 ## Development build
 
-For [native realtime bindings](/docs/realtime.md), use the [framework source](https://github.com/zidren-lab/zidren/tree/main) with `examples/realtime/app/routes/socket/api.rs`. From the framework repository root, install the CLI with the locked dependencies.
+For [native realtime bindings](/docs/realtime.md), use the [framework source](https://github.com/zidren-lab/zidren/tree/main) with `examples/realtime/app/routes/socket/api.rs`. From the framework repository root, build the CLI with the locked dependencies.
 
 ```sh
-cargo install --locked --path crates/zidren-cli
-zidren doctor
+cargo build --locked -p zidren --bin zidren
+cargo run --locked -p zidren --bin zidren -- doctor
 ```
 
 If the CLI rejects `websocket()`, check which executable your shell finds and restart the development server after installing the new build.
