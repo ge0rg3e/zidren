@@ -17,7 +17,7 @@ rustls = { version = "0.23", optional = true, default-features = false, features
 redis = { version = "1.8.5", optional = true, default-features = false, features = ["tls-rustls-webpki-roots"] }
 zidren-runtime.workspace = true
 zidren-router.workspace = true
-zidren-server = { version = "=0.4.6", path = "../zidren-server" }
+zidren-server = { version = "=0.4.7", path = "../zidren-server" }
 tokio = { workspace = true, features = ["time", "signal"] }
 axum.workspace = true
 serde.workspace = true
