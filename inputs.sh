@@ -14,19 +14,22 @@ if [[ "${CUSTOM_BACKEND:-false}" == true ]]; then
     echo "::error::Custom backend requires Zidren sources, Cargo.toml, api/index.rs, vercel.json and an unused public/ output directory."
     exit 1
   }
-  echo "kind=custom" >> "$GITHUB_OUTPUT"
-  key=$(git ls-files -s -z -- . ':(exclude,glob)app/**/*.zidren' ':(exclude,glob)app/**/*.css' ':(exclude,glob)app/**/*.md' ':(exclude)static/**' | sha256sum | cut -d' ' -f1)
-  if [[ -f app/routes/404.zidren ]]; then key="$key-404"; fi
-  echo "key=custom-$key" >> "$GITHUB_OUTPUT"
+  kind=custom
 elif [[ -f zidren.toml ]]; then
-  echo "kind=source" >> "$GITHUB_OUTPUT"
+  kind=source
 elif [[ -f Cargo.toml && -f api/index.rs && -d public && -f vercel.json ]]; then
-  # The export contract reserves public/ for static files only.
-  key=$(git ls-files -s -z -- . ':(exclude)public/**' | sha256sum | cut -d' ' -f1)
-  if [[ -f public/404.html ]]; then key="$key-404"; fi
-  echo "kind=export" >> "$GITHUB_OUTPUT"
-  echo "key=$key" >> "$GITHUB_OUTPUT"
+  kind=export
 else
   echo "::error::Check out a Zidren app or a standalone Rust Vercel export at the repository root."
   exit 1
 fi
+
+# Pages, styles and route rules are repackaged on every deploy. Keep all
+# other tracked inputs (including build scripts and lockfiles) in the key.
+exclude=(':(exclude)vercel.json' ':(exclude)public/**' ':(exclude)static/**' ':(exclude)zidren-templates.json' ':(exclude)zidren-pages.json')
+if [[ "$kind" != export ]]; then
+  exclude+=(':(exclude,glob)app/**/*.zidren' ':(exclude,glob)app/**/*.css' ':(exclude,glob)app/**/*.md' ':(exclude,glob)app/**/*.html')
+fi
+key=$(git ls-files -s -z -- . "${exclude[@]}" | sha256sum | cut -d' ' -f1)
+echo "kind=$kind" >> "$GITHUB_OUTPUT"
+echo "key=$kind-$key" >> "$GITHUB_OUTPUT"

@@ -46,9 +46,35 @@ test "$first" != "$(key)"
 if TOKEN_SET=false bash "$action/inputs.sh"; then exit 1; fi
 
 out=dist/vercel-prebuilt/.vercel/output
+cache="$HOME/.zidren-cli/function"
+mkdir -p "$cache"
+echo binary > "$cache/executable"
+echo '{}' > "$cache/.vc-config.json"
+jq() { cat "$2"; }
+export -f jq
+cat > "$cli" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+if [[ "$*" == "deploy --target vercel" ]]; then
+  mkdir -p dist/vercel/public
+  cp app/routes/page.zidren dist/vercel/public/index.html
+  echo '["/user/[id]"]' > dist/vercel/zidren-pages.json
+  echo 'fn build_pages() {}' > dist/vercel/zidren_pages.rs
+  echo updated > dist/vercel/zidren-templates.json
+  exit 0
+fi
+test "$*" = "deploy --target vercel --prebuilt"
+out=dist/vercel-prebuilt/.vercel/output
 mkdir -p "$out/functions/api.func"
+cp "$ZIDREN_CACHED_FUNCTION/executable" "$out/functions/api.func/"
+cp -R public "$out/static"
 echo '{"version":3}' > "$out/config.json"
-echo binary > "$out/functions/api.func/executable"
+if [[ -f zidren-pages.json ]]; then
+  test -s "$ZIDREN_VERCEL_PAGES"
+  cp zidren-templates.json "$out/functions/api.func/"
+fi
+STUB
+chmod +x "$cli"
 CACHE_HIT=true bash "$action/build.sh"
 test "$(cat "$out/static/index.html")" = world
 test "$(cat "$out/functions/api.func/executable")" = binary
@@ -92,26 +118,28 @@ first=$(key)
 echo edited > app/routes/page.zidren
 git add .
 test "$first" = "$(key)"
+mkdir -p 'app/routes/user/[id]' app/components
+echo page > 'app/routes/user/[id]/page.zidren'
+echo style > app/global.css
+echo component > app/components/Card.zidren
+echo markup > app/example.html
+git add .
+test "$first" = "$(key)"
 echo rust > api/index.rs
 git add .
 test "$first" != "$(key)"
-cat > "$cli" <<'STUB'
-#!/usr/bin/env bash
-set -eu
-test "$*" = "deploy --target vercel"
-mkdir -p dist/vercel/public
-cp app/routes/page.zidren dist/vercel/public/index.html
-echo '["/user/[id]"]' > dist/vercel/zidren-pages.json
-echo 'fn build_pages() {}' > dist/vercel/zidren_pages.rs
-STUB
-chmod +x "$cli"
-mkdir -p "$out/functions/api.func"
-echo '{}' > "$out/config.json"
-echo cached > "$out/functions/api.func/executable"
+next=$(key)
+echo dependency > Cargo.toml
+git add .
+test "$next" != "$(key)"
+echo cached > "$cache/executable"
 bash "$action/render.sh"
-tail -n1 "$GITHUB_OUTPUT" | grep -Eq '^digest=[0-9a-f]{64}$'
 KIND=custom CACHE_HIT=true bash "$action/build.sh"
 test "$(cat "$out/static/index.html")" = edited
 test "$(cat "$out/static/lab/index.html")" = lab
 test "$(cat "$out/functions/api.func/executable")" = cached
+test "$(cat "$out/functions/api.func/zidren-templates.json")" = updated
+test -f zidren.toml
+test ! -e zidren-pages.json
+test ! -e zidren-templates.json
 echo 'Offline checks passed'
