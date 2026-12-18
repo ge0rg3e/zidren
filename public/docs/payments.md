@@ -1,6 +1,6 @@
 # Payments
 
-Connect a payment provider to a Zidren account. Customers can pay once, start a subscription and manage their billing details. Build the page in `.zidren` and handle payment events in Rust.
+Use `.zidren` forms for payments, subscriptions and billing. Handle payment events in Rust.
 
 ## Providers
 
@@ -44,7 +44,7 @@ pub fn call(ctx: &Context, attempt: String) -> Result<CheckoutSession> {
 }
 ```
 
-Built-in forms handle submission and redirect to the hosted page automatically. The Server tab shows an optional custom API handler for applications with their own checkout UI. See [Checkout and portal forms](/docs/payments/stripe.md#checkout-and-portal).
+Built-in forms redirect automatically. Use the Server example for custom checkout. See [Checkout and portal forms](/docs/payments/stripe.md#checkout-and-portal).
 
 ## List and manage subscriptions
 
@@ -97,4 +97,4 @@ Use `ctx.stripe()` for custom billing rules. The [Stripe Rust API](/docs/payment
 
 ## Signed webhooks
 
-Configure [subscription synchronization](/docs/payments/stripe.md#subscription-synchronization) to keep local plan access current. Use [verified events](/docs/payments/stripe.md#signed-webhooks) to record successful purchases. A customer can close the checkout tab before returning to your site, so grant access only after checking the payment on the server.
+Grant access only after server verification. Use [subscription sync](/docs/payments/stripe.md#subscription-synchronization) for plans and [signed events](/docs/payments/stripe.md#signed-webhooks) for purchases.

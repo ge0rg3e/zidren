@@ -31,7 +31,7 @@ Middleware runs before matched application pages and APIs. It receives the route
 
 Use `req.route` to match a pattern such as `/projects/[id]` and `req.path` for the decoded URL path such as `/projects/42`. Read the parameter through `ctx.params`. Returning `Ok(())` continues to the handler. `require_role` checks the minimum role in the active organization, so an owner also passes an admin check. A missing session or insufficient role produces HTTP 403.
 
-The limiter counts requests by bucket name and peer IP. Routes using the same bucket share the counter. Requests over the maximum return HTTP 429. Restarting a process clears its counters. Use a shared gateway for a limit across multiple processes.
+Limits apply per bucket and peer IP. Exceeding one returns HTTP 429. Counters reset on restart. Use a shared gateway across processes.
 
 ## Test a protected route
 

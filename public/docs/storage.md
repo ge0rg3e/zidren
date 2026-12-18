@@ -24,11 +24,11 @@ cd examples/storage
 zidren dev
 ```
 
-Open [localhost:3017](http://127.0.0.1:3017/), create an account and drop a file. Choose **Keep original** for a download or convert an image for an inline preview. Use **Share 15 min** and open the link in a private window. Choose **Revoke** and try the same link again.
+At [localhost:3017](http://127.0.0.1:3017/), sign up and upload a file. Test **Share 15 min** in a private window, then **Revoke** and retry.
 
 ## Upload a file
 
-Add a multipart form to a page with authentication. The compiler supplies the POST method, encoding, action name and CSRF token. Use a distinct action name for uploads. Pair `page.zidren` with the adjacent `server.rs` shown in the Server tab. A logical folder name can contain 1 to 64 ASCII letters, digits, underscores or hyphens. Ownership applies across folders.
+Pair `page.zidren` with `server.rs` on an authenticated page. Use a distinct upload action. Zidren supplies POST, encoding, action name and CSRF token. Folder names allow 1–64 ASCII letters, digits, underscores or hyphens. Ownership spans folders.
 
 **Client**
 

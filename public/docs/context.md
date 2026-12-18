@@ -1,6 +1,6 @@
 # Rust Context
 
-Every native route receives a `Context`. Page loaders and [API methods](/docs/api.md) take `&Context`. A page action receives `&mut Context`, an action name and a `&Form`.
+Loaders and [API methods](/docs/api.md) take `&Context`. Actions take `&mut Context`, an action name and `&Form`. HTTP-only handlers use `HttpContext`. SQL, accounts, storage and payments require [database builds](/docs/cache.md#automatic-selection).
 
 The CLI generates `HttpContext` for HTTP-only handlers. It supports parameters, queries, forms, redirects, notices, cache and jobs. SQL, account, storage and payment helpers are available in [database builds](/docs/cache.md#automatic-selection).
 
@@ -23,7 +23,7 @@ The CLI generates `HttpContext` for HTTP-only handlers. It supports parameters, 
 | `ctx.orm` | [Model queries](/docs/orm.md) on the configured driver |
 | `ctx.orm.driver()` | sqlite, postgres, mysql or mariadb |
 
-For `app/routes/api/tasks/[id]/api.rs`, the ID comes from the URL. This example uses the local Studio schema. Check the owner in the SQL query so another user's task cannot be read.
+In `app/routes/api/tasks/[id]/api.rs`, check both the URL ID and owner in the Studio query.
 
 ```rust
 use zidren_actions::{Context, Data, Error, Result, json};

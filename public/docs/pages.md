@@ -76,7 +76,7 @@ Place one optional `<zidren:head />` in a page or custom error page. Each field 
 />
 ```
 
-The server escapes these values and writes the title, description and alternate Markdown link into the initial head in every mode. A missing or blank title uses the project name. Use a root-relative Markdown path and provide the file under `public/` or serve it yourself. Navigation and enhanced form responses update the head and remove fields absent from the next page. Local state changes do not recompute metadata.
+Zidren escapes head values and defaults blank titles to the project name. Serve root-relative Markdown links from `public/` or your server. Navigation and enhanced forms refresh metadata. Local state changes leave it unchanged.
 
 See [native SEO](/docs/seo.md) to set `image`, `type` and `canonical` on the same tag and generate social previews.
 

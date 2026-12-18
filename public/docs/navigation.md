@@ -9,9 +9,9 @@ Client navigation is enabled by default on hybrid and client pages. Use regular 
 
 ## Page transitions
 
-A direct visit uses the selected rendering mode. With JavaScript enabled, ordinary same-origin clicks request the next route from the server. It runs the loader with the current session and returns markup or a compiled view, metadata, bindings and the stylesheet reference. The frontend waits for new styles, replaces the body and starts the new route with fresh state. This also resets layout state and unsaved form fields. Keep persistent data on the server.
+Same-origin clicks run the next loader with the current session. Once styles load, Zidren replaces the body and resets local state, including layout state and unsaved fields. Persist important data on the server.
 
-The browser restores scroll positions on Back and Forward. History visits request fresh content. Only the latest navigation can update the page, and pending form actions finish before the next loader runs. The document root has `aria-busy="true"` while waiting. The runtime moves focus to the fragment target or main content.
+Back and Forward restore scroll and fetch fresh content. Pending actions finish before loading. Only the latest navigation updates the page. While waiting, the root has `aria-busy="true"`. Focus moves to the fragment or main content.
 
 ## Scroll position
 
@@ -43,7 +43,9 @@ transition_ms = 140
 <a href="/settings" prefetch="none">Settings</a>
 ```
 
-Prefetch defaults to `none`. Hover also responds to keyboard focus. Viewport uses IntersectionObserver. The helper skips cross-origin links, downloads and browsers reporting Data Saver. It bounds pending hints and reuses a public navigation response for up to ten seconds. History visits still load fresh data. Submissions and completed navigations clear the cache. Static exports and native navigation use browser document hints. Backend projects skip speculative requests. Enabling prefetch adds a small script even to server-rendered pages.
+Prefetch defaults to `none`. Hover includes focus. Viewport uses `IntersectionObserver`. External links, downloads and Data Saver are skipped.
+
+Public responses last up to ten seconds. History visits fetch fresh data. Submissions and navigations clear the cache. Static and native navigation use document hints. Backend projects skip speculative requests. Enabling prefetch adds JavaScript.
 
 ## View transitions
 
@@ -61,7 +63,7 @@ Full document loads use the browser's own loading behavior.
 
 ## Native links
 
-Links with `data-reload`, `download`, `rel="external"`, a different target, or a filename extension use native navigation. Same-page anchors, modified clicks and external links retain normal browser behavior. If the server cannot supply a navigation response, the browser opens the URL normally. To use native navigation throughout the project, add this line to `zidren.toml` and rebuild for deployment.
+External links, downloads, anchors, modified clicks, file extensions, other targets, `rel="external"` and `data-reload` use native navigation. To make it the default, rebuild with this setting in `zidren.toml`.
 
 ```toml
 navigation = false
@@ -86,6 +88,6 @@ Use a GET form when a search or filter should survive a reload and appear in a s
 
 `query.q` reads the first decoded value or an empty string. `query_all.tag` returns every value in request order or an empty list. A route parameter such as `params.slug` is independent of a query key named `slug`.
 
-Submitting a GET form replaces the query string with the submitted fields. The hidden fields above preserve both tags. By default, same-origin GET forms targeting the current window update the URL and results in place. Add `data-reload` to the form or submit button to force native submission. Server pages and browsers with scripting disabled use native submission.
+GET replaces the query. Preserve values with hidden inputs. Same-window, same-origin forms update in place. Server pages, disabled JavaScript or `data-reload` on the form or button use native submission.
 
 In a Rust loader or action, `ctx.query.get("q")` returns `Option<&str>` and `ctx.query.all("tag")` returns `&[String]`.

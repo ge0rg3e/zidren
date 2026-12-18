@@ -45,9 +45,11 @@ data = { "/prices" = "feeds/prices.json" }
 
 Set `<zidren:options render="server" />` in `app/routes/prices/page.zidren` and create the data file before building.
 
-The standalone build embeds HTML for the selected public paths. Other routes still use their normal request handlers. This setting is independent of the `hybrid` rendering mode for browser interactivity. Choose pages without loaders, enhanced actions, authentication or client-side state. Never include private data in a prerendered page.
+Prerender only public pages without loaders, enhanced actions, authentication or client state. Other routes keep their normal handlers.
 
-For `feeds/prices.json` containing `{"amount": 12}`, use `<p>{data.amount}</p>` in the pricing template. Keep that JSON file at the same relative path under the server's working directory for updates. On the first request after the interval in seconds, Zidren renders the page again from the current file. Requests to that page share the result. A failed refresh retains the last valid HTML. Inspect `X-Zidren-Cache` for `hit`, `regenerated` or `stale`. The default interval of zero preserves the build snapshot. The refreshed cache lives in each server process. A static file host needs a new build to publish changes.
+Read `{"amount": 12}` from `feeds/prices.json` with `<p>{data.amount}</p>`. Keep the file relative to the server working directory.
+
+The first request after expiry refreshes HTML per process. Failed refreshes keep the last valid result. `X-Zidren-Cache` reports `hit`, `regenerated` or `stale`. Zero seconds keeps the build snapshot. Static hosts require a rebuild.
 
 ## Workers
 

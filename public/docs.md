@@ -2,7 +2,7 @@
 
 # Introduction
 
-Zidren is an experimental full-stack Rust framework with single-file components. Choose server, client or hybrid rendering for each page. Write the UI in `.zidren`, keep Rust handlers in a neighboring `server.rs`, and ship the server and assets as one executable. Interactive components generate browser JavaScript. Hybrid and client pages use client-side navigation by default. Server-only pages skip the Zidren runtime.
+Zidren is an experimental full-stack Rust framework. Write UI in `.zidren` and Rust handlers in `server.rs`. Choose server, client or hybrid rendering per page. Native builds bundle the server and assets into one executable.
 
 Browse the [feature index](/docs/features.md) to find a specific capability and its guide.
 
@@ -44,72 +44,72 @@ Working with an AI assistant? See the [AI guide](/docs/ai.md) for a single Markd
 
 # Feature index
 
-Use this index to find a working example or jump to the relevant reference. Press **Ctrl K** or **Command K** to search the manual by feature, file or command.
+Search by feature, file or command with **Ctrl K** or **Command K**.
 
 ## Development tools and rendering
 
-- [Interactive project setup](/docs/cli.md#interactive-setup), [static preview and build analysis](/docs/cli.md#preview-and-analyze-a-build) and [command plugins](/docs/cli.md#command-plugins).
-- [Markdown pages](/docs/pages.md#markdown-pages), [typed routes](/docs/routing.md#typed-routes-and-link-checks) and [VS Code completions](/docs/editors.md#route-completions).
-- [Link prefetching](/docs/navigation.md#link-prefetching), [view transitions](/docs/navigation.md#view-transitions), [loading states](/docs/navigation.md#loading-states) and [nested error pages](/docs/routing.md#custom-error-pages).
-- [Hybrid rendering and ISR](/docs/deployment.md#prerendering-and-regeneration), [lazy hydration](/docs/components.md#islands-and-deferred-javascript) and [route code splitting](/docs/deployment.md#route-code-splitting).
-- [Native WebSockets and SSE](/docs/realtime.md) with reactive page bindings and Rust handlers, [streaming HTML](/docs/realtime.md#streaming-html), [OpenAPI and Swagger UI](/docs/api.md#openapi-and-swagger-ui) and [declarative form validation](/docs/handlers.md#declarative-validation).
+- [Interactive project setup](/docs/cli.md#interactive-setup) · [static preview and build analysis](/docs/cli.md#preview-and-analyze-a-build) · [command plugins](/docs/cli.md#command-plugins)
+- [Markdown pages](/docs/pages.md#markdown-pages) · [typed routes](/docs/routing.md#typed-routes-and-link-checks) · [VS Code completions](/docs/editors.md#route-completions)
+- [Link prefetching](/docs/navigation.md#link-prefetching) · [view transitions](/docs/navigation.md#view-transitions) · [loading states](/docs/navigation.md#loading-states) · [nested error pages](/docs/routing.md#custom-error-pages)
+- [Hybrid rendering and ISR](/docs/deployment.md#prerendering-and-regeneration) · [lazy hydration](/docs/components.md#islands-and-deferred-javascript) · [route code splitting](/docs/deployment.md#route-code-splitting)
+- [Native WebSockets and SSE](/docs/realtime.md) · [streaming HTML](/docs/realtime.md#streaming-html) · [OpenAPI and Swagger UI](/docs/api.md#openapi-and-swagger-ui) · [declarative form validation](/docs/handlers.md#declarative-validation)
 
 ## Build an interface
 
-- [Server, client and hybrid rendering](/docs/pages.md#rendering-modes) with per-page overrides, HTML output and JavaScript requirements.
-- [Native SEO](/docs/seo.md) with canonical URLs, Open Graph, Twitter Cards, sitemap.xml and robots.txt.
-- [Page metadata](/docs/pages.md#page-metadata) with dynamic titles, descriptions and Markdown links.
-- [Components, props and slots](/docs/components.md) and [six editable UI components](/docs/ui.md).
-- [Error boundaries](/docs/components.md#error-boundaries) to recover from a failed component while keeping the rest of the page usable.
-- [Responsive images](/docs/components.md#responsive-images) with automatic resizing, AVIF, WebP and browser-selected widths.
-- [Scoped styles](/docs/styles.md) with global selectors, route stylesheets and external CSS.
-- [Reactive state](/docs/state.md) with derived values, events, two-way bindings and [keyed lists](/docs/state.md#keyed-lists).
-- [Mutable lists](/docs/state.md#mutable-lists), [keyboard shortcuts](/docs/state.md#keyboard-shortcuts-and-event-modifiers) and [checkbox groups](/docs/state.md#radio-buttons-and-checkbox-groups).
-- [Stores, context and lifecycle hooks](/docs/stores.md) with a shared seat picker.
+- [Server, client and hybrid rendering](/docs/pages.md#rendering-modes)
+- [Native SEO](/docs/seo.md)
+- [Page metadata](/docs/pages.md#page-metadata)
+- [Components, props and slots](/docs/components.md) · [six editable UI components](/docs/ui.md)
+- [Error boundaries](/docs/components.md#error-boundaries)
+- [Responsive images](/docs/components.md#responsive-images)
+- [Scoped styles](/docs/styles.md)
+- [Reactive state](/docs/state.md) · [keyed lists](/docs/state.md#keyed-lists)
+- [Mutable lists](/docs/state.md#mutable-lists) · [keyboard shortcuts](/docs/state.md#keyboard-shortcuts-and-event-modifiers) · [checkbox groups](/docs/state.md#radio-buttons-and-checkbox-groups)
+- [Stores, context and lifecycle hooks](/docs/stores.md)
 
 ## Route requests
 
-- [File-based routing](/docs/routing.md) with dynamic parameters, nested layouts, custom errors and external scripts.
-- [Route groups](/docs/routing.md#route-groups) for shared layouts without extra URL segments.
-- [Translations and multilingual routes](/docs/routing.md#translations-and-multilingual-routes) with TOML dictionaries and locale-aware navigation.
-- [Client navigation](/docs/navigation.md) with history, focus, scroll restoration and native links.
-- [URL filters](/docs/navigation.md#url-filters) with GET forms, search terms and repeated query values.
-- [Rust loaders and form actions](/docs/handlers.md) with in-place updates, validation, [redirects and one-time notices](/docs/handlers.md#redirect-after-an-action).
-- [HTTP client](/docs/requests.md#http-client) for local and external JSON APIs with GET, POST, PUT, PATCH and DELETE.
-- [Live search](/docs/requests.md#live-search) with URL parameters, debounce, caching and [await blocks](/docs/requests.md#await-a-response).
-- [Requests and server functions](/docs/requests.md) with loading states, caching, invalidation and typed POST arguments.
-- [Field validation](/docs/handlers.md#field-validation) for individual and repeated values.
-- [Middleware](/docs/middleware.md) with role checks and per-peer request limits.
-- [JSON API routes](/docs/api.md) with typed request bodies, status codes and session checks.
+- [File-based routing](/docs/routing.md)
+- [Route groups](/docs/routing.md#route-groups)
+- [Translations and multilingual routes](/docs/routing.md#translations-and-multilingual-routes)
+- [Client navigation](/docs/navigation.md)
+- [URL filters](/docs/navigation.md#url-filters)
+- [Rust loaders and form actions](/docs/handlers.md) · [redirects and one-time notices](/docs/handlers.md#redirect-after-an-action)
+- [HTTP client](/docs/requests.md#http-client)
+- [Live search](/docs/requests.md#live-search) · [await blocks](/docs/requests.md#await-a-response)
+- [Requests and server functions](/docs/requests.md)
+- [Field validation](/docs/handlers.md#field-validation)
+- [Middleware](/docs/middleware.md)
+- [JSON API routes](/docs/api.md)
 
 ## Store data and manage accounts
 
-- [Mail and email templates](/docs/mail.md) with dynamic props, a local preview, SMTP and background delivery.
-- [Cache and server state](/docs/cache.md) with expiring JSON values and a choice of RAM, Redis or SQL for jobs and schedules.
-- [Task scheduling](/docs/scheduler.md) with fixed intervals, daily and weekly UTC times and overlap prevention.
-- [Background jobs](/docs/jobs.md) with delayed execution, automatic retries, cancellation and [live status](/docs/jobs.md#live-status).
-- [Storage](/docs/storage.md) with private uploads, image resizing, expiring links and local disk, S3, R2 or MinIO.
-- [Payments](/docs/payments.md) through [Stripe](/docs/payments/stripe.md) with Checkout, trials, plan limits, organization billing, subscription changes and signed webhooks.
-- [Request context](/docs/context.md) for shared Rust code, query parameters, identity and response helpers.
-- [Local SQLite](/docs/database.md) with file paths, parameterized SQL and migrations.
-- [Zidren ORM](/docs/orm.md) with models, CRUD, connection pools and [remote PostgreSQL, MySQL and MariaDB](/docs/orm.md#remote-postgresql-mysql-and-mariadb).
-- [Database seeding](/docs/orm.md#seed-test-data) with repeatable SQL for test environments.
-- [Pagination](/docs/orm.md#sort-and-paginate), [relations and transactions](/docs/orm.md#relations-aggregates-and-transactions) and [unified identity storage](/docs/orm.md#unified-storage).
-- [Authentication](/docs/authentication.md) with built-in forms and a Rust server API, [email and password](/docs/authentication/email-password.md), seven social providers and [custom issuers](/docs/authentication/oidc.md).
-- [Passkeys (WebAuthn)](/docs/authentication/passkeys.md) for passwordless sign-in and [two-factor authentication](/docs/authentication/two-factor.md) with authenticator apps and recovery codes.
-- [Organizations and teams](/docs/authentication/organizations.md) with invitation codes, roles, [ownership transfer](/docs/authentication/organizations.md#transfer-ownership), membership checks in Rust and an [audit log](/docs/authentication/organizations.md#audit-log).
-- [Email verification and password recovery](/docs/sessions.md#email-and-recovery) with the local inbox and [SMTP delivery](/docs/sessions.md#production-mail).
+- [Mail and email templates](/docs/mail.md)
+- [Cache and server state](/docs/cache.md)
+- [Task scheduling](/docs/scheduler.md)
+- [Background jobs](/docs/jobs.md) · [live status](/docs/jobs.md#live-status)
+- [Storage](/docs/storage.md)
+- [Payments](/docs/payments.md) · [Stripe](/docs/payments/stripe.md)
+- [Request context](/docs/context.md)
+- [Local SQLite](/docs/database.md)
+- [Zidren ORM](/docs/orm.md) · [remote PostgreSQL, MySQL and MariaDB](/docs/orm.md#remote-postgresql-mysql-and-mariadb)
+- [Database seeding](/docs/orm.md#seed-test-data)
+- [Pagination](/docs/orm.md#sort-and-paginate) · [relations and transactions](/docs/orm.md#relations-aggregates-and-transactions) · [unified identity storage](/docs/orm.md#unified-storage)
+- [Authentication](/docs/authentication.md) · [email and password](/docs/authentication/email-password.md) · [custom issuers](/docs/authentication/oidc.md)
+- [Passkeys (WebAuthn)](/docs/authentication/passkeys.md) · [two-factor authentication](/docs/authentication/two-factor.md)
+- [Organizations and teams](/docs/authentication/organizations.md) · [ownership transfer](/docs/authentication/organizations.md#transfer-ownership) · [audit log](/docs/authentication/organizations.md#audit-log)
+- [Email verification and password recovery](/docs/sessions.md#email-and-recovery) · [SMTP delivery](/docs/sessions.md#production-mail)
 
 ## Develop and deploy
 
-- [CLI reference](/docs/cli.md) for templates, generators, the database and builds.
-- [Project configuration](/docs/configuration.md) for rendering defaults, ports and environment variables.
-- [Editor support](/docs/editors.md) for Zed, VS Code and other language server clients.
-- [Development](/docs/development.md) for live updates, diagnostics and troubleshooting.
-- [Browser tests with Playwright](/docs/development.md#browser-tests-with-playwright) using `zidren test --browser`.
-- [Static site generation (SSG)](/docs/deployment.md#static-site-generation) with HTML, responsive images and pre-rendered dynamic paths.
-- [Deployment](/docs/deployment.md) for standalone binaries, migration commands, minification, compression and caching.
-- [AI guide](/docs/ai.md) for Markdown exports and llms.txt.
+- [CLI reference](/docs/cli.md)
+- [Project configuration](/docs/configuration.md)
+- [Editor support](/docs/editors.md)
+- [Development](/docs/development.md)
+- [Browser tests with Playwright](/docs/development.md#browser-tests-with-playwright)
+- [Static site generation (SSG)](/docs/deployment.md#static-site-generation)
+- [Deployment](/docs/deployment.md)
+- [AI guide](/docs/ai.md)
 
 # Installation
 
@@ -133,16 +133,16 @@ To pin a release, set `ZIDREN_VERSION` without the leading `v` before running th
 
 ## Update the CLI
 
-From any directory, check the installed version against the [latest GitHub Release](https://github.com/zidren-lab/zidren/releases/latest). Run the second command to install an available update.
+Check the [latest release](https://github.com/zidren-lab/zidren/releases/latest), then install an available update.
 
 ```sh
 zidren upgrade --cli --check
 zidren upgrade --cli
 ```
 
-The check exits with a nonzero status when an upgrade is available or the check fails. The installer uses curl, verifies the platform binary against its SHA-256 file and refuses downgrades. If the installed version matches the release, the command skips the binary download.
+A nonzero check means an update is available or the check failed. The updater uses `curl`, verifies SHA-256, skips matching versions and refuses downgrades.
 
-Use `zidren upgrade --cli --version 0.4.8` to select that exact release. The updater installs into `$CARGO_INSTALL_ROOT/bin` when configured. Otherwise it uses `$CARGO_HOME/bin` or `~/.cargo/bin`. Check `command -v zidren` or `Get-Command zidren` if a different executable still runs.
+Pin with `zidren upgrade --cli --version 0.4.8`. Install paths in priority order are `$CARGO_INSTALL_ROOT/bin`, `$CARGO_HOME/bin` and `~/.cargo/bin`.
 
 ## Verify the installation
 
@@ -153,7 +153,7 @@ zidren doctor
 
 The installer uses `$CARGO_HOME/bin` or `~/.cargo/bin` by default. On Windows the default is `$HOME\.cargo\bin`. Add this directory to your PATH if the command is missing. A failed checksum check leaves the installed executable in place.
 
-The downloaded CLI can generate a site without compiling the CLI itself. Native applications and serverless Rust functions still need a Rust toolchain on the machine that builds them. With [GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) that machine is the runner. See [when Rust recompiles](/docs/serverless/vercel.md#when-rust-recompiles) for the cache rules.
+Only the build machine needs the Rust toolchain for native apps and Rust functions. [GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) handles [recompilation](/docs/serverless/vercel.md#when-rust-recompiles) on the runner.
 
 ## Create an app
 
@@ -187,26 +187,20 @@ For code completion and diagnostics as you type, [configure your editor](/docs/e
 
 # Editor support
 
-Zed and VS Code use the same Rust language server. [Install the CLI](/docs/installation.md#install-the-cli), then check that the editor's terminal can find the command.
+Zed and VS Code start the same language server automatically. [Install the CLI](/docs/installation.md#install-the-cli) and verify it in the editor terminal.
 
 ```sh
 zidren --version
 zidren lsp --help
 ```
 
-The editor starts the server automatically. You can edit a component without running `zidren dev`.
+Use completion, hover and **Go to Definition** without running `zidren dev`.
 
-Inside `{#each items as item, i}`, completion suggests both `item` and `i`. Hover over either name or use **Go to Definition** to find its declaration. These names leave scope at `{:else}` or `{/each}`.
+**Loops** expose the item and index until `{:else}` or `{/each}`. Await bindings belong to their branch.
 
-Type `http("api").` in a declaration to complete `get`. In an event handler the editor also suggests `post`, `put`, `patch` and `delete`. For a named client such as `let api = http("api/preview")`, type `api.` to see methods and request state. The VS Code snippet `zhttp` creates a client.
+**HTTP** declarations suggest `get`. Handlers also suggest write methods. For `let quote = server("/api/estimate")`, type `quote.` for typed calls or `quote.data.` for result fields. Save `api.rs` and the template to refresh types.
 
-Type `people.` after declaring a resource named `people` to see its fields and methods. Inside `{#await}`, use **Go to Definition** on a result or error to locate its branch. The VS Code snippets `zresource` and `zawait` insert a reactive GET and a response block.
-
-With `let quote = server("/api/estimate")`, type `quote.` in a click handler. If the local Rust function takes `seats: i64`, selecting `call` inserts `call(seats)`. Declare the `seats` binding first. Hover over `call` to see the expected argument names and types.
-
-Type `quote.data.` to see the fields of the serialized result. Completion also works on `{:then}` bindings and list items from a typed GET. In the Launch team directory, type `person.` inside the loop to see `id`, `name` and `team`. The language server reads saved `api.rs` files. After changing Rust code, save the template to refresh the index if the editor does not watch Rust files.
-
-Type `class:` inside an HTML tag to see local bindings. Choose a boolean binding for a shorthand directive such as `class:active`. In VS Code, `zclass` inserts an explicit class condition.
+**VS Code snippets** include `zhttp`, `zresource`, `zawait` and `zclass`. Type `class:` for local bindings.
 
 ## Zed
 
@@ -332,9 +326,9 @@ For deployment, use an absolute path on persistent storage. The ORM uses a separ
 
 ## Live updates
 
-Run `zidren dev` and open the printed URL. On a hybrid or client page, edit a heading or scoped style and save. Zidren compiles the change and updates the open document. It waits for pending actions, preserves scroll and tries to restore focus to the active element.
+Open the URL printed by `zidren dev`. Saving a hybrid or client template updates the page after pending actions finish. Zidren preserves scroll and tries to restore focus.
 
-The browser shows a diagnostic over the last working page if a template fails to compile. Fix the file and save to clear the error. Try changing a binding to `{unknown}` and back in the [counter](/docs/installation.md#try-a-counter).
+Compilation errors appear over the last working page. Fix and save to retry.
 
 ## When to restart
 
@@ -466,7 +460,7 @@ Place one optional `<zidren:head />` in a page or custom error page. Each field 
 />
 ```
 
-The server escapes these values and writes the title, description and alternate Markdown link into the initial head in every mode. A missing or blank title uses the project name. Use a root-relative Markdown path and provide the file under `public/` or serve it yourself. Navigation and enhanced form responses update the head and remove fields absent from the next page. Local state changes do not recompute metadata.
+Zidren escapes head values and defaults blank titles to the project name. Serve root-relative Markdown links from `public/` or your server. Navigation and enhanced forms refresh metadata. Local state changes leave it unchanged.
 
 See [native SEO](/docs/seo.md) to set `image`, `type` and `canonical` on the same tag and generate social previews.
 
@@ -497,7 +491,7 @@ Use `+`, `-`, `*`, `/` and `%` for integer arithmetic. Compare values with `==`,
 
 # Native SEO
 
-Zidren can generate a canonical link, Open Graph tags and a Twitter Card for each page. The metadata is present in the initial HTML, including in client rendering mode. The same settings work for the Rust server and [static exports](/docs/deployment.md#static-site-generation).
+Canonical links, Open Graph tags and Twitter Cards appear in initial HTML for all rendering modes and [static exports](/docs/deployment.md#static-site-generation).
 
 ## Set the public URL
 
@@ -555,7 +549,7 @@ Both `canonical` and `image` accept a path starting with one slash or an absolut
 
 ## Sitemap and robots.txt
 
-The `sitemap` and `robots` switches are independent and both default to `false`. A generated `sitemap.xml` includes page routes, installed locales and concrete dynamic URLs listed in [static.paths](/docs/deployment.md#dynamic-paths). Static exports also include dynamic URLs discovered from rendered links. [Vercel request-time rendering](/docs/serverless/vercel.md#dynamic-pages) can serve more URLs than the sitemap lists. Requests do not change the sitemap.
+Both switches default to `false`. Sitemaps include pages, locales and [explicit paths](/docs/deployment.md#dynamic-paths). Static builds add discovered links. [Dynamic requests](/docs/serverless/vercel.md#dynamic-pages) leave the sitemap unchanged.
 
 ```toml
 static.paths = ["/posts/hello", "/posts/second"]
@@ -569,7 +563,7 @@ exclude = ["/account", "/old-guide", "/drafts/[slug]"]
 
 Keep `static.paths` above the first TOML section. Use `exclude` to omit exact paths or route templates from the sitemap. Add aliases explicitly. Exclusion alone leaves pages accessible.
 
-The generated `robots.txt` allows crawling and links to the sitemap when one exists. Files supplied in `public/robots.txt` or `public/sitemap.xml` take precedence individually. For a subdirectory deployment, crawler rules belong at the domain root. A file under `/blog/robots.txt` cannot set rules for the host.
+Generated `robots.txt` permits crawling and links to any sitemap. Files in `public/` override each generated file independently. Serve crawler rules at the domain root.
 
 ## Verify the output
 
@@ -680,9 +674,9 @@ On the server, `app/routes/docs/404.zidren` handles unknown paths below `/docs`.
 
 ## Typed routes and link checks
 
-Set `strict_links = true` to check literal root-relative `href` values against routes and assets during project compilation. Runtime expressions still need runtime checks. The language server suggests page paths inside `href` and strategies inside `prefetch`. Rebuild or update the Zidren language server in VS Code to use the new completions.
+Set `strict_links = true` to check literal root-relative `href` paths against routes and assets at compile time. Validate dynamic links at runtime.
 
-With strict links enabled the application build also generates Rust helper functions in `crate::urls`. For `app/routes/items/[id]/page.zidren`, call `crate::urls::to_items_by_id("tea pot")` for `Some("/items/tea%20pot")`. Invalid or empty segments return `None`. Each parameter takes one `&str`. The root helper is `to_home()`. Routes that normalize to the same helper name must be renamed.
+Strict links generate `crate::urls` helpers. For `/items/[id]`, `to_items_by_id("tea pot")` returns `Some("/items/tea%20pot")`. Each parameter takes `&str`. Empty or invalid segments return `None`. Use `to_home()` for root. Helper names must be unique.
 
 ```rust
 let url = crate::urls::to_items_by_id("tea pot");
@@ -709,9 +703,11 @@ Place trusted JavaScript in `public/site.js` and reference it at the top level o
 <script src="/site.js" type="module" defer></script>
 ```
 
-Use a static root-relative `src`, optional `type` and optional boolean `defer`. Keep the closing tag and leave the body empty. The compiler recognizes external script tags and attributes regardless of ASCII case. A leading plain `<script>` remains the Zidren language block.
+Use a static root-relative `src`, optional `type` or `defer` and an empty body with a closing tag. A leading plain `<script>` holds Zidren code.
 
-Zidren collects scripts at the end of the document. The innermost layout takes precedence for duplicate URLs. Client-rendered pages load scripts after mounting. A client navigation loads any newly required URL once and keeps existing scripts active across visits. Use delegated event listeners on `document` for elements that may be replaced. For setup that needs the new DOM, call your initializer once when the script loads and register it with `document.addEventListener("zidren:navigate", init)`. Zidren fires this event after each successful in-place page change, including Back and Forward. Reload the document after editing a script.
+Scripts load at the document end, after client mounting. The innermost layout wins duplicate URLs. Navigation retains scripts and loads each new URL once.
+
+Delegate events to `document`. Run setup on load and register `document.addEventListener("zidren:navigate", init)` for in-place navigation, including history. Reload after editing scripts.
 
 # Components
 
@@ -736,7 +732,7 @@ Save this component as `app/components/Notice.zidren`.
 
 ## Pass props and children
 
-Use it from any page or component. Component names come from PascalCase filenames and must be unique. Pass each required prop exactly once. Defaults make a prop optional. A slot receives the rendered child content in the caller's scope.
+Use unique PascalCase filenames. Pass each required prop once. Slot content uses the caller’s scope.
 
 ```zidren
 <Notice title="Project created">Open your first page.</Notice>
@@ -744,7 +740,7 @@ Use it from any page or component. Component names come from PascalCase filename
 
 ## Named slots and fallback content
 
-A component can place its caller's content in several locations. Save this example as `app/components/TaskPanel.zidren`.
+Save `app/components/TaskPanel.zidren`.
 
 ```zidren
 <section>
@@ -757,7 +753,7 @@ A component can place its caller's content in several locations. Save this examp
 </section>
 ```
 
-In the page, use `slot="status"` on a direct child to place it in the header. Group several children with `<zidren:fragment>` to place them together without adding an HTML wrapper.
+Assign `slot="status"` to a direct child. Group siblings, loops or conditionals in `<zidren:fragment>` without adding HTML.
 
 ```zidren
 <script>
@@ -774,18 +770,15 @@ In the page, use `slot="status"` on a direct child to place it in the header. Gr
 </TaskPanel>
 ```
 
-The heading uses the fallback **Tasks**. The paragraph fills the unnamed slot. With `<TaskPanel />`, the body displays **No tasks yet.** The status and actions slots render nothing.
+The paragraph fills the default slot. Missing slots use the component’s fallback. An empty fragment suppresses it.
 
-- Content supplied by the page keeps the page's variables, handlers and scoped styles. Fallback content runs in the component's scope only when that slot is missing.
-- Put `slot="..."` on a direct child element or component. Put conditionals and loops inside a fragment. An explicitly empty fragment suppresses the fallback. Indentation between named children leaves the unnamed slot empty.
-- Use a static name starting with a letter, followed by letters, digits, underscores or hyphens. Omit the name for the default slot. Each call can fill a given named slot once. `zidren check` reports unknown and duplicate names.
-- If a child component declares a prop called `slot`, that prop takes precedence. Wrap the child in a named fragment to place it in a slot.
+Fill each named slot once. Static names start with a letter and allow letters, digits, underscores and hyphens. `zidren check` flags unknown or duplicate names.
 
-Try **Notifications** in the [Playground](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/ui/page.zidren) at `/ui`. Run `zidren ui add Panel` for the styled [Panel component](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/components/Panel.zidren). The language server lists named slots on hover. In VS Code, use `zslot` and `zfragment` to insert the two sides of a named slot.
+If a child declares a `slot` prop, put the slot name on a wrapping fragment.
 
 ## Prop defaults and shorthand
 
-Give a prop a default expression to make it optional. Save this example as `app/components/Field.zidren`, or run `zidren ui add Field` to get a styled version.
+Give optional props defaults in `app/components/Field.zidren`.
 
 ```zidren
 <script>
@@ -797,7 +790,7 @@ Give a prop a default expression to make it optional. Save this example as `app/
 <label>{label}<input {name} {placeholder} /></label>
 ```
 
-In the calling page, `{label}` is shorthand for `label={label}`. The same syntax works for ordinary HTML attributes. Use the full form when the names differ or the value is an expression.
+`{label}` means `label={label}` for props and HTML attributes.
 
 ```zidren
 <script>
@@ -809,11 +802,7 @@ In the calling page, `{label}` is shorthand for `label={label}`. The same syntax
 <Field name="project" label="Project" placeholder="Launch site" />
 ```
 
-Changing the label updates the first placeholder in hybrid and client modes. The second keeps its explicit value. In server mode both fields render with their initial values.
-
-Zidren evaluates a default only when the caller omits that prop. A default can read earlier props and bindings in the component. Explicit values such as `false`, `0` and `""` override the default. A bare boolean prop like `<Switch name="weekly" label="Weekly summary" checked />` passes `true`. Props are read-only by default.
-
-Try the [Playground demo](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/ui/page.zidren) at `/ui`. In VS Code, type `zprop` to insert a prop with a default.
+Defaults can read earlier props and bindings. Only omitted props use defaults. Explicit `false`, `0` and `""` override them. Bare boolean props pass `true`.
 
 ## Two-way component bindings
 
@@ -854,7 +843,7 @@ Run `zidren ui add Field Switch` for [Field](https://github.com/zidren-lab/zidre
 
 ## Error boundaries
 
-Wrap a component in `{#boundary}` when the surrounding page should remain usable if that component fails. For example, a product page can still show the price and checkout button if the recommendations fail to render.
+Wrap a component in `{#boundary}` to keep the page usable if rendering fails.
 
 ```html
 {#boundary}
@@ -864,27 +853,25 @@ Wrap a component in `{#boundary}` when the surrounding page should remain usable
 {/boundary}
 ```
 
-Zidren discards partial markup and bindings from a failed render. If the fallback also fails, the error reaches the enclosing boundary or the [page error handler](/docs/routing.md#custom-error-pages).
+Interactive boundaries also catch template event and binding errors. If the fallback fails, the enclosing boundary or [page error handler](/docs/routing.md#custom-error-pages) takes over.
 
-On interactive pages, a failing reactive binding or template event handler can also trigger the fallback. The browser receives a static snapshot of the fallback even when the first render succeeds. Keep it independent of the failing data and safe to send to every visitor. Reload or navigate to retry. Route loader errors, global effects and arbitrary JavaScript errors are outside the boundary.
+Keep fallback content public and independent of failing data. Interactive pages send a static snapshot even on success. Reload or navigate to retry. Loader errors, global effects and arbitrary JavaScript errors bypass boundaries.
 
 ## Responsive images
 
-Put a still image in `app/images/Cover.jpg`. Zidren creates a component named `Cover`. Choose a unique PascalCase filename so it does not collide with another image or component.
+Save `app/images/Cover.jpg` to create `<Cover />`. Use a unique PascalCase name.
 
 ```html
 <Cover alt="Books on a library shelf" sizes="(max-width: 700px) 100vw, 50vw" />
 ```
 
-The generated `picture` offers AVIF and WebP variants through `srcset`. The browser uses `sizes` to select a file. Here the image occupies the full viewport width on small screens and half on larger screens. The default is `100vw`. Set the displayed width with CSS. Supply `alt=""` for decorative images.
+Zidren generates AVIF and WebP variants up to 1920px without enlarging the source. It preserves orientation, aspect ratio and intrinsic dimensions. Set `sizes` (default `100vw`) for file selection and CSS for display width. Use `alt=""` for decorative images.
 
-Zidren applies orientation, preserves aspect ratio and includes intrinsic dimensions. A 900-pixel-wide source produces 320, 640 and 900 pixel variants in each format. Larger images can also use 960, 1280 and 1600 pixel widths. The largest variant is capped at 1920 pixels. Small images are never enlarged.
-
-Use PNG, JPEG or WebP up to 12 megapixels and 8192 pixels per side. All files in `app/images` are processed when the project loads. Keep animations and unchanged files in `public`. For user uploads, see [Resize images](/docs/storage.md#resize-images).
+PNG, JPEG and WebP inputs are limited to 12 megapixels and 8192px per side. Keep animations and originals in `public`. See [upload resizing](/docs/storage.md#resize-images).
 
 ## Islands and deferred JavaScript
 
-In `zidren.toml`, choose server rendering and register each interactive component by name.
+Register interactive components in `zidren.toml`.
 
 ```toml
 render = "server"
@@ -902,7 +889,7 @@ Create `app/components/Counter.zidren`.
 <button onclick={() => count += 1}>Count {count}</button>
 ```
 
-Use `<Counter />` in your server page. The HTML arrives with the page. A small module loads the interactive runtime on demand. Each instance has its own state. Choose `visible`, `idle` or `load` for activation. Use independent components without parent bindings, enhanced actions or layout scripts. Hybrid and client pages continue to mount their own component trees. Serve modules over HTTP for local testing.
+Use `<Counter />` on a server page. Each instance activates independently on `visible`, `idle` or `load`. Avoid parent bindings, enhanced actions and layout scripts inside islands. Test over HTTP.
 
 ## UI library
 
@@ -911,7 +898,7 @@ zidren ui list
 zidren ui add Panel Button Switch
 ```
 
-The CLI copies editable components into your project. See the [UI kit](/docs/ui.md) for all six components, their required props and theme variables.
+The CLI copies editable [UI components](/docs/ui.md) into your project.
 
 # UI kit
 
@@ -988,9 +975,9 @@ An optional trailing `<style>` scopes ordinary selectors to the component. Use `
 
 ## Inline global CSS
 
-Put shared rules or compiled Tailwind CSS in `app/global.css`. Zidren inserts this CSS before the route's scoped rules in a single `<style>` block in the document head. Remove any stylesheet link for the same file. Each page carries the CSS, so the browser can render it without a separate stylesheet request.
+Put shared CSS or compiled Tailwind in `app/global.css`. Zidren inlines it before scoped rules. Remove duplicate stylesheet links.
 
-Use root-relative URLs such as `url(/inter.woff2)` for assets in `public/`. Relative URLs in inline styles resolve against the page URL. Run your own CSS generator first if you use Tailwind directives. Zidren expects finished CSS and minifies it for production.
+Use `url(/inter.woff2)` for `public/` assets. Relative URLs resolve against the page. Compile Tailwind first. Zidren minifies production CSS.
 
 ## Conditional classes
 
@@ -1052,21 +1039,21 @@ Put compiled CSS in `public/site.css` and reference it in the root layout. When 
 <p>{label}: {doubled}</p>
 ```
 
-Each component instance owns its mutable state. A change updates expressions that read the changed binding, including through derived values. Assignments in the same handler run in order and the browser applies their UI changes together. For a condition like `enabled && ready`, changing `ready` has no effect while `enabled` is false.
+State belongs to each component instance. Assignments run in order. The browser batches updates and recalculates only expressions that read changed values.
 
 ## Events and bindings
 
-A handler can assign values to mutable names, including compound assignments. Named functions take no arguments. Supported event attributes are `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus`, `onblur`, `onreset`, `onsubmit`, `ontoggle`, `onkeydown` and `onkeyup`. The binding updates before the control's `oninput` or `ontoggle` handler reads it. This is a restricted expression language. It does not execute arbitrary JavaScript or Rust.
+Handlers support assignments and compound assignments. Named functions take no arguments. Templates accept Zidren expressions only.
 
-Bind `value` to a string or integer and `checked` to a boolean. Keep reactive arithmetic within the safe integer range of JavaScript. Use [mutable lists](/docs/state.md#mutable-lists) to add, remove and reorder rows. For client-side filtering, bind `hidden` on each row to a reactive expression. Both branches of reactive conditions are present in the browser. Always decide what a user may access in the server handler.
+Supported events include `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus`, `onblur`, `onreset`, `onsubmit`, `ontoggle`, `onkeydown` and `onkeyup`. Bindings update before `oninput` and `ontoggle`.
 
-See [the calculator](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/components/Plan.zidren) and [Rust handlers](/docs/handlers.md) for examples.
+Bind `value` to a string or integer and `checked` to a boolean. Stay within JavaScript’s safe integer range.
 
-For state shared between components or pages, see [Stores and context](/docs/stores.md). To read API data, see [Requests and server functions](/docs/requests.md).
+See [shared state](/docs/stores.md), [requests](/docs/requests.md) and [Rust handlers](/docs/handlers.md).
 
 ## Conditional branches
 
-Use `{:else if}` to check another condition in the same block. The first true condition wins. Finish with one optional `{:else}` for the remaining cases and close the block with `{/if}`.
+The first matching branch wins. Hybrid and client pages switch branches locally. Server pages render one branch per request.
 
 ```zidren
 <script>
@@ -1085,11 +1072,11 @@ Use `{:else if}` to check another condition in the same block. The first true co
 {/if}
 ```
 
-In hybrid and client modes, changing the seat count updates the visible branch without a request. Reactive branches can all be present in the browser. Check permissions on the server before sending private data. In server mode, Zidren renders the selected branch on each request.
+Reactive branches can all reach the browser. Check permissions on the server before sending private data.
 
 ## Live text search
 
-Bind a search field to local state and hide rows that do not match. This example starts with the URL value from `?q=rust`. Typing filters the loaded list without a request or a page reload.
+Start with `?q=rust`. In hybrid or client mode, typing hides unmatched rows locally.
 
 ```zidren
 <script>
@@ -1107,7 +1094,7 @@ Bind a search field to local state and hide rows that do not match. This example
 </ul>
 ```
 
-Text methods work in server, hybrid and client templates. Live updates require hybrid or client rendering. Matching is literal and case-sensitive. Lowercase both sides to ignore case. An empty search matches every row.
+Matching is literal and case-sensitive. Lowercase both strings to ignore case. An empty query matches all rows.
 
 | Expression | Result |
 | --- | --- |
@@ -1117,7 +1104,7 @@ Text methods work in server, hybrid and client templates. Live updates require h
 | `text.contains(term)` | True if the text contains the substring |
 | `text.starts_with(term)`, `text.ends_with(term)` | True for a matching prefix or suffix |
 
-These methods accept strings. The compiler checks method names and argument counts. A hidden row remains in the browser, so filter private records on the server before rendering the list.
+Hidden rows remain in the browser.
 
 ## List and text methods
 
@@ -1130,7 +1117,7 @@ These methods accept strings. The compiler checks method names and argument coun
 | `text.split(",")` | Split on a literal separator and keep empty fields |
 | `text.len()`, `text.split("")` | Count Unicode scalar values or return them as a list |
 
-These methods work in initial renders and reactive expressions. For example, `"one,two".split(",").join(" + ")` returns `"one + two"`. A single emoji can contain several Unicode scalar values.
+These methods work during initial rendering and reactive updates. One emoji can contain several Unicode scalar values.
 
 ## Keyboard shortcuts and event modifiers
 
@@ -1220,7 +1207,7 @@ Use `<input type="checkbox" bind:checked={approved} bind:indeterminate={mixed} /
 
 ## Mutable lists
 
-In a reactive loop, use the item itself or a direct field such as `(member.id)` as the key. Each key must be a unique string or safe integer. The [release checklist](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/list/page.zidren) uses unique task names. Reversing the list moves the existing rows, including their checkbox state.
+Use a unique string or safe integer as the key. Choose the item itself or a direct field such as `(member.id)`. Omit the key for positional updates.
 
 ```zidren
 <script>
@@ -1243,13 +1230,11 @@ In a reactive loop, use the item itself or a direct field such as `(member.id)` 
 {/each}
 ```
 
-Omit the key for positional updates. The index is zero-based. Use a new array assignment to replace the entire list.
-
-Try the [Release checklist](http://127.0.0.1:3000/list) after starting `zidren dev` in `examples/playground`. Check a task, reverse the order and confirm that the same task remains checked.
+Assign a new array to replace the list. In the [release checklist](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/list/page.zidren), reversing the list keeps each checkbox with its task.
 
 ## Row numbers and empty lists
 
-Use the optional second binding in `{#each}` for the zero-based position of a row. Add `{:else}` to render a message once when the list is empty. Try this page with `?tag=Rust&tag=Zidren`, then remove the query string.
+The second binding is a zero-based index. Try `?tag=Rust&tag=Zidren`, then remove the query string.
 
 ```zidren
 {#each query_all.tag as tag, i}
@@ -1259,13 +1244,13 @@ Use the optional second binding in `{#each}` for the zero-based position of a ro
 {/each}
 ```
 
-In a keyed list, use `{#each data.members as member, i (member.id)}`. The ID preserves row state when members move. The index follows the current order. Nested lists start counting at zero again. The empty branch can use outer bindings, including those from a parent loop. The current item and index exist only in the key and row body.
+Each nested loop starts at zero. In `{#each data.members as member, i (member.id)}`, the index follows the current order.
 
-Zidren checks the source list on each render, including after a server action. Hiding every row with a local search leaves the list populated. Use a separate message for a search with no matches.
+`{:else}` runs only for an empty source list. It can read outer bindings. Hiding every row leaves the list populated.
 
 ## Keyed lists
 
-In Studio, the TaskEditor component owns a mutable draft. When a server action can insert, remove or reorder records, give each row a stable key. The [Studio example](/docs/sessions.md) uses the database ID so each task keeps its own draft title when completing a task moves it down the list.
+A stable key keeps local edits with a record when a server action reorders rows. [Studio](/docs/sessions.md) uses each task’s database ID.
 
 ```zidren
 {#each data.tasks as task (task.id)}
@@ -1276,11 +1261,7 @@ In Studio, the TaskEditor component owns a mutable draft. When a server action c
 {/each}
 ```
 
-Use an immutable string or integer unique within the current list. Keys can repeat in separate lists or under different keyed parents. Duplicate keys in one list cause a render error. Keys appear in the browser, so choose public values.
-
-On in-place updates, Zidren matches the row's elements and child component state by key. Removing a row discards its state. Changing the key starts a fresh row. Navigation, session changes and full reloads reset local state. Plain `{#each items as item}` uses positional matching.
-
-In Studio, open **Task options**, edit the title, close the panel and check the task. Reopen its options to see the draft. **Undo** restores the saved title and **Save** writes it to SQLite.
+Keys are public. Duplicates within one list cause a render error. Removing a row or changing its key discards its state. Navigation, session changes and reloads reset local state.
 
 # Stores and context
 
@@ -1320,11 +1301,13 @@ Type 8 in the picker. The parent displays **8 seats · Large team** because `cou
 | `let mut seats = store("seats", 3)` | A named value shared across components and ordinary client navigation in this tab |
 | `let mut currency = context("currency", "USD")` | The current component and its descendants. A nested provider can supply a different currency. |
 
-Use `let mut` for both stores and context. The shared name must be a literal identifier such as `"seatCount"`. Declare a shared value with a default before reading it by name without a default. A missing provider causes a render error. Initialize a store on every independently accessible route for first loads and server rendering. The first initializer supplies the value when the store is new. Use consistent names and types. Full reloads, session resets and organization switches discard client state. Keep private data on the server.
+Declare stores and context with `let mut` and a literal name like `"seatCount"`. Provide a default before reading or rendering fails. Initialize stores on each entry route. The first initializer wins. Keep types consistent.
+
+Reloads, session resets and organization switches clear client state. Keep private data on the server.
 
 ## Reactive effects
 
-Define a handler before passing it to `on_mount(handler)`, `effect(handler)` or `on_destroy(handler)`. Hooks run in the browser. Effects track the bindings they read. Avoid writing back into an effect's own dependencies. Hooks follow the mounted page program, so replacing that program during navigation, form updates or live editing runs cleanup and mounts again. Declare hooks and resources outside reactive lists.
+Define handlers before `on_mount`, `effect` and `on_destroy`. Browser effects track reads. Avoid writing to their dependencies. Replacing the page program runs cleanup and mounts again. Declare hooks and resources outside reactive lists.
 
 ## Lifecycle hooks
 
@@ -1365,9 +1348,9 @@ Client navigation is enabled by default on hybrid and client pages. Use regular 
 
 ## Page transitions
 
-A direct visit uses the selected rendering mode. With JavaScript enabled, ordinary same-origin clicks request the next route from the server. It runs the loader with the current session and returns markup or a compiled view, metadata, bindings and the stylesheet reference. The frontend waits for new styles, replaces the body and starts the new route with fresh state. This also resets layout state and unsaved form fields. Keep persistent data on the server.
+Same-origin clicks run the next loader with the current session. Once styles load, Zidren replaces the body and resets local state, including layout state and unsaved fields. Persist important data on the server.
 
-The browser restores scroll positions on Back and Forward. History visits request fresh content. Only the latest navigation can update the page, and pending form actions finish before the next loader runs. The document root has `aria-busy="true"` while waiting. The runtime moves focus to the fragment target or main content.
+Back and Forward restore scroll and fetch fresh content. Pending actions finish before loading. Only the latest navigation updates the page. While waiting, the root has `aria-busy="true"`. Focus moves to the fragment or main content.
 
 ## Scroll position
 
@@ -1399,7 +1382,9 @@ transition_ms = 140
 <a href="/settings" prefetch="none">Settings</a>
 ```
 
-Prefetch defaults to `none`. Hover also responds to keyboard focus. Viewport uses IntersectionObserver. The helper skips cross-origin links, downloads and browsers reporting Data Saver. It bounds pending hints and reuses a public navigation response for up to ten seconds. History visits still load fresh data. Submissions and completed navigations clear the cache. Static exports and native navigation use browser document hints. Backend projects skip speculative requests. Enabling prefetch adds a small script even to server-rendered pages.
+Prefetch defaults to `none`. Hover includes focus. Viewport uses `IntersectionObserver`. External links, downloads and Data Saver are skipped.
+
+Public responses last up to ten seconds. History visits fetch fresh data. Submissions and navigations clear the cache. Static and native navigation use document hints. Backend projects skip speculative requests. Enabling prefetch adds JavaScript.
 
 ## View transitions
 
@@ -1417,7 +1402,7 @@ Full document loads use the browser's own loading behavior.
 
 ## Native links
 
-Links with `data-reload`, `download`, `rel="external"`, a different target, or a filename extension use native navigation. Same-page anchors, modified clicks and external links retain normal browser behavior. If the server cannot supply a navigation response, the browser opens the URL normally. To use native navigation throughout the project, add this line to `zidren.toml` and rebuild for deployment.
+External links, downloads, anchors, modified clicks, file extensions, other targets, `rel="external"` and `data-reload` use native navigation. To make it the default, rebuild with this setting in `zidren.toml`.
 
 ```toml
 navigation = false
@@ -1442,19 +1427,17 @@ Use a GET form when a search or filter should survive a reload and appear in a s
 
 `query.q` reads the first decoded value or an empty string. `query_all.tag` returns every value in request order or an empty list. A route parameter such as `params.slug` is independent of a query key named `slug`.
 
-Submitting a GET form replaces the query string with the submitted fields. The hidden fields above preserve both tags. By default, same-origin GET forms targeting the current window update the URL and results in place. Add `data-reload` to the form or submit button to force native submission. Server pages and browsers with scripting disabled use native submission.
+GET replaces the query. Preserve values with hidden inputs. Same-window, same-origin forms update in place. Server pages, disabled JavaScript or `data-reload` on the form or button use native submission.
 
 In a Rust loader or action, `ctx.query.get("q")` returns `Option<&str>` and `ctx.query.all("tag")` returns `&[String]`.
 
 # Requests and server functions
 
-Call a JSON API with `http("api").get()`. The path resolves to `/api` even on nested pages. For automatic loading and caching, use `resource()`. For a Rust function with checked arguments, use `server()`. All three work in hybrid and client pages.
-
-For continuous updates, see [WebSockets and server-sent events](/docs/realtime.md). Zidren supports `websocket("/socket")` and `sse("/feed")` directly in a page script.
+On hybrid and client pages, use `http()` for JSON, `resource()` for reactive reads and `server()` for typed Rust calls. For live feeds, see [realtime connections](/docs/realtime.md).
 
 ## HTTP client
 
-For a single endpoint, put the URL in `http()` and the method after it.
+Paths resolve from the site root. This endpoint returns an array such as `[{"name":"Ada"}]`.
 
 ```zidren
 <script>
@@ -1474,13 +1457,9 @@ For a single endpoint, put the URL in `http()` and the method after it.
 {/await}
 ```
 
-This example expects `GET /api` to return a JSON array such as `[{"name":"Ada"}]`. In Launch, change the URL to `"api/people"` to try it against the directory endpoint.
-
 ## Try all five methods
 
-Run `zidren dev` in `examples/launch` and open [the HTTP playground](http://127.0.0.1:3015/http). Try all five methods, then clear the title and click **PATCH** to see a validation error. The endpoint previews changes without saving them.
-
-To run this example in your own project, put the client in `app/routes/page.zidren` and the server in `app/routes/api/preview/api.rs`. Restart `zidren dev` after adding the Rust handler.
+Run `zidren dev` in `examples/launch`. The HTTP playground previews changes without saving. To use it elsewhere, save these files as `app/routes/page.zidren` and `app/routes/api/preview/api.rs`.
 
 **Client**
 
@@ -1546,13 +1525,11 @@ pub fn delete(_: &Context) -> Result<Data> {
 }
 ```
 
-The declaration above sends one GET when the component mounts. The **Read** button repeats it. To wait for a click, declare `let api = http("api/preview")` without `.get()`. Only GET runs automatically. Put writes in event handlers.
-
-Each call updates `api.loading`, `api.data`, `api.status` and `api.error`. A new request cancels a pending GET. A pending write ignores further calls on that client. Use separate clients for independent requests.
+Only GET runs on mount. Omit `.get()` to wait for a click. A new call cancels an older GET. A pending write ignores further calls on that client.
 
 ## Direct calls and base URLs
 
-When you do not need to display the response, call a method directly in a handler.
+Call a method directly when you don’t need response state.
 
 ```zidren
 <script>
@@ -1564,7 +1541,7 @@ When you do not need to display the response, call a method directly in a handle
 <button onclick={() => http("/api/preview").delete()}>Delete</button>
 ```
 
-For multiple endpoints, choose a base URL such as `let api = http("/api")` and call `api.get("/people")`. With `let api = http()` supply a local path starting with `/` or an absolute HTTPS URL to each method. Omit the URL argument when you already supplied the full endpoint to `http`.
+Use `http("/api")` with `api.get("/people")`, or `http()` with a root-relative path or full HTTPS URL.
 
 | Method | Behavior |
 | --- | --- |
@@ -1574,11 +1551,11 @@ For multiple endpoints, choose a base URL such as `let api = http("/api")` and c
 | `api.patch(url, body, options)` | Update selected fields |
 | `api.delete(url, options)` | Delete without a request body |
 
-Omit `options` for the defaults. A missing body defaults to `{}`. Write `{ title }` to send a binding under its own name or `{ name: title.trim(), published: true }` to compute fields. A 204 or 205 response succeeds with empty data. Other successful responses must contain JSON.
+Bodies default to `{}`. Responses must be JSON except for empty 204 or 205 responses.
 
 ## External APIs
 
-Use a fixed HTTPS base URL for a service. Replace the example origin with your own API. With `let api = http()` you can also pass a full URL directly, as in `api.get("https://api.example.com/posts")`.
+Use HTTPS for external APIs. HTTP works only on loopback.
 
 ```zidren
 <script>
@@ -1603,19 +1580,15 @@ Use a fixed HTTPS base URL for a service. Replace the example origin with your o
 <p aria-live="polite">{posts.status} {posts.error}</p>
 ```
 
-For a single external GET you can also declare `let posts = http("https://api.example.com/v1/posts").get()`.
-
 | Option | Example | Behavior |
 | --- | --- | --- |
 | `params` | `{ q: term, tag: ["rust", "web"] }` | Appends encoded query parameters, repeating the key for each list item |
 | `headers` | `{ "Accept": "application/json" }` | Adds request headers. Zidren manages Content-Type and its own CSRF headers |
 | `timeout` | `5000` | Stops waiting for the API response after five seconds |
 
-Zidren encodes each URL placeholder and query parameter. The timeout is a positive number of milliseconds for the API fetch. A network failure, timeout or blocked cross-origin response has status zero. Timing out does not undo a write already received by a server.
+Absolute URLs use browser CORS. Allow the origin, headers and methods on the upstream server. Zidren omits cookies, automatic CSRF tokens and referrers, and rejects redirects.
 
-Relative URLs use the application's session and automatic CSRF protection for writes. Absolute URLs use browser CORS, omit cookies and send no automatic Zidren credentials or referrer. Redirects fail. HTTP is accepted for loopback development only. The external service must allow your origin, methods and headers. See [MDN on cross-origin requests](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch#making_cross-origin_requests).
-
-Template code and custom headers are visible to the browser. Keep private API keys in Rust. For services that require a secret or do not allow browser access, expose a dedicated local handler that calls a fixed upstream endpoint.
+Keep secrets in a Rust handler that calls a fixed upstream URL. Network failures, timeouts and blocked requests report status zero. A timeout cannot undo a write.
 
 ## Choose a request binding
 
@@ -1629,11 +1602,11 @@ Template code and custom headers are visible to the browser. Keep private API ke
 | Submit form fields, show errors or redirect | A [form action](/docs/handlers.md#field-validation) |
 | Define PUT, PATCH or DELETE endpoints | [JSON API routes](/docs/api.md) |
 
-Declare `resource()` and `server()` bindings with `let`. Use a local application path starting with a single slash. Keep the path fixed for `server()`. A `resource()` URL can include declared bindings in braces. These two bindings reject external URLs, fragments and paths under `/_zidren/`. Use `http()` for external APIs.
+Declare `resource()` and `server()` with `let`. Use a single leading slash, no fragment and no `/_zidren/` prefix. Only resources allow URL placeholders.
 
 ## Request a quote
 
-Create the two files below in a Zidren project. The Client example goes in `app/routes/page.zidren`. The Server example goes in `app/routes/api/estimate/api.rs`. Both requests use the same path. GET reads the unit price and POST computes the total.
+Save these examples in `app/routes/page.zidren` and `app/routes/api/estimate/api.rs`. GET reads the price. POST calculates the quote.
 
 **Client**
 
@@ -1690,7 +1663,7 @@ pub fn call(_: &Context, seats: i64) -> Result<Quote> {
 }
 ```
 
-Run `zidren check` and start or restart `zidren dev`. Open the printed URL. The page loads **12 USD per seat**. Enter **8** and click **Get quote** to see **96 USD for 8 seats**. Enter **0** and try again to see the validation message. In the browser's Network panel, the first call also fetches a CSRF token.
+Run `zidren check` and restart `zidren dev`. Eight seats should cost 96 USD. Zero seats should fail validation.
 
 ## Read the response
 
@@ -1701,11 +1674,11 @@ Run `zidren check` and start or restart `zidren dev`. Open the printed URL. The 
 | `.data` | Parsed JSON on success. A pending refresh can still have the previous value. |
 | `.error` | Empty on success. A failed request uses the JSON `error` string when available, otherwise `Request failed`. |
 
-Check loading and error before displaying a result. Editing the input leaves the last successful quote on screen until the next call. Display `quote.data.seats` alongside the total so it always describes the submitted value. When the response contains an array or nested fields, use `{#await}`. An ordinary reactive `{#if}` prepares both branches up front, before an array is available.
+During refresh, show the submitted values with the previous result. Use `{#await}` for nested data or lists because reactive `{#if}` prepares both branches before data arrives.
 
 ## Live search
 
-Run `zidren dev` in `examples/launch` and open [the team directory](http://127.0.0.1:3015/people). Search for **Engineering** to see two people. Clear the search to reuse the original result. To add the same feature to your own project, save the client as `app/routes/people/page.zidren` and the server as `app/routes/api/people/api.rs`.
+Save these files as `app/routes/people/page.zidren` and `app/routes/api/people/api.rs`.
 
 **Client**
 
@@ -1774,24 +1747,22 @@ pub fn get(ctx: &Context) -> Result<Vec<Person>> {
 }
 ```
 
-The first GET starts on mount. Changing `search` cancels any older request immediately. For an uncached URL, the new GET starts after 250 milliseconds without further edits. A failed request shows the server message. **Retry** bypasses both the cache and the delay. Type more than 40 characters to try the validation error.
+Editing the search cancels the previous GET. Uncached searches wait 250 ms. **Retry** bypasses both delay and cache.
 
 | Option | Unit | Default |
 | --- | --- | --- |
 | `debounce` | Milliseconds after the last parameter change | `0` |
 | `cache` | Seconds to keep a successful result for a resolved URL | `0` |
 
-The shorthand `resource("/api/people", 60)` sets only the cache duration. Use a declared string, integer or boolean for each placeholder. Zidren encodes values separately, so a search like `a & b` stays in one query parameter. For transformations declare `let term = derived(search.trim())` and interpolate `{term}`. Keep the first path segment fixed. Later segments can use bindings, as in `/api/projects/{id}`. Empty path values, slashes in path values and dot segments are rejected.
+Use string, integer or boolean bindings. Values are encoded separately. Keep the first path segment fixed. Later segments such as `/api/projects/{id}` reject empty values, slashes and dot segments.
 
 ## Await a response
 
-Use `{#await people}` for pending content, `{:then rows}` for the decoded JSON and an optional `{:catch error}` for failures. The names belong to their own branches. Only the active branch mounts. For an object containing an array, iterate `{#each result.items as row (row.id)}` in the success branch. An empty array is a successful response and uses `{:else}` inside the loop.
-
-The error exposes `error.message` and `error.status`. Network failures have status zero. You can also await a `server()` binding. It renders no branch until you call it. After `invalidate()` a resource stays idle until you load it or change a parameter. Use hybrid or client rendering for interactive requests. For server-only pages use a loader.
+Use `{:then}` for the result and `{:catch}` for `error.message` and `error.status`. A server binding stays idle until called. For server-only pages, fetch data in a loader.
 
 ## Render a list on first load
 
-For a list of records, use the page loader. In a separate route, put the first block in `app/routes/people/page.zidren` and the second in `app/routes/people/server.rs`. Restart the dev server and open `/people`. The loader returns an array even when no records match.
+In `app/routes/people/`, pair `page.zidren` with `server.rs`. Return an empty array when nothing matches.
 
 **Client**
 
@@ -1820,7 +1791,7 @@ pub fn load(_: &Context) -> Result<Data> {
 
 ## Cache and invalidation
 
-For the second argument to `resource`, pass either a cache duration in seconds or an options object with `cache`, `debounce` and `poll`. All three options are off by default. The mounted page caches up to 64 resolved URLs, including their query strings. Inserting a new entry at capacity evicts the oldest entry. A page remount, including an enhanced form response, starts a new cache.
+`resource("/api/people", 60)` caches successful results for 60 seconds. Each mounted page holds up to 64 resolved URLs including query strings. The oldest entry goes first.
 
 | Operation | Behavior |
 | --- | --- |
@@ -1828,23 +1799,19 @@ For the second argument to `resource`, pass either a cache duration in seconds o
 | `price.refresh()` | Evict the cached entry and start a fresh GET |
 | `price.invalidate()` | Cancel the binding's pending request, evict its cache entry and clear its result without fetching |
 
-A newer read on the same binding cancels the previous one. A successful server call clears the page cache. Displayed resources keep their current data until you reload or invalidate them. A second call on the same server binding is ignored while its POST is pending. Leaving the page cancels browser requests. A server operation that has already started can still finish.
+Remounting or a successful server call clears the cache. Visible data stays until reload or invalidation. Leaving a page cancels browser requests, but writes may finish.
 
 ## Poll for updates
 
-Use `let jobs = resource("/api/jobs", { poll: 1000 })` for a status endpoint. The interval is in milliseconds, from 1000 to 2147483647. The first GET runs on mount. A poll bypasses the local cache and keeps the previous response visible during the request. Zidren skips ticks during pending requests or while the document is hidden, checks again on return and stops the timer when leaving the page.
+`resource("/api/jobs", { poll: 1000 })` fetches on mount, then every second. Valid intervals are 1000–2147483647 ms. Polls bypass cache, keep previous data visible, pause while hidden or pending and stop on unmount.
 
 ## Match Rust arguments
 
-`quote.call(seats)` sends `{"seats":8}` when the binding contains the integer 8. For `pub fn call(ctx: &Context, seats: i64, currency: String)`, use `quote.call(seats, currency)` with both bindings declared. Use local names once each. Assign expressions to a binding first. For a handler taking only the context, use `.call()`.
-
-Arguments travel by name. Both `quote.call(currency, seats)` and `quote.call(seats, currency)` send the same keys. Define either `call` or `post` in one `api.rs`. Both handle POST.
+`quote.call(seats)` sends `{"seats":8}` when `seats` is 8. Match Rust parameters by name, once each, in any order. Bind expressions first. Use `.call()` for context alone. Define either `call` or `post` per route.
 
 ## Check requests before running
 
-Run `zidren check` after editing a Rust handler. The compiler reads the local `api.rs` files and checks your templates before invoking Cargo. The same checks run in `zidren build`, in development and in the editor.
-
-Try these edits one at a time in the examples above.
+Run `zidren check` after changing `api.rs`.
 
 | Change | Diagnostic |
 | --- | --- |
@@ -1853,19 +1820,13 @@ Try these edits one at a time in the examples above.
 | Write `quote.data.totla` | Unknown field. Available fields are `seats` and `total` |
 | Write `person.department` in the search results | Unknown field. Available fields are `id`, `name` and `team` |
 
-For `server()`, Zidren checks the names of all arguments and infers strings, booleans, integers, numbers and lists when possible. A project with local API routes also gets an error for a missing server route or a route without a POST handler.
+For field checks, return a local `Serialize` struct from `get` or `call`. Use the serialized JSON names. Query placeholders preserve type checks. Dynamic paths, imported types and `Data` limit inference.
 
-For both `get` and `call`, return a struct that derives `Serialize` in the same `api.rs` to get field checks. Zidren follows nested records and lists through `.data`, `{:then}` and `{#each}`. Use JSON field names in templates. For example, `#[serde(rename_all = "camelCase")]` exposes `grand_total` as `grandTotal`. Explicit `rename` and skipped fields are respected.
-
-A query such as `?q={search}` keeps the GET response type. A variable in the path itself can select different handlers, so the response stays dynamic. Field checks also stop at `Data`, imported structs and unsupported serialization rules. Ordinary `post` handlers validate their body at runtime.
-
-The server still checks every submitted key and deserializes each value. Missing, extra or mistyped arguments return 422. A successful call returns 201. Keep range checks and permission checks in Rust.
+Rust checks input at runtime. Missing, extra or mistyped arguments return 422. Successful calls return 201. Enforce permissions and ranges server-side.
 
 ## Sessions and errors
 
-The browser sends the session cookie and automatically obtains the CSRF token for writes. Keep secrets in server code. The quote endpoint is public. For private data, check `ctx.require_user()?` and scope queries to that account. See [middleware](/docs/middleware.md) for route checks.
-
-A 403 can mean a missing permission or an expired session. A 422 means the handler rejected the input. A 429 means the request limit was reached. Display the error and let the user retry when appropriate. For a runnable project with caching, shared state and validation, see [Launch](https://github.com/zidren-lab/zidren/tree/main/examples/launch).
+Local writes use the session cookie and a CSRF token. For private data, call `ctx.require_user()?` and scope queries to that account. Handle 403 for denied access, 422 for invalid input and 429 for rate limits.
 
 # Handlers and forms
 
@@ -1939,11 +1900,11 @@ Restart `zidren dev`, open `/notes`, and add a note. Submit a space to test vali
 
 ## Action lifecycle
 
-Action forms submit in place when JavaScript is available. The framework sends a single POST and patches the current page with the updated loader output, including validation errors. The compiled browser runtime preserves local state and resets it when the session rotates. The submitted form resets on success if its fields have not changed during the request. You can style the pending state with `form[aria-busy=true]`. Without JavaScript, the browser uses the normal redirect flow.
+With JavaScript, one POST updates loader data and validation errors in place. Local state survives until session rotation. Success resets unchanged fields. Style pending forms with `form[aria-busy=true]`. Without JavaScript, forms redirect.
 
 For lists that can move, [key each row](/docs/state.md) with a stable record ID. A stable HTML `id` can also help match existing elements.
 
-The loader returns JSON. Template fields resolve at render time. Supported values include strings, booleans, signed integers, objects and lists. Null becomes empty text. Use `ctx.params` for route parameters and `ctx.db` for parameterized SQLite queries. The built-in form parser deserializes the body into a Rust struct.
+Loaders return JSON strings, booleans, signed integers, objects or lists. Null renders as empty text. Use `ctx.params` for route parameters and `ctx.db` for parameterized SQLite queries.
 
 ## Field validation
 
@@ -2044,13 +2005,13 @@ Try **Account** then **Sign out** in a guest workspace.
 
 # JSON API routes
 
-Run `zidren make api api/projects/[id]` in a project. Zidren creates `app/routes/api/projects/[id]/api.rs`. Start or restart `zidren dev`, then open `/api/projects/42`. The generated public GET handler returns `{"ok":true,"params":{"id":"42"}}`.
+Run `zidren make api api/projects/[id]`, restart `zidren dev` and open `/api/projects/42`. Edit `app/routes/api/projects/[id]/api.rs`.
 
-The generated handler uses `&HttpContext` and runs without a database in a new project. Use [the cache API](/docs/cache.md#cache-api) to share expiring values across requests. The database examples below use `&Context` and SQL migrations.
+`&HttpContext` supports [caching](/docs/cache.md#cache-api) without a database. Database examples use `&Context` and migrations.
 
-The route argument is the entire URL path. Use any prefix. Pages and APIs share route matching, so a static path wins over a parameter and two handlers cannot claim the same route pattern. API-only apps can omit pages. Run `zidren check` to see the registered paths and compile their Rust functions.
+Pass the full path with any prefix. Static routes win over parameters. Pages and APIs cannot share a pattern. Run `zidren check` to list routes and compile handlers.
 
-Use `let project = http("api/projects/42").get()` in a component to load the example route. See [the HTTP client](/docs/requests.md#http-client) for all five methods and [external APIs](/docs/requests.md#external-apis) for cross-origin requests. To check permissions before dispatch, add [middleware](/docs/middleware.md).
+Call `http("api/projects/42").get()` from a component. See [HTTP methods](/docs/requests.md#http-client), [external APIs](/docs/requests.md#external-apis) and [middleware](/docs/middleware.md).
 
 For Stripe callbacks, use a [signed webhook handler](/docs/payments/stripe.md#signed-webhooks) in its own API route. Zidren verifies the original request body before dispatch.
 
@@ -2183,7 +2144,7 @@ cd examples/realtime
 zidren dev
 ```
 
-Open the printed URL in two tabs. Send a message in one tab. Both tabs should display the same text twice, once from the socket and once from the event stream. The example uses both transports so you can compare them. A chat can use the socket alone. A notifications page can use SSE alone and publish updates from a Rust action.
+Send a message from one of two tabs. Both receive it twice, once over WebSocket and once over SSE. A chat can use just WebSocket. Notifications can use SSE alone.
 
 ## Connect the browser
 
@@ -2335,7 +2296,7 @@ Middleware runs before matched application pages and APIs. It receives the route
 
 Use `req.route` to match a pattern such as `/projects/[id]` and `req.path` for the decoded URL path such as `/projects/42`. Read the parameter through `ctx.params`. Returning `Ok(())` continues to the handler. `require_role` checks the minimum role in the active organization, so an owner also passes an admin check. A missing session or insufficient role produces HTTP 403.
 
-The limiter counts requests by bucket name and peer IP. Routes using the same bucket share the counter. Requests over the maximum return HTTP 429. Restarting a process clears its counters. Use a shared gateway for a limit across multiple processes.
+Limits apply per bucket and peer IP. Exceeding one returns HTTP 429. Counters reset on restart. Use a shared gateway across processes.
 
 ## Test a protected route
 
@@ -2345,7 +2306,7 @@ The demo protects `/private` and limits quotes. The additional `/admin` rule abo
 
 # Rust Context
 
-Every native route receives a `Context`. Page loaders and [API methods](/docs/api.md) take `&Context`. A page action receives `&mut Context`, an action name and a `&Form`.
+Loaders and [API methods](/docs/api.md) take `&Context`. Actions take `&mut Context`, an action name and `&Form`. HTTP-only handlers use `HttpContext`. SQL, accounts, storage and payments require [database builds](/docs/cache.md#automatic-selection).
 
 The CLI generates `HttpContext` for HTTP-only handlers. It supports parameters, queries, forms, redirects, notices, cache and jobs. SQL, account, storage and payment helpers are available in [database builds](/docs/cache.md#automatic-selection).
 
@@ -2368,7 +2329,7 @@ The CLI generates `HttpContext` for HTTP-only handlers. It supports parameters, 
 | `ctx.orm` | [Model queries](/docs/orm.md) on the configured driver |
 | `ctx.orm.driver()` | sqlite, postgres, mysql or mariadb |
 
-For `app/routes/api/tasks/[id]/api.rs`, the ID comes from the URL. This example uses the local Studio schema. Check the owner in the SQL query so another user's task cannot be read.
+In `app/routes/api/tasks/[id]/api.rs`, check both the URL ID and owner in the Studio query.
 
 ```rust
 use zidren_actions::{Context, Data, Error, Result, json};
@@ -2489,22 +2450,22 @@ Render `{data.count}` in the adjacent page. See [handlers and forms](/docs/handl
 
 # Zidren ORM
 
-Use `ctx.orm` in a Rust loader, form action or JSON handler. One application build supports SQLite, PostgreSQL, MySQL and MariaDB. The server chooses the driver at startup.
+Use `ctx.orm` in Rust loaders, actions and JSON handlers. Zidren selects the driver at startup.
 
 ## Try it locally
 
-From a current checkout of the framework, run the books API. The example uses a read-only endpoint and two sample records.
+Run the books API from the framework checkout.
 
 ```sh
 cd examples/orm
 zidren dev
 ```
 
-Open [all books](http://127.0.0.1:3006/api/books) or [available books](http://127.0.0.1:3006/api/books?available=true). The endpoint reports the active driver and matching rows. With `ZIDREN_DATABASE_URL` unset, Zidren uses the same SQLite file as `ctx.db` through a separate connection pool.
+Try [all books](http://127.0.0.1:3006/api/books) or [available books](http://127.0.0.1:3006/api/books?available=true). By default, `ctx.orm` shares the SQLite file with `ctx.db` through a separate pool.
 
 ## Remote PostgreSQL, MySQL and MariaDB
 
-Create a database at your provider. Set **one** of these example URLs in the server process environment as `ZIDREN_DATABASE_URL`. Replace the placeholders and percent-encode special characters in credentials. Keep the actual value in your deployment's secret store, outside project files and browser code.
+Set one `ZIDREN_DATABASE_URL` in server secrets. Percent-encode special characters in credentials.
 
 | Driver | Example URL |
 | --- | --- |
@@ -2512,7 +2473,7 @@ Create a database at your provider. Set **one** of these example URLs in the ser
 | MySQL | `mysql://app:PASSWORD@db.example.com:3306/books` |
 | MariaDB | `mariadb://app:PASSWORD@db.example.com:3306/books` |
 
-If your secret manager supplies `BOOKS_DATABASE_URL`, use the same connection for the check, migrations and development server.
+Use the same URL for checks, migrations and serving.
 
 ```sh
 set -a
@@ -2524,21 +2485,21 @@ zidren db migrate
 zidren dev
 ```
 
-`zidren db check` runs a connection probe without applying migrations. Set the same variable for migration and serving. A bad URL or failed connection stops startup. Unset both `ZIDREN_DATABASE_URL` and `ZIDREN_AUTH_STORAGE` to return to the SQLite defaults. Changing the URL does not copy existing records.
+`zidren db check` tests connectivity. Changing the URL leaves existing records in place. A failed connection stops startup. Each process allows eight connections with a ten-second acquisition timeout.
 
-The pool uses up to eight connections per server process and a ten-second acquisition timeout. Remote connections verify the certificate and hostname using [PostgreSQL VerifyFull](https://docs.rs/sqlx/0.9.1/sqlx/postgres/enum.PgSslMode.html#variant.VerifyFull) or [MySQL and MariaDB VerifyIdentity](https://docs.rs/sqlx/0.9.1/sqlx/mysql/enum.MySqlSslMode.html#variant.VerifyIdentity). For a private certificate authority, use the driver's CA parameter, such as `sslrootcert` for PostgreSQL or `ssl-ca` for MySQL, with a URL-encoded path on the server. Plaintext requires explicit `sslmode=disable` on loopback.
+Remote TLS verifies hostnames and certificates. For private CAs, URL-encode the server path in `sslrootcert` (PostgreSQL) or `ssl-ca` (MySQL). Plaintext requires `sslmode=disable` on loopback.
 
 ## PostgreSQL on Neon
 
-Use the direct host from the Neon connection dialog for schema setup. Choose the database and branch that the application will use. See [Neon connection pooling](https://neon.com/docs/connect/connection-pooling) for the differences between direct and pooled endpoints.
+Use the [direct host](https://neon.com/docs/connect/connection-pooling) for the application’s database and branch during schema setup.
 
 ```text
 postgresql://ROLE:PASSWORD@DIRECT_HOST/DATABASE?sslmode=verify-full
 ```
 
-Zidren 0.4.8 validates URL parameters before connecting. A URL containing `channel_binding=require` fails with `Unsupported ZIDREN_DATABASE_URL option`. Changing the hostname alone leaves that option in place. The example uses TLS certificate and hostname verification. It does not enforce channel binding. If your database policy requires channel binding, this driver configuration is incompatible.
+Zidren rejects `channel_binding=require`. Use `sslmode=verify-full` only if your policy allows connections without channel binding.
 
-For a native application with remote accounts, set `ZIDREN_AUTH_STORAGE=orm` alongside the database URL. Run `zidren db check` to test connectivity and `zidren db migrate` to apply the schema. A successful connection alone does not create identity tables. In a serverless environment each warm instance can open its own pool. Check the database connection budget before increasing concurrency.
+For native apps with remote accounts, set `ZIDREN_AUTH_STORAGE=orm`. Run `zidren db check`, then `zidren db migrate` to create tables. Budget a pool per warm serverless instance.
 
 ## Local SQLite storage
 
@@ -2611,7 +2572,7 @@ Local SQLite follows `ZIDREN_DB`. If `ZIDREN_DATABASE_URL` is set, confirm it po
 
 ## Define a model
 
-This model maps rows from the books table. Put shared models in `app/lib.rs` and import them in handlers with `use crate::app::Book;`.
+Define `Book` in `app/lib.rs` and import it with `use crate::app::Book;`.
 
 ```rust
 use serde::Serialize;
@@ -2629,7 +2590,7 @@ impl Model for Book {
 }
 ```
 
-See [JSON API routes](/docs/api.md) for a complete handler using this model. In a handler, create a query with `ctx.orm.model::<Book>()`. Each operation below runs immediately.
+Start a [handler](/docs/api.md) query with `ctx.orm.model::<Book>()`.
 
 ```rust
 let books = ctx.orm.model::<Book>().filter("available", true).all()?;
@@ -2644,11 +2605,13 @@ ctx.orm.model::<Book>().filter("id", 3).set("available", false).update()?;
 ctx.orm.model::<Book>().filter("id", 3).delete()?;
 ```
 
-`all()` returns a vector. `first()` returns an optional model. Writes return the affected row count. Filters use equality and combine with AND. Values are bound parameters supporting text, signed 64-bit integers and booleans. Use constant table and column names containing ASCII letters, numbers or underscores. Both `update()` and `delete()` require a filter. Scope private records to the current account in every query.
+`all()` returns a vector, `first()` an optional model and writes the affected row count. Equality filters combine with `AND` and bind strings, signed 64-bit integers or booleans.
+
+Use constant identifiers with ASCII letters, digits or underscores. Scope private records to the current account. Updates and deletes require filters.
 
 ## Sort and paginate
 
-Use `order_by` for ascending order and `order_by_desc` for descending order. Chain keys in priority order, ending with a unique column to break ties. These work with `first()`, `all()` and `paginate()`. Writes reject ordering. Use `count()` to count filtered rows without loading them.
+Chain `order_by` or `order_by_desc` on reads, ending with a unique tie-breaker. Map incoming sort keys to known columns.
 
 ```rust
 let total = ctx.orm.model::<Book>().filter("available", true).count()?;
@@ -2659,13 +2622,13 @@ let page = ctx.orm.model::<Book>()
     .paginate(1, 20)?;
 ```
 
-`paginate(page, per_page)` requires an order and positive numbers starting at one. It returns a serializable `Page<Book>` with `items`, `page`, `per_page`, `total` and `last_page`. An empty result has zero pages. A request past the last page returns an empty list. The count and the limited SQL query run separately, so concurrent writes can change the results between reads.
+`paginate(page, per_page)` requires ordering and positive values starting at one. Results include `items`, `page`, `per_page`, `total` and `last_page`. Empty results have zero pages. Out-of-range pages return no items.
 
-Try [the second page](http://127.0.0.1:3006/api/books?page=2&per_page=1&sort=-title) in the books API. The example accepts `id`, `-id`, `title` or `-title` as sort keys and limits page sizes to 100. Pass either page parameter to request pagination metadata. Omitting both keeps the full list. Map incoming sort values to known columns in your handler.
+Count and page queries run separately, so concurrent writes can affect totals. Try [page two](http://127.0.0.1:3006/api/books?page=2&per_page=1&sort=-title).
 
 ## Relations, aggregates and transactions
 
-For models with integer IDs, load a collection with one additional query. `with_many` returns a vector of `(parent, children)` pairs. Each parent receives a vector of matching children, empty when none match. Use unique parent IDs and scope the parent query to the authorized user.
+`with_many` loads children in one extra query and returns `(parent, children)` pairs. Use unique integer IDs and scope parents to the authorized user.
 
 ```rust
 let projects = ctx.orm.model::<Project>()
@@ -2673,9 +2636,9 @@ let projects = ctx.orm.model::<Project>()
     .with_many::<Task>("project_id", |p| p.id, |t| t.project_id)?;
 ```
 
-An inner join returns base model rows, one per match. For example, `ctx.orm.model::<Task>().join::<Project>("project_id", "id").all()?` selects tasks with an existing project. Filters and sorting apply to the base model. Use joins for reads only.
+Read-only inner joins return one base row per match. Filters and sorting apply to the base model. An empty `filter_in` matches nothing.
 
-`filter_in("id", [1, 2])` binds each value. An empty set matches no rows. Use `count()?` to count results, including zero for an empty result. The integer aggregates `sum("minutes")?`, `min("minutes")?` and `max("minutes")?` return `Option<i64>` with `None` for an empty result.
+`count()` returns zero for empty results. Integer aggregates `sum`, `min` and `max` return `Option<i64>`.
 
 ```rust
 let user = ctx.require_user()?.id;
@@ -2691,13 +2654,15 @@ ctx.orm.transaction(|tx| {
 })?;
 ```
 
-Returning an error rolls back both operations. Use `tx.model` throughout the closure. A query through `ctx.orm` takes a separate connection.
+Errors roll back the transaction. Use `tx.model` throughout. `ctx.orm` takes a separate connection.
 
 ## Migrations
 
-Run `zidren make migration create_books --orm` to create a numbered SQL file in `database/orm/`. Use portable SQL at the top level. Place driver-specific SQL under `database/orm/postgres/`, `mysql/`, `mariadb/` or `sqlite/` within that directory. The active driver combines its own files with shared files in numeric order. Give each selected migration a unique positive number. Create a new migration to change an applied schema.
+`zidren make migration create_books --orm` creates SQL in `database/orm/`. Keep portable SQL there and driver-specific files in `postgres/`, `mysql/`, `mariadb/` or `sqlite/`. Shared and selected files run in numeric order. Use unique positive numbers and add new migrations for changes.
 
-Development applies SQLite migrations automatically. Use `zidren db migrate` for remote databases. It creates identity tables in the selected identity store before running application migrations. Local migrations in `database/migrations/` target SQLite and ORM migrations target the selected driver. These are separate operations. Production builds embed the SQL. Run the standalone executable with `db-check` to test connectivity and `migrate` to apply migrations, then start it without arguments.
+Development applies SQLite migrations automatically. Run `zidren db migrate` for remote databases. Identity tables come first. `database/migrations/` always targets local SQLite.
+
+Standalone builds embed SQL. Run the executable with `db-check`, then `migrate`, then without arguments.
 
 # Cache and server state
 
@@ -2714,7 +2679,7 @@ cd examples/state
 zidren dev
 ```
 
-Open [localhost:3021](http://127.0.0.1:3021/). Click **Queue sample** and watch the worker cache a result for 20 seconds. **Clear cache** removes it immediately. A recurring job writes a new sample every 30 seconds. All visitors see the same public sample.
+Choose **Queue sample** at [localhost:3021](http://127.0.0.1:3021/) to cache a public result for 20 seconds. **Clear cache** removes it. A job refreshes it every 30 seconds.
 
 ## Choose a driver
 
@@ -2814,7 +2779,7 @@ Open [the welcome preview](http://127.0.0.1:3000/_zidren/mail/welcome) on your d
 </div>
 ```
 
-The `subject` attribute is required. Add `text` for readers that prefer plain text. The markup below it becomes the HTML part of the message. Zidren renders the template on the server and escapes interpolated text. No browser runtime goes into the email.
+Set `subject` and optionally `text` for plain text. Zidren renders the HTML on the server and escapes interpolated text.
 
 ## Send from Rust
 
@@ -2833,9 +2798,9 @@ pub fn welcome(ctx: &HttpContext, address: &str, name: &str) -> Result<()> {
 }
 ```
 
-The second argument can also be a Rust struct with `#[derive(serde::Serialize)]`. Pass only the fields the email needs. Top-level props must match the template. An omitted prop uses its declared default. A required prop without a value, an unexpected key or an unknown template returns an error before delivery.
+Props can also be a `serde::Serialize` struct. Omitted props use defaults. Missing required props, unexpected keys and unknown templates fail before delivery.
 
-Choose the template and recipient on the server. Use a verified account address or an approved destination. Protect any user-triggered send with authorization and request limits. Sending on page load can repeat on refresh or navigation.
+Select a verified recipient and template on the server. Authorize and rate-limit sends. Avoid sending on page load.
 
 ## Dynamic props
 
@@ -2889,7 +2854,7 @@ cd examples/mail
 zidren dev
 ```
 
-Open [localhost:3022](http://127.0.0.1:3022/). Edit the name, choose immediate delivery or a background job and click **Send preview**. Run `zidren mail` in another terminal in the example directory. The demo sends only to the local inbox. Open the [welcome](http://127.0.0.1:3022/_zidren/mail/welcome) and [receipt](http://127.0.0.1:3022/_zidren/mail/receipt) templates to see their sample props.
+At [localhost:3022](http://127.0.0.1:3022/), choose **Send preview**. Run `zidren mail` in the example directory to check the local inbox. Preview [welcome](http://127.0.0.1:3022/_zidren/mail/welcome) or [receipt](http://127.0.0.1:3022/_zidren/mail/receipt).
 
 ## Local inbox
 
@@ -2949,7 +2914,7 @@ cd examples/jobs
 zidren dev
 ```
 
-Open [localhost:3018](http://127.0.0.1:3018/) and create an account. Enter a paragraph, select **Simulate a failed first attempt** and click **Queue analysis**. The report should complete on attempt two. Type a new draft while it runs. The job list updates in place. Choose **In 30 seconds** to try cancelling a queued report.
+Sign up at [localhost:3018](http://127.0.0.1:3018/). Enter text, enable **Simulate a failed first attempt** and select **Queue analysis**. Expect success on attempt two.
 
 ## Create a handler
 
@@ -2959,7 +2924,7 @@ Run this command once from an existing Zidren project.
 zidren make jobs
 ```
 
-It creates `app/jobs.rs` with a `count_words` handler. Add more job names in the same match. Restart development after changing Rust code.
+Add job names alongside `count_words` in `app/jobs.rs`. Restart after Rust edits.
 
 ```rust
 use zidren_actions::{Data, HttpContext, Job, Result, invalid, json};
@@ -2976,7 +2941,7 @@ pub fn handle(_ctx: &HttpContext, job: &Job) -> Result<Data> {
 }
 ```
 
-Workers receive a fresh context without a browser session. Use `ctx.cache()` for expiring values. Database builds also provide `ctx.orm` for application data. The job carries `id`, `name`, `user_id`, `payload`, `attempt` and `max_attempts`. Recheck the submitting user's access to protected records before processing them.
+Workers have no browser session. Recheck `user_id` permissions. Jobs include `id`, `name`, `payload`, `attempt` and `max_attempts`. Use `ctx.cache()` or, in database builds, `ctx.orm`.
 
 ## Dispatch a job
 
@@ -3019,7 +2984,7 @@ pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
 }
 ```
 
-Each call creates a new job. The returned ID confirms that Zidren has queued the work. Use the job status to check for completion.
+Each call queues a new job. Check its ID for completion.
 
 ## Delay and retry
 
@@ -3136,7 +3101,7 @@ zidren schedule list
 zidren dev
 ```
 
-This demo runs in RAM. Restarting resets its counts. Open [the dashboard](http://127.0.0.1:3019/). Watch the heartbeat count increase every ten seconds. Close the tab, wait a few seconds and reopen it. The worker keeps running while the server is up. The example also schedules a daily report and a Monday report.
+The [dashboard](http://127.0.0.1:3019/) counts heartbeats every ten seconds, even with the tab closed. Restarting clears the count.
 
 ## Create a schedule
 
@@ -3148,7 +3113,7 @@ zidren make schedule
 zidren dev
 ```
 
-The generators preserve existing files. The generated handler in `app/jobs.rs` handles `count_words`. Each entry in `app/schedule.rs` calls the handler by name and passes JSON input. This example uses the same handler for three schedules.
+Each `app/schedule.rs` entry passes JSON to a named `app/jobs.rs` handler. Generators preserve existing files.
 
 ```rust
 use zidren_actions::{Result, Schedule, json};
@@ -3169,7 +3134,7 @@ pub fn schedule(plan: &mut Schedule) -> Result<()> {
 }
 ```
 
-Keep the registration function free of side effects. It also runs when the binary lists schedules or runs migrations. Restart the development server after editing Rust. For production, rebuild the executable and restart every worker with the same configuration.
+Registration also runs during listing and migrations. Avoid side effects. Restart after Rust edits. Rebuild and restart all production workers with identical settings.
 
 ## Timing rules
 
@@ -3259,7 +3224,7 @@ Use [organizations and teams](/docs/authentication/organizations.md) to switch w
 
 ## Social sign-in
 
-Choose a provider for setup instructions, callback URLs and code examples. The order in `ZIDREN_AUTH_PROVIDERS` controls the order of the buttons.
+`ZIDREN_AUTH_PROVIDERS` sets the enabled providers and button order.
 
 | Provider | ID | Identity requirement |
 | --- | --- | --- |
@@ -3272,7 +3237,7 @@ Choose a provider for setup instructions, callback URLs and code examples. The o
 | [Slack](/docs/authentication/slack.md) | `slack` | Verified email from Sign in with Slack |
 | [Custom OIDC](/docs/authentication/oidc.md) | `oidc:work` | Compatible issuer and UserInfo claims |
 
-For multiple providers, combine their IDs and supply both credentials for each one. The example below assumes you already set the variables in the GitHub and Google guides.
+Supply credentials for every listed provider.
 
 ```sh
 ZIDREN_AUTH_URL="http://127.0.0.1:3000" \
@@ -3280,7 +3245,7 @@ ZIDREN_AUTH_PROVIDERS="github,google" \
 zidren dev
 ```
 
-A missing credential stops startup. Remove an ID and restart the server to disable its routes. Credentials alone do not enable a provider. Set variables in the process environment or your deployment's secret manager. For local development, see [environment files](/docs/configuration.md#environment-variables).
+Missing credentials stop startup. Store them in server secrets or local [environment files](/docs/configuration.md#environment-variables). Remove a provider ID and restart to disable it.
 
 ## Built-in client
 
@@ -3354,7 +3319,7 @@ JSON operations use the built-in rules directly. Keep public registration disabl
 
 # Email & Password
 
-Use the Client examples directly in `page.zidren`. Zidren handles POST, the CSRF token and session updates. The Server examples show the equivalent calls inside a custom Rust action.
+Use **Client** in `page.zidren` for automatic POST, CSRF and session updates. **Server** shows custom Rust actions.
 
 > **Public registration** A form using `auth.sign_up_email` enables registration on every route that includes it, even inside a conditional or shared component. For invitation-only signup, use a custom action that checks the invitation before creating the account.
 
@@ -3522,11 +3487,11 @@ Sign out and wait for the authenticator to display a new code. Enter your email,
 
 ## Configure the server
 
-On loopback with local SQLite identities, `zidren dev` creates a private development key in `.zidren/2fa.key` when a template declares `auth.begin_two_factor` and no key is configured. Restart the dev server after first adding the setup form. Keep this file and the database together across restarts and out of version control.
+For local SQLite on loopback, restart `zidren dev` after adding `auth.begin_two_factor`. If no key is set, Zidren creates `.zidren/2fa.key`. Keep it with the database and out of Git.
 
 For production or [remote identities](/docs/orm.md#unified-storage), generate 32 random bytes once. Store them as 64 lowercase hexadecimal characters in your secret manager. Set `ZIDREN_2FA_KEY` to that value on every instance. Configure HTTPS and run the new binary's `migrate` command before serving requests.
 
-> **Keep the key stable** Back up the key separately from the database. Changing or losing it can prevent sign-in. Startup checks the key against an existing enrollment when available. Without a key, a new production installation leaves setup disabled.
+> Back up the key separately. Losing or changing it can block sign-in. New production installs disable setup without a key.
 
 ## Sign in with a code
 
@@ -3643,7 +3608,7 @@ Replacing codes invalidates the previous set. Enabling or disabling 2FA and repl
 
 # Passkeys
 
-Let users sign in with their device's screen lock or a compatible security key. Zidren requests a discoverable WebAuthn credential with user verification. The browser asks the user to choose a key, so the sign-in form can skip both email and password. If the account uses [two-factor authentication](/docs/authentication/two-factor.md), the user still needs a fresh authenticator code or an unused recovery code.
+Passkeys use a discoverable WebAuthn credential and device verification. Users can skip email and password. [Two-factor authentication](/docs/authentication/two-factor.md) still requires a fresh code or unused recovery code.
 
 ## Try it locally
 
@@ -3657,9 +3622,9 @@ Use a hybrid or client page in a browser with WebAuthn JSON support. The Zidren 
 
 ## Test on a phone
 
-Open the app on a hostname that the phone can resolve, with an HTTPS certificate the phone trusts. Set `ZIDREN_PASSKEY_ORIGIN` to that exact origin. A local IP address can serve the page, but WebAuthn requires a domain. On a phone, `localhost` points to the phone itself unless you forward the development port over USB.
+Use a domain the phone can reach over trusted HTTPS. Set `ZIDREN_PASSKEY_ORIGIN` to that exact origin. WebAuthn requires a domain.
 
-Sign in with your password on the test domain and add a passkey there. A key registered on `localhost` belongs to that relying party and cannot sign you in on a different domain.
+Sign in with your password and register a key on the test domain. A `localhost` key belongs to a different relying party.
 
 ## Configure the server
 
@@ -3783,20 +3748,17 @@ Adding or removing a passkey rotates the current session, ends other sessions an
 
 # Organizations and teams
 
-One account can belong to several organizations. Each session has its own active organization. Teams group people inside an organization and grant no additional permissions.
+Each session selects one active organization. Teams group members without granting extra permissions.
 
 ## Try it locally
 
-1. Run `zidren dev` in `examples/auth`. Open the URL printed by the server, register and request a verification code. Run `zidren mail examples/auth` from the repository root and enter the code to verify your email.
-2. Open **Organizations** and choose **Create organization**. Under **Teams**, create a team. Open **Members**, enter a second address and select the team before sending the invitation. Read the invitation code with the same command.
-3. In a private browser window, register with the invited address. Verify the address, then open **Invitation inbox** and choose **Accept invitation**. You can also use **Join with a code** under **Organizations**.
-4. Back in the first window, open **Teams** to see the new member on the roster.
+Run `zidren dev` in `examples/auth`. Register, then read the verification code with `zidren mail examples/auth` from the repository root. Create an organization and invite a second account. Use separate browser profiles to test both roles.
 
-Development applies local SQLite migrations automatically. For [remote identities](/docs/orm.md#unified-storage), run `zidren db migrate` before starting the server. In production, run the new binary's `migrate` command and configure [SMTP delivery](/docs/sessions.md#production-mail). Existing invitations remain organization-only after migration. The local mail preview is available only in development on loopback.
+Before inviting members in production, run the executable’s `migrate` command and configure SMTP.
 
 ## Create and switch
 
-A signed-in, permanent account can create an organization. The creator becomes its owner. Creating, joining or switching selects the organization for this session and clears page drafts on enhanced form submissions. Separate logins can select different organizations. Tabs sharing one cookie share the selection.
+A permanent account can create an organization and becomes its owner. Creating, joining or switching sets the active organization for every tab sharing that session. New sessions start without a selection.
 
 **Client**
 
@@ -3829,19 +3791,15 @@ let id = ctx.auth_mut().create_organization(&name)?;
 ctx.auth_mut().switch_organization(&organization_id)?;
 ```
 
-Read `ctx.auth().list_organizations()?` for the switcher and `ctx.auth().active_organization()?` for the current selection. A new session starts with no selection. In templates, guard `auth.organization` with `auth.has_organization`.
+Guard `auth.organization` with `auth.has_organization`.
 
 ## Invite a member
 
-Owners and admins with verified email addresses can send invitations. The recipient signs in with the invited address and has 15 minutes to accept through the invitation inbox or with the single-use email code. Joining grants the member role. A new invitation to the same address in the same organization replaces the previous code. Revoking the invitation, removing the sender or demoting them to member also invalidates it.
+A verified owner or admin can invite an address to the active organization. Set `team_id` to include a team. The recipient joins as a member using the inbox or a single-use code valid for 15 minutes.
 
-To add a new member to a team on acceptance, include the optional `team_id` in `auth.invite_member`. Leave it empty or omit it for an organization-only invitation. Sending another invitation replaces the code and the team selection. The team must belong to the active organization.
+**Resend** uses `organization_id` and `invitation_id`. Queue acceptance replaces the sender and code while preserving the address and team. Queue failure keeps the old code. Later SMTP failure does not restore it.
 
-In **Members**, open **Pending invitations** and choose **Resend invitation** to keep the same email address and team. Send only `organization_id` and `invitation_id`. Zidren looks up the recipient and team in the active organization and records the verified owner or admin who resends as the new sender.
-
-Once the local inbox or mail queue accepts the message, the new ID and code replace the old ones and expire in 15 minutes. A queue error leaves the original invitation intact. A later SMTP delivery failure does not restore the old code. Sends and resends share a limit of eight attempts per sender every five minutes.
-
-Only pending invitations can be resent. If the invitation expired, was revoked, declined or replaced, refresh the list before sending a new invitation. If the recipient already joined, manage their access under **Members**.
+Revocation, replacement or loss of the sender’s role invalidates the invite. Sends and resends share eight attempts per sender per five minutes.
 
 **Client**
 
@@ -3895,9 +3853,7 @@ let joined_id = ctx.auth_mut().accept_invitation(&code)?;
 
 ## Invitation inbox
 
-In Accounts, open **Invitation inbox** from your account page. A verified recipient can accept or decline an invitation without copying a code. The inbox works even before the recipient joins an organization. If the address is unverified, use **Organizations** and **Join with a code** or verify the address first.
-
-Use `auth.pending_invitations` for invitations sent to the signed-in user. Use `auth.organization.invitations` for invitations sent by the active organization. Zidren loads the personal inbox only on routes that reference it. Signed-out users, guests and accounts without a verified address get an empty list.
+Verified recipients can accept or decline in **Invitation inbox** before joining. Otherwise verify the address or choose **Join with a code**.
 
 **Client**
 
@@ -3930,13 +3886,11 @@ let joined_id = ctx.auth_mut().accept_pending_invitation(&invitation_id)?;
 ctx.auth_mut().decline_invitation(&invitation_id)?;
 ```
 
-Both actions take only `invitation_id`. The server checks the live session, verified recipient, expiry and sender's current permissions before consuming the invitation. Either response also invalidates the email code. Accepting grants the member role and selects that organization for the session. Declining preserves the current selection and records the recipient's email in the organization's audit log.
-
-Both invitation lists expose `team_name`, an empty string for organization-only invitations. Whether the recipient accepts from the inbox or uses a code, the server takes the team from the stored invitation. It creates both memberships and writes the `member.joined` and `team.member_added` audit events in one transaction. If a step fails, the invitation remains usable until it expires.
+Zidren takes the team from the stored invitation. Memberships and audit events commit together. A failed transaction leaves the invitation valid until expiry.
 
 ## Manage teams
 
-Use **Add to team** for existing members. To invite someone new, choose the team under **Members**. Team names must be unique within the organization. Removing a member from the organization also clears their team memberships and active selections there.
+Choose **Add to team** for existing members. Removing an organization member clears their team memberships and active selections there.
 
 **Client**
 
@@ -3967,11 +3921,7 @@ ctx.auth_mut().add_team_member(&organization_id, &team_id, member_id)?;
 
 ## Rename an organization or team
 
-Owners can edit the organization name under **Settings**. Owners and admins can open **Teams**, expand **Rename team** and save a new name. IDs, roles, team rosters and active selections stay the same.
-
-Zidren trims the name and accepts 1 to 80 characters without control characters. Team names must remain unique within the organization. Saving the current name leaves the audit log unchanged. A change records the old and new names in the same transaction.
-
-Invitation and ownership emails identify the organization by name. Before renaming an organization, finish or cancel any ownership transfer and resolve pending invitations. Before renaming a team, resolve invitations for that team. You can revoke invitations under **Members** or wait for them to expire.
+Owners can rename the organization. Owners and admins can rename teams. Use 1–80 trimmed characters without control characters and unique team names. Resolve pending invitations for the affected organization or team first.
 
 **Client**
 
@@ -3985,7 +3935,7 @@ Invitation and ownership emails identify the organization by name. Before renami
 {/if}
 ```
 
-For `auth.rename_team`, also submit `team_id` and set the input value to the team's current name.
+For `auth.rename_team` include `team_id`.
 
 **Server**
 
@@ -3998,11 +3948,7 @@ ctx.auth_mut().rename_team(&organization_id, &team_id, &name)?;
 
 ## Roles and actions
 
-In Accounts, use **Members** to search by email. Owners and admins can search pending invitations in the same field. The filter survives in-place actions such as resending an invitation and resets when you switch organizations.
-
-All members can read the directory, including member emails and team rosters. Only owners and admins see pending invitations. A route using `auth.organization` loads the entire active directory, even if it displays just the name. Use `auth.organizations` for a lightweight switcher. Rust handlers can read the full directory with `ctx.auth().organization_directory()?`.
-
-Each action below also requires `organization_id`. Call the matching method on `ctx.auth_mut()` with the organization ID first. Use `zidren_actions::organizations::Role` for roles in Rust.
+Members can see emails and rosters. Owners and admins can also search pending invitations. Pass the organization ID first in Rust.
 
 | Form action | Additional fields | Who can use it |
 | --- | --- | --- |
@@ -4017,21 +3963,17 @@ Each action below also requires `organization_id`. Call the matching method on `
 | `auth.remove_team_member` | `team_id`, `member_id` | Owner or admin |
 | `auth.delete_team` | `team_id` | Owner or admin |
 
-An owner must transfer ownership before leaving the organization. Deleting a team cancels its pending invitations and leaves existing organization memberships intact.
+Transfer ownership before leaving. Deleting a team cancels its invitations but preserves organization membership.
 
 ## Transfer ownership
 
-Both accounts need verified email addresses. In the Accounts demo, sign in with each account in a separate browser profile. Open **Organizations** and select the same organization in each profile.
+1. Both accounts must have verified emails and select the same organization. As owner, choose an admin under **Settings** and request a code.
 
-1. As owner, open **Members**. If the recipient needs admin access, expand **Manage** beside their email and choose **Make admin**. Open **Settings**, expand **Choose a new owner**, select their email and choose **Email me a transfer code**.
-2. Check the recipient and organization in the message sent to the owner. During local development, run `zidren mail examples/auth` from the framework directory. Enter the code in the session that requested it. Select **Confirm transfer offer** and keep that session signed in.
-3. As the chosen admin, open **Settings** or follow **Review your ownership offer** from **Overview**. Choose **Accept ownership** or **Decline transfer**. The admin does not need the owner's email code.
+2. Verify the recipient in the email. Confirm the offer in the requesting session and stay signed in.
 
-The entire flow expires 15 minutes after the request. Confirmation and acceptance each require that account's own authenticator or recovery code when 2FA is enabled. The owner can cancel until acceptance. Removing or demoting the recipient, ending the initiating session or letting it expire invalidates the transfer.
+3. The admin accepts or declines in **Settings**. Each account supplies its own second factor if enabled. Keep the owner’s email code private.
 
-> **After acceptance** The administrator becomes the only owner. The previous owner becomes an admin and can be removed by the new owner. Other memberships and team assignments stay unchanged.
-
-Read `auth.organization.transfer` inside the active organization branch. Its `status` is an empty string when no transfer is visible, `confirm` for the owner awaiting email confirmation, or `offered` for the owner and selected admin. The object also contains `id`, `owner_email`, `recipient_email` and `expires_at` (UTC). The transfer ID identifies the offer and is separate from the private email code.
+The offer expires 15 minutes after the request. Cancellation, recipient removal or demotion, or ending the owner’s session invalidates it. Acceptance makes the admin the sole owner and the previous owner an admin.
 
 **Client**
 
@@ -4063,7 +4005,7 @@ pub fn accept(ctx: &mut Context, org: &str, transfer: &str, factor_code: &str) -
 }
 ```
 
-Every action requires `organization_id`. Rust methods on `ctx.auth_mut()` take the organization ID first, followed by the fields below in order. Pass an empty string for `factor_code` when 2FA is off. In Rust, read the current transfer through `ctx.auth().organization_directory()?` and the directory's `transfer` field.
+Pass the organization ID first and an empty `factor_code` when 2FA is off.
 
 | Form action | Additional fields | Caller |
 | --- | --- | --- |
@@ -4075,9 +4017,7 @@ Every action requires `organization_id`. Rust methods on `ctx.auth_mut()` take t
 
 ## Audit log
 
-Open **Organizations**, select an organization you own or administer and choose **Audit log**. Create a team or invite someone to see the new event. Search by actor email or event target, such as a team name. The search combines with the category buttons and covers the latest 100 events.
-
-Use `auth.organization_audit_log` on a dedicated page. Zidren loads the log only for routes that reference this field, including through a component or layout. The server checks the current session, selected organization and role together. Members, signed-out visitors and sessions without a selection receive an empty list. A role change takes effect on the next request.
+Owners and admins can filter the latest 100 events by category, actor email or target under **Audit log**.
 
 **Client**
 
@@ -4102,21 +4042,17 @@ pub fn load(ctx: &Context) -> Result<Data> {
 }
 ```
 
-Each `AuditEvent` has an organization-local `id`, a UTC timestamp (`created_at`), the actor's email, a display target, an action and a category. Events appear newest first.
-
 | Category | Actions |
 | --- | --- |
 | `organization` | `organization.created`, `organization.renamed`, `ownership.requested`, `ownership.offered`, `ownership.cancelled`, `ownership.declined`, `ownership.transferred` |
 | `people` | `member.invited`, `invitation.resent`, `invitation.revoked`, `invitation.declined`, `member.joined`, `member.role_changed`, `member.removed`, `member.left` |
 | `teams` | `team.created`, `team.renamed`, `team.member_added`, `team.member_removed`, `team.deleted` |
 
-An invitation entry means the local inbox or mail queue accepted the message. SMTP delivery can still fail. The log covers built-in organization changes only. Switching organizations, signing in and custom application writes do not create events.
-
-> **Storage** The 100-event limit applies to reads. The identity store keeps earlier rows, including historical email addresses and team names, until you remove them or delete the organization. Plan retention for this data. Run the new binary's `migrate` command before serving an existing production database. Earlier actions are not backfilled.
+Plan retention for historical email addresses and team names. Older actions are not backfilled.
 
 ## Protect application data
 
-Include the organization ID shown when the form was rendered. In your own Rust action, pass it to `ctx.with_organization` along with the minimum role. Zidren checks the live session, current selection and membership in the same transaction as the closure. A form from a tab showing a previous organization fails the check. Returning an error rolls back the transaction.
+Pass the organization ID shown on the form and the minimum role to `ctx.with_organization`. It checks the current session, selection and membership inside the transaction, rejecting stale forms after a switch.
 
 ```rust
 use zidren_actions::{Context, Result, organizations::Role};
@@ -4132,7 +4068,7 @@ pub fn add_project(ctx: &mut Context, expected_id: &str, name: &str) -> Result<(
 }
 ```
 
-Create the `projects` table in an application migration. Filter reads, updates and deletes by the authorized organization ID too. The transaction covers the configured [identity store](/docs/orm.md#unified-storage). Closures now receive `&zidren_actions::identity::Transaction<'_>`. If you annotated a SQLite transaction explicitly, remove that annotation and use the inferred type. Use static SQL with numbered parameters (`?1`, `?2`) and portable integer, text or binary values. Keep SQL simple. The remote adapter supports the framework's statement subset and does not translate arbitrary SQLite syntax. Queries through a separate ORM connection need their own tenant filters and transaction handling.
+Scope all queries by tenant. Use the supplied transaction for atomic writes. Separate ORM connections need their own checks. Remote storage supports a subset of SQLite syntax.
 
 # Sessions and recovery
 
@@ -4174,7 +4110,7 @@ Session cookies use HttpOnly and SameSite=Lax. Anonymous sessions last one hour 
 
 ## Manage active sessions
 
-Place the following in a page such as `app/routes/sessions/page.zidren`. Open the same account in two separate browser profiles, then visit the page to see both sign-ins. Tabs sharing one cookie count as a single session.
+Create `app/routes/sessions/page.zidren`. Test with two browser profiles. Tabs sharing a cookie count as one session.
 
 **Client**
 
@@ -4215,17 +4151,17 @@ ctx.auth_mut().revoke_session(&id)?;
 let revoked = ctx.auth_mut().revoke_other_sessions()?;
 ```
 
-The current session comes first. Each entry has a public `id`, a `current` flag, a `device` label and UTC timestamps `signed_in_at` and `expires_at`. Device labels come from browser hints and can be inaccurate. Use them only for display. Signed-out visitors get an empty list.
+Current session first. Entries include public `id`, `current`, `device` and UTC `signed_in_at` and `expires_at`. Device labels are estimates for display only. Signed-out users see an empty list.
 
-Both actions keep the current session. Use `auth.sign_out` to end it. An expired, unknown, current or unrelated target returns the same validation error. A revoked session loses access on its next request. Already rendered pages may still show their previous content.
+Revocation takes effect on the next request. Invalid, unrelated and current IDs share one error. Use `auth.sign_out` for the current session.
 
-Run the new executable's `migrate` command before serving an existing production database. Sessions created before migration appear as **Unknown device**. Development applies local SQLite migrations automatically. For [remote identities](/docs/orm.md#unified-storage), run `zidren db migrate` before starting the server.
+Run `migrate` before serving production traffic. Development migrates local SQLite automatically. For [remote identities](/docs/orm.md#unified-storage), run `zidren db migrate`.
 
 ## Email and recovery
 
-In Studio, create an account, choose **Verify email** and request a code. In another terminal, run `zidren mail examples/studio` from the framework repository root. Inside an app or its subdirectories, `zidren mail` uses the nearest `zidren.toml`. Copy the last code for your address and operation into the form. To try password recovery, sign out and choose **Forgot password?**.
+In Studio, request **Verify email** or **Forgot password?**. Run `zidren mail examples/studio` from the repository root or `zidren mail` inside the app. Enter the latest matching code.
 
-Local development on loopback writes test messages under the app's `.zidren/mail/`. These files contain plaintext codes. Keep the directory private and out of version control. The CLI shows the last 15 minutes. A subsequent delivery removes expired previews.
+Loopback previews in `.zidren/mail/` contain plaintext codes. Keep them private and out of Git. The CLI shows 15 minutes of messages. Delivery clears expired previews.
 
 The [account handler](https://github.com/zidren-lab/zidren/tree/main/examples/studio/app/routes/account/server.rs) uses `ctx.request_verification()` and `ctx.verify_email(code)` for a signed-in account. Call `ctx.email_verified()?` in any handler that requires verification. Studio allows unverified users to manage their own tasks.
 
@@ -4326,11 +4262,11 @@ Open [Discord Developer Portal](https://discord.com/developers/applications) and
 http://127.0.0.1:3000/_zidren/auth/discord/callback
 ```
 
-> **Match the origin** The example uses Studio on port 3000. If you run on port 3002, change the port here and in `ZIDREN_AUTH_URL`. For production, register `https://app.example.com/_zidren/auth/discord/callback` with your own host.
+> Match the callback origin to `ZIDREN_AUTH_URL`, including the port. Use HTTPS in production.
 
 ## 2. Configure Zidren
 
-Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
+Load credentials from server secrets, then restart.
 
 ```sh
 ZIDREN_AUTH_URL="http://127.0.0.1:3000"
@@ -4345,7 +4281,7 @@ To keep other providers enabled, add `discord` to the [comma-separated list](/do
 
 Open Studio and choose **Continue with Discord**.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/discord`
 
@@ -4371,7 +4307,7 @@ pub fn load(ctx: &Context) -> Result<Data> {
 }
 ```
 
-The `identify` scope supplies the Discord user ID. The `email` scope supplies the email address and its verification flag. A bot invitation is unnecessary. After a successful callback, Zidren signs the browser in and redirects to `/`. [Read the session](/docs/authentication.md#read-the-session) on the destination page.
+The `identify` scope supplies the Discord user ID. The `email` scope supplies the email address and its verification flag. A bot invitation is unnecessary. After sign-in, [read the session](/docs/authentication.md#read-the-session) at `/`.
 
 ## Email is unavailable
 
@@ -4397,11 +4333,11 @@ Open [Dropbox App Console](https://www.dropbox.com/developers/apps) and sign in 
 http://127.0.0.1:3000/_zidren/auth/dropbox/callback
 ```
 
-> **Match the origin** The example uses Studio on port 3000. If you run on port 3002, change the port here and in `ZIDREN_AUTH_URL`. For production, register `https://app.example.com/_zidren/auth/dropbox/callback` with your own host.
+> Match the callback origin to `ZIDREN_AUTH_URL`, including the port. Use HTTPS in production.
 
 ## 2. Configure Zidren
 
-Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
+Load credentials from server secrets, then restart.
 
 ```sh
 ZIDREN_AUTH_URL="http://127.0.0.1:3000"
@@ -4416,7 +4352,7 @@ To keep other providers enabled, add `dropbox` to the [comma-separated list](/do
 
 Open Studio and choose **Continue with Dropbox**.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/dropbox`
 
@@ -4442,7 +4378,7 @@ pub fn load(ctx: &Context) -> Result<Data> {
 }
 ```
 
-Zidren calls `users/get_current_account` to read the account ID and verified email. The Dropbox app key identifies the application. After a successful callback, Zidren signs the browser in and redirects to `/`. [Read the session](/docs/authentication.md#read-the-session) on the destination page.
+Zidren calls `users/get_current_account` to read the account ID and verified email. The Dropbox app key identifies the application. After sign-in, [read the session](/docs/authentication.md#read-the-session) at `/`.
 
 ## Insufficient permissions
 
@@ -4468,13 +4404,13 @@ Open [GitHub developer settings](https://github.com/settings/developers) and sig
 http://127.0.0.1:3000/_zidren/auth/github/callback
 ```
 
-> **Match the origin** The example uses Studio on port 3000. If you run on port 3002, change the port here and in `ZIDREN_AUTH_URL`. For production, register `https://app.example.com/_zidren/auth/github/callback` with your own host.
+> Match the callback origin to `ZIDREN_AUTH_URL`, including the port. Use HTTPS in production.
 
-For separate preview and production domains, give each environment its own matching origin and OAuth app. A successful sign-in redirect should include your intended origin followed by `/_zidren/auth/github/callback` in the `redirect_uri` parameter. On [Vercel](/docs/serverless/vercel.md#database-and-github-sign-in), check the variables in the target environment and redeploy after changing them.
+Use a separate OAuth app per origin. On [Vercel](/docs/serverless/vercel.md#database-and-github-sign-in), redeploy after changing environment variables.
 
 ## 2. Configure Zidren
 
-Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
+Load credentials from server secrets, then restart.
 
 ```sh
 ZIDREN_AUTH_URL="http://127.0.0.1:3000"
@@ -4489,7 +4425,7 @@ To keep other providers enabled, add `github` to the [comma-separated list](/doc
 
 Open Studio and choose **Continue with GitHub**.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/github`
 
@@ -4515,7 +4451,7 @@ pub fn load(ctx: &Context) -> Result<Data> {
 }
 ```
 
-Zidren requests the account profile and the [email list](https://docs.github.com/en/rest/users/emails). A private primary address can work if the user grants access to email addresses. After a successful callback, Zidren signs the browser in and redirects to `/`. [Read the session](/docs/authentication.md#read-the-session) on the destination page.
+Zidren requests the account profile and the [email list](https://docs.github.com/en/rest/users/emails). A private primary address can work if the user grants access to email addresses. After sign-in, [read the session](/docs/authentication.md#read-the-session) at `/`.
 
 ## Missing primary email
 
@@ -4541,11 +4477,11 @@ Open [GitLab applications](https://gitlab.com/-/user_settings/applications) and 
 http://127.0.0.1:3000/_zidren/auth/gitlab/callback
 ```
 
-> **Match the origin** The example uses Studio on port 3000. If you run on port 3002, change the port here and in `ZIDREN_AUTH_URL`. For production, register `https://app.example.com/_zidren/auth/gitlab/callback` with your own host.
+> Match the callback origin to `ZIDREN_AUTH_URL`, including the port. Use HTTPS in production.
 
 ## 2. Configure Zidren
 
-Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
+Load credentials from server secrets, then restart.
 
 ```sh
 ZIDREN_AUTH_URL="http://127.0.0.1:3000"
@@ -4560,7 +4496,7 @@ To keep other providers enabled, add `gitlab` to the [comma-separated list](/doc
 
 Open Studio and choose **Continue with GitLab**.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/gitlab`
 
@@ -4586,7 +4522,7 @@ pub fn load(ctx: &Context) -> Result<Data> {
 }
 ```
 
-GitLab.com returns the profile from its [UserInfo endpoint](https://docs.gitlab.com/integration/openid_connect_provider/). Use the Application ID as the client ID. After a successful callback, Zidren signs the browser in and redirects to `/`. [Read the session](/docs/authentication.md#read-the-session) on the destination page.
+GitLab.com returns the profile from its [UserInfo endpoint](https://docs.gitlab.com/integration/openid_connect_provider/). Use the Application ID as the client ID. After sign-in, [read the session](/docs/authentication.md#read-the-session) at `/`.
 
 ## Missing email claims
 
@@ -4612,11 +4548,11 @@ Open [Google Cloud](https://console.cloud.google.com/auth/clients) and sign in w
 http://127.0.0.1:3000/_zidren/auth/google/callback
 ```
 
-> **Match the origin** The example uses Studio on port 3000. If you run on port 3002, change the port here and in `ZIDREN_AUTH_URL`. For production, register `https://app.example.com/_zidren/auth/google/callback` with your own host.
+> Match the callback origin to `ZIDREN_AUTH_URL`, including the port. Use HTTPS in production.
 
 ## 2. Configure Zidren
 
-Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
+Load credentials from server secrets, then restart.
 
 ```sh
 ZIDREN_AUTH_URL="http://127.0.0.1:3000"
@@ -4631,7 +4567,7 @@ To keep other providers enabled, add `google` to the [comma-separated list](/doc
 
 Open Studio and choose **Continue with Google**.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/google`
 
@@ -4657,7 +4593,7 @@ pub fn load(ctx: &Context) -> Result<Data> {
 }
 ```
 
-Zidren reads the Google subject, email and email verification status from UserInfo. The browser only needs to start the redirect. After a successful callback, Zidren signs the browser in and redirects to `/`. [Read the session](/docs/authentication.md#read-the-session) on the destination page.
+Zidren reads the Google subject, email and email verification status from UserInfo. The browser only needs to start the redirect. After sign-in, [read the session](/docs/authentication.md#read-the-session) at `/`.
 
 ## Redirect URI mismatch
 
@@ -4687,7 +4623,7 @@ https://app.example.com/_zidren/auth/linkedin/callback
 
 ## 2. Configure Zidren
 
-Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
+Load credentials from server secrets, then restart.
 
 ```sh
 ZIDREN_HTTPS="1"
@@ -4703,7 +4639,7 @@ To keep other providers enabled, add `linkedin` to the [comma-separated list](/d
 
 Open Studio and choose **Continue with LinkedIn**.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/linkedin`
 
@@ -4759,7 +4695,7 @@ https://app.example.com/_zidren/auth/slack/callback
 
 ## 2. Configure Zidren
 
-Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
+Load credentials from server secrets, then restart.
 
 ```sh
 ZIDREN_HTTPS="1"
@@ -4775,7 +4711,7 @@ To keep other providers enabled, add `slack` to the [comma-separated list](/docs
 
 Open Studio and choose **Continue with Slack**.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/slack`
 
@@ -4854,7 +4790,7 @@ Restart the server. For two issuers, use distinct aliases such as `oidc:work,oid
 
 Use the alias `work` in application code. The `oidc:` prefix belongs only in the environment variable.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/work`
 
@@ -4884,7 +4820,7 @@ If startup fails, check the exact issuer, its TLS certificate and the discovery 
 
 # Payments
 
-Connect a payment provider to a Zidren account. Customers can pay once, start a subscription and manage their billing details. Build the page in `.zidren` and handle payment events in Rust.
+Use `.zidren` forms for payments, subscriptions and billing. Handle payment events in Rust.
 
 ## Providers
 
@@ -4928,7 +4864,7 @@ pub fn call(ctx: &Context, attempt: String) -> Result<CheckoutSession> {
 }
 ```
 
-Built-in forms handle submission and redirect to the hosted page automatically. The Server tab shows an optional custom API handler for applications with their own checkout UI. See [Checkout and portal forms](/docs/payments/stripe.md#checkout-and-portal).
+Built-in forms redirect automatically. Use the Server example for custom checkout. See [Checkout and portal forms](/docs/payments/stripe.md#checkout-and-portal).
 
 ## List and manage subscriptions
 
@@ -4981,23 +4917,21 @@ Use `ctx.stripe()` for custom billing rules. The [Stripe Rust API](/docs/payment
 
 ## Signed webhooks
 
-Configure [subscription synchronization](/docs/payments/stripe.md#subscription-synchronization) to keep local plan access current. Use [verified events](/docs/payments/stripe.md#signed-webhooks) to record successful purchases. A customer can close the checkout tab before returning to your site, so grant access only after checking the payment on the server.
+Grant access only after server verification. Use [subscription sync](/docs/payments/stripe.md#subscription-synchronization) for plans and [signed events](/docs/payments/stripe.md#signed-webhooks) for purchases.
 
 # Stripe
 
-Use `stripe.checkout` and `stripe.portal` in a Zidren page or `ctx.stripe()` in Rust. Zidren bundles the client, creates a customer on first checkout or portal access and links it to the signed-in account. Guest sessions cannot use billing.
+Use `stripe.checkout` and `stripe.portal` in templates or `ctx.stripe()` in Rust. Zidren links a Stripe customer to the signed-in account on first use. Guests cannot use billing.
 
 ## Try the demo
 
-Open `examples/billing` in the framework repository. The demo uses SQLite and listens on [localhost port 3016](http://localhost:3016/). Run `zidren dev` and create an account. Without a secret key, the page displays setup instructions.
-
-In a Stripe sandbox, create recurring Prices for Pro and Basic and a one-time Price for the credit pack. Enable the [customer portal](https://docs.stripe.com/customer-management) and choose which plan changes customers may make. Run the [Stripe CLI](https://docs.stripe.com/webhooks) in another terminal for local webhook delivery.
+Run `zidren dev` in `examples/billing` and register at [localhost:3016](http://127.0.0.1:3016/). In a Stripe sandbox create recurring Pro and Basic prices, a one-time credit pack and enable the customer portal.
 
 ```shellscript
 stripe listen --forward-to localhost:3016/webhooks/stripe
 ```
 
-Set these **server process** environment variables before starting Zidren. Replace the sample values with your sandbox key, the signing secret printed by the listener and your actual Price IDs.
+Use the listener’s signing secret in the server environment and restart the app.
 
 ```sh
 STRIPE_SECRET_KEY="sk_test_REPLACE_ME" \
@@ -5010,19 +4944,17 @@ ZIDREN_STRIPE_RETURN_URL="http://localhost:3016/" \
 zidren dev
 ```
 
-Choose **Buy a credit pack**, complete hosted Checkout in test mode and return to the page. After Stripe delivers a paid event, reload to see the new balance. Choose **Use one credit** to update the balance in place. Choose **Subscribe to Pro** to try a trial, scheduled cancellation and restoration. Create a project in the Pro workspace. Visit `/api/pro` to check the remaining capacity. The endpoint returns 403 without Pro and 422 at the project limit. Switch to Basic through the portal to check that access ends when the change becomes effective.
+Test `/api/pro` before and after checkout. Expect 403 without Pro and 422 at the project limit.
 
 ## Configure plans
 
-Each comma-separated entry in `ZIDREN_STRIPE_PLANS` follows `alias:mode:price_id`. Choose a unique alias using letters, digits, underscores or hyphens. Use `payment` for one-time purchases and `subscription` for recurring prices. Built-in forms sell one unit.
+Set `ZIDREN_STRIPE_PLANS` to comma-separated `alias:mode:price_id` entries. Use unique aliases with letters, digits, underscores or hyphens. Choose `payment` for one-time purchases or `subscription` for recurring prices. Forms sell one unit.
 
-`ZIDREN_STRIPE_RETURN_URL` is the destination after leaving Checkout or the portal. Optionally set `ZIDREN_STRIPE_SUCCESS_URL` to a separate destination after Checkout succeeds. Use absolute HTTPS URLs. Loopback HTTP works for local development. Built-in forms support the standard `checkout.stripe.com` and `billing.stripe.com` hosted pages.
-
-Keep credentials in server configuration. Use the same Stripe account and mode for prices, portal settings, API keys and webhook signing secrets. Use separate databases for separate Stripe accounts. Before upgrading a deployed app, run the rebuilt executable with `migrate` to add the customer, subscription snapshot, trial, credit, merchant operation and event tables. They follow Zidren's identity storage setting.
+Set `ZIDREN_STRIPE_RETURN_URL` and optionally `ZIDREN_STRIPE_SUCCESS_URL`. Use absolute HTTPS URLs or HTTP on loopback. Keep Stripe accounts and modes separate. Run the application’s `migrate` command before serving billing requests.
 
 ## Checkout and portal
 
-Add the following to a page with account sign-in. Zidren registers the actions used by the page and its components. The server selects the price and return URLs from configuration and looks up the customer from the current session. Each built-in billing action permits eight attempts per account per five minutes.
+The server selects the customer from the session and prices from configuration. Built-in billing actions allow eight attempts per account per five minutes.
 
 ```zidren
 {#if auth.signed_in}
@@ -5037,11 +4969,11 @@ Add the following to a page with account sign-in. Zidren registers the actions u
 {/if}
 ```
 
-All configured aliases are available to signed-in non-guest users of a checkout form. For restricted plans, use your own Rust action and check permissions there. The subscription shortcut checks for an existing subscription and directs the customer to manage it in the portal. Independent pending Checkout sessions can still race. Enforce any strict one-subscription rule in your order workflow.
+Existing subscribers can manage plans in the portal. Concurrent Checkout sessions can race. Enforce strict purchase limits in your order workflow.
 
 ## Promotion codes and coupons
 
-Create [coupons and promotion codes in Stripe](https://docs.stripe.com/payments/checkout/discounts). Set a single discount rule per plan on the server. With the three aliases from the demo, you could use the following configuration after replacing the two example IDs.
+Configure one discount rule per plan. Unlisted plans have no discount. Duplicate rules and unknown aliases fail validation.
 
 ```sh
 ZIDREN_STRIPE_DISCOUNTS="pro=codes,basic=coupon:launch-25,pack=promotion:promo_EXAMPLE"
@@ -5053,17 +4985,11 @@ ZIDREN_STRIPE_DISCOUNTS="pro=codes,basic=coupon:launch-25,pack=promotion:promo_E
 | `basic=coupon:launch-25` | Stripe applies the specified coupon ID automatically |
 | `pack=promotion:promo_EXAMPLE` | Stripe applies a specific promotion code by its internal ID |
 
-Omit a plan to leave discounts disabled. Duplicate rules and unknown plans fail configuration checks. Both `stripe.checkout` and `ctx.stripe().checkout_plan("pro")?` use these rules, including trial and organization checkout. Low-level `checkout` and portal plan changes are separate. Browser fields cannot override a rule.
-
-Every signed-in buyer can request any configured alias through a built-in checkout form. Restrict eligible products, customers, dates and redemption counts in Stripe. Keep private offers off public aliases. Review the final amount on Stripe before paying. For a pending trial, finish or wait for expiry before changing its discount.
+Restrict eligibility, dates and redemption limits in Stripe. Keep private offers off public aliases. Resolve pending trials before changing discounts.
 
 ## List and manage subscriptions
 
-Use `stripe.subscriptions` directly in a page or component. Zidren loads the list on routes that read it. Signed-out users, guests, unconfigured apps and accounts without a Stripe customer get an empty list without a Stripe request.
-
-For custom Rust loaders, call `ctx.stripe().subscriptions()?` after checking the session. The result includes historical subscriptions. Inspect `status`, `cancel_at_period_end` and `items.data` with each item's `price.id` and `quantity`. The serialized result omits the Stripe customer identifier.
-
-Use the list in `app/routes/billing/page.zidren`. Both actions verify subscription ownership on the server. Scheduling a cancellation keeps the current period in place. Restoration clears a pending cancellation before the subscription ends.
+Read `stripe.subscriptions` on the billing page or call `ctx.stripe().subscriptions()?` after authentication. Guests and accounts without a customer see an empty list.
 
 ```zidren
 {#each stripe.subscriptions as sub (sub.id)}
@@ -5084,16 +5010,18 @@ Use the list in `app/routes/billing/page.zidren`. Both actions verify subscripti
 {/each}
 ```
 
+Both actions check ownership. Scheduled cancellation preserves the current period. Restore before it ends.
+
 ## Credit packs
 
-Sell units for features such as exports or image processing. Map a one-time price to a positive number of credits in server configuration. Rebuild the app and run its `migrate` command before accepting payments.
+Map each one-time price to 1–1,000,000,000 credits. Run `migrate` before checkout.
 
 ```sh
 ZIDREN_STRIPE_PLANS="pack:payment:price_PACK"
 ZIDREN_STRIPE_CREDITS="pack=100"
 ```
 
-Use comma-separated entries for multiple packs. Choose 1 to 1,000,000,000 credits per pack. Only `stripe.checkout` and `checkout_plan("pack")` record orders. The low-level `checkout` method leaves fulfillment to your application. Use one fixed price in one currency. A server-applied discount fixes the initial total. For a code entered during Checkout, the Stripe session and single line item must account for the entire reduction. A fully discounted order must show a verified discount and zero total. Currency changes fail verification.
+Use `stripe.checkout` or `checkout_plan("pack")` to record orders. Low-level Checkout needs custom fulfillment. Use one fixed price and currency.
 
 ```zidren
 {#if auth.signed_in}
@@ -5105,9 +5033,9 @@ Use comma-separated entries for multiple packs. Choose 1 to 1,000,000,000 credit
 {/if}
 ```
 
-Install a [signed webhook](#signed-webhooks) and subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`. For a paid or fully discounted order, Zidren retrieves the [Checkout Session](https://docs.stripe.com/api/checkout/sessions/object) with line items. It verifies the customer, mode, currency, total, single price and matching PaymentIntent for a positive total. A fully discounted session can complete without a PaymentIntent. Each session can grant credits once. The credit transaction commits before your application webhook runs. Retrying a failed handler cannot grant another pack.
+Subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded` through a [signed webhook](#signed-webhooks). Zidren verifies the customer, mode, currency, single item, discounts and total. A positive total requires a matching PaymentIntent. A verified full discount can settle at zero.
 
-Read `ctx.payments().credits()?` for the balance or `ctx.payments().pack_credits("pack")?` for the configured pack size. The latter returns `None` for an alias without credits. The balance is local to the Stripe customer and test or live mode. Deleting a Stripe customer disconnects that balance.
+Each session grants credits once, before the application webhook runs.
 
 ```rust
 let payments = ctx.payments();
@@ -5115,21 +5043,21 @@ let operation = format!("export:{}", export_id);
 let charged = payments.spend_credits(5, &operation)?;
 ```
 
-Choose the cost on the server and use a stable, unique ID for an authorized business operation. A new debit returns `true`. The same operation and amount return `false` without a second charge. A changed cost or insufficient balance returns a validation error. The balance check and debit share a transaction. Store job state separately so you can resume failed jobs without billing twice. A replay must never grant a second export.
+Set costs on the server. A new debit returns `true`. Reusing the operation ID and cost returns `false`. Never fulfill a replay twice. Changed costs and insufficient funds fail validation.
 
-To use a shared balance, select `ctx.payments().organization(id)?`. Members of the active organization can spend its credits. The owner purchases packs through `ctx.stripe().organization(id)?.checkout_plan("pack")?`.
-
-A full refund reverses one pack, even if its webhook arrives before the payment event. Previously spent credits can leave a negative balance. New purchases repay that balance first. Handle partial refunds and disputes in your application according to your policy.
+A full refund reverses one pack even if received before payment. Spent credits can leave a negative balance. New purchases repay it first. Handle partial refunds and disputes explicitly.
 
 ## Refunds
 
-Rebuild your application and run the executable with `migrate` to install the merchant operations table. By default nobody has merchant access. Allow only trusted staff by pairing each existing Zidren user ID with its verified email address in server configuration. Use the exact email stored on the account.
+Run `migrate` and authorize trusted staff by user ID and exact verified email. Organization roles alone grant no merchant rights.
 
 ```sh
 ZIDREN_STRIPE_OPERATORS="42:billing@example.org,73:support@example.org"
 ```
 
-Operators can act across customer accounts. Zidren checks the signed-in session and verified identity. Organization roles alone never grant these rights. Use a protected POST handler with CSRF protection, require confirmation and authorize the support case before calling the API. Read the customer, PaymentIntent, approved amount and operation ID from trusted server records. Never let a browser supply arbitrary refund instructions.
+Use a protected POST with CSRF checks and confirmation. Verify the case and obtain the customer, PaymentIntent, approved amount and operation ID from trusted server records.
+
+Keep a unique operation ID (up to 255 bytes) per write across operators and retries. Changed parameters fail. After 23 hours, check Stripe before replacing an unresolved write. Preserve the operations table across deploys.
 
 ```rust
 use zidren_actions::{Context, Refund, Result};
@@ -5140,15 +5068,13 @@ fn refund_order(ctx: &Context, buyer: i64, intent: &str, case: &str) -> Result<R
 }
 ```
 
-Use `Some(500)` for 500 minor currency units or `None` for the entire remaining amount. For organization purchases select `ctx.stripe().merchant_organization(&organization_id)?`. Zidren checks the PaymentIntent, latest charge, customer, test or live mode, payment status and remaining balance before requesting a [Stripe refund](https://docs.stripe.com/api/refunds/create). Disputed charges are blocked.
+`Some(500)` refunds 500 minor units. `None` requests the remaining amount. Disputed charges are blocked. For organizations, select `merchant_organization(&organization_id)?`.
 
-Check `merchant.get_refund(&refund.id)?` for the current status. A created refund can still be pending or fail. Subscribe to `refund.created`, `refund.updated`, `refund.failed` and `charge.refunded`. Use `event.refund()?` for PaymentIntent-backed refund snapshots. The last event carries a charge and drives full credit pack reversals. Keep the subscription cancellation and partial credit refund policies in your application.
-
-Each write needs a distinct, stable operation ID of up to 255 bytes. Reuse it for retries across operators. Zidren records a fingerprint and the result ID in identity storage. A completed retry reads current state. Changed parameters are rejected. Unresolved writes stop retrying after 23 hours, within [Stripe's idempotency window](https://docs.stripe.com/api/idempotent_requests). If a response was lost, check Stripe before starting any replacement operation. Keep the operations table across deployments.
+Check `merchant.get_refund(&refund.id)?`. Creation can leave a pending or failed refund. Subscribe to `refund.created`, `refund.updated`, `refund.failed` and `charge.refunded`. Keep the operation ledger, reuse IDs on retries and check Stripe before replacing an uncertain operation. Retries stop after 23 hours.
 
 ## Disputes
 
-Select the same authorized merchant as for refunds. Load a dispute by its `du_...` ID, check the deadline and stage text evidence for review.
+Use an authorized merchant, load the `du_…` dispute and check the deadline. Stage up to 20,000 bytes of text with `stage_evidence`.
 
 ```rust
 let merchant = ctx.stripe().merchant_user(buyer_id)?;
@@ -5157,22 +5083,18 @@ let deadline = dispute.evidence_details.due_by;
 let draft = merchant.stage_evidence(&dispute.id, &proof, &draft_operation)?;
 ```
 
-`stage_evidence` saves up to 20,000 bytes of text in Stripe's uncategorized evidence field. Review all staged evidence in Stripe, including any previously saved files. Use a separate, explicitly confirmed action and operation ID for each decision.
+Review all evidence in Stripe before submitting.
 
 | Decision | Rust call |
 | --- | --- |
 | [Submit staged evidence to the bank](https://docs.stripe.com/api/disputes/update) | `merchant.submit_evidence(&dispute_id, &submit_operation)?` |
 | [Accept the dispute as lost](https://docs.stripe.com/api/disputes/close) | `merchant.accept_dispute(&dispute_id, &accept_operation)?` |
 
-**Accepting a dispute is irreversible.** Never call both actions. Zidren checks the linked charge, customer, mode, response status and deadline. To attach files use the Stripe Dashboard. Raw evidence, metadata and private customer details stay out of the serialized summaries.
-
-Subscribe to `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Read `event.dispute()?` in your signed webhook. For dispute and refund events, `event.user_id(ctx)?` and `event.organization_id(ctx)?` resolve ownership through the Stripe charge. Events can arrive out of order. Fetch current state before acting. Disputes do not automatically change credit balances.
-
-The billing demo shows the last five signed refund and dispute notifications for the current personal account in arrival order. Merchant writes stay out of the customer demo.
+Subscribe to `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Read `event.dispute()?` and fetch current state before acting. Disputes leave credits unchanged.
 
 ## Invoice history
 
-Open `/invoices` in the billing demo after Stripe finalizes an invoice. List recent invoices with `stripe.invoices`. Zidren fetches up to ten entries on routes using this field. Signed-out users, guests, unconfigured apps and accounts without a Stripe customer see an empty list.
+Use `stripe.invoices` for up to ten recent invoices. Accounts without a linked customer see an empty list. Try `/invoices` in the billing demo.
 
 ```zidren
 {#each stripe.invoices as invoice (invoice.id)}
@@ -5194,10 +5116,6 @@ Open `/invoices` in the billing demo after Stripe finalizes an invoice. List rec
 {/each}
 ```
 
-The summary includes `id`, nullable `number`, `status`, `created` in Unix seconds, `currency`, `total`, `amount_paid` and `amount_remaining`. Amounts use Stripe's integer units. Use `formatted_total` for display. Drafts and private links stay out of the list. An invoice can be open, paid, void or uncollectible.
-
-For pagination, use this handler in `app/routes/api/invoices/api.rs`. Read `data` from the response and pass `next` as `?after=in_...` for the next page. Stop when `next` is null.
-
 ```rust
 use zidren_actions::{Context, InvoicePage, Result};
 
@@ -5206,13 +5124,11 @@ pub fn get(ctx: &Context) -> Result<InvoicePage> {
 }
 ```
 
-Choose a [page size](https://docs.stripe.com/api/invoices/list) from 1 to 100. Filtering drafts can shorten a page. Zidren checks the cursor against the current customer and scans up to five consecutive pages of drafts before returning an error. For organization invoices, call `ctx.stripe().organization(id)?.invoices(10, None)?` as the active owner.
-
-Each form requests a fresh link by ID. The server verifies the customer, mode, invoice ID and status again. Only HTTPS links on `invoice.stripe.com` are supported. In Rust, `invoice_url(id)?` and `invoice_pdf(id)?` return private [Stripe invoice links](https://docs.stripe.com/invoicing/hosted-invoice-page). Resolve these only on demand and keep them out of logs and shared caches.
+Resolve `invoice_url(id)?` and `invoice_pdf(id)?` on demand. Check ownership and keep private links out of logs and shared caches.
 
 ## Plan access and limits
 
-Use `payments.has_plan("pro")` for the current personal account. `payments.plans` is a list of active aliases. Both work inside components. Signed-out users and guests see an empty list. A route that only checks plans can read the local snapshot without loading the complete subscription history into the page.
+Use `payments.has_plan("pro")` or `payments.plans` for personal plans. Signed-out users and guests see no plans.
 
 ```zidren
 {#if payments.has_plan("pro")}
@@ -5222,7 +5138,7 @@ Use `payments.has_plan("pro")` for the current personal account. `payments.plans
 {/if}
 ```
 
-Protect the data in the Rust handler as well. A user can send a request directly even when the button is hidden.
+Enforce access in the Rust handler as well.
 
 ```rust
 use zidren_actions::{Context, Data, Result, json};
@@ -5234,24 +5150,18 @@ pub fn get(ctx: &Context) -> Result<Data> {
 }
 ```
 
-`ctx.payments().plans()?` returns sorted aliases. `has_plan("pro")?` returns a boolean. `require_plan("pro")?` denies missing access with HTTP 403. Only configured recurring prices on current `active` or unexpired `trialing` subscriptions grant access. Each recurring price needs a unique alias. A scheduled cancellation keeps access until the effective cancellation or period end. Missing period dates, expired periods, past-due invoices reflected in `past_due` status and one-time purchases grant no access.
-
-Set `ZIDREN_PLAN_LIMITS="basic.projects=1,pro.projects=10"`. The highest matching limit wins. `limit("projects")?` returns `None` for a missing rule. Zero is a valid limit.
-
 ```rust
 let used = 9; // Read actual usage from your database.
 ctx.payments().check_limit("projects", used)?;
 ```
 
-`check_limit` checks room for one more item. Missing rules return HTTP 403 and reaching a limit returns HTTP 422. It does not reserve a slot. For concurrent writes, enforce the count in the same transaction or conditional write as the insertion. The demo uses a single SQLite statement in `app/routes/server.rs`.
+Set `ZIDREN_PLAN_LIMITS="basic.projects=1,pro.projects=10"`. The highest matching limit wins. A missing rule returns `None`. Zero is valid.
+
+Missing access returns 403. Reaching a limit returns 422. A check reserves no capacity. Enforce limits in the same transaction or conditional write as insertion.
 
 ## Trials and plan changes
 
-`ZIDREN_STRIPE_TRIALS="pro=14"` offers a 14-day trial on a first subscription through `checkout_plan` and `stripe.checkout`. Configure 1 to 730 days per recurring alias. Customers with subscription history, including a canceled subscription, go to regular Checkout. Always let the customer review the terms. The low-level `checkout` method has no automatic trial.
-
-Pending trials share one attempt per Stripe customer and mode. Retrying the same plan reuses its Stripe idempotency key. A different trial stays blocked while the first is pending. An abandoned session expires after an hour. Allow five more minutes before starting another trial. The trial is scoped to the Stripe customer, so apply your own account abuse controls.
-
-For upgrades and downgrades, enable subscription updates for the target prices in your Stripe portal. Insert this form inside the subscription loop and choose a different recurring alias.
+Set `ZIDREN_STRIPE_TRIALS="pro=14"` for a 14-day trial. Use 1–730 days per recurring alias. Built-in Checkout and `checkout_plan` skip trials for returning subscribers, including canceled accounts.
 
 ```zidren
 <form action={stripe.change_plan}>
@@ -5261,11 +5171,11 @@ For upgrades and downgrades, enable subscription updates for the target prices i
 </form>
 ```
 
-`ctx.stripe().change_plan(id, "basic")?` opens the same [Stripe confirmation flow](https://docs.stripe.com/customer-management/portal-deep-links) and returns a portal session. Zidren checks ownership, requires one active or trialing subscription item with a quantity and preserves that quantity. Restore any scheduled cancellation first. Stripe shows the cost before confirmation. Access changes after synchronization.
+Restore scheduled cancellations before switching. Plan changes require ownership and one active or trialing item with a quantity. Stripe preserves that quantity. Access changes after synchronization.
 
 ## Organization billing
 
-Personal billing remains separate when the user switches organizations. Built-in forms and template helpers always use the personal account. Select the active organization explicitly in Rust using the ID of the organization that owns the requested resource.
+Template helpers use personal billing. In Rust, select the organization that owns the resource explicitly.
 
 ```rust
 let access = ctx.payments().organization(&organization_id)?;
@@ -5273,18 +5183,18 @@ access.require_plan("pro")?;
 access.check_limit("projects", used)?;
 ```
 
-Current members can use the organization's plan. Only its owner can manage the organization's separate Stripe customer, including after an ownership transfer.
+Members can use its plan. The owner manages billing. The organization keeps its Stripe customer after an ownership transfer.
 
 ```rust
 let billing = ctx.stripe().organization(&organization_id)?;
 let portal = billing.billing_portal()?;
 ```
 
-Use `billing.checkout_plan("pro")?` or `billing.change_plan(id, "basic")?` in the corresponding owner actions. Webhooks can resolve the organization with `event.organization_id(ctx)?`.
+Resolve webhook ownership with `event.organization_id(ctx)?`.
 
 ## Rust API
 
-Use `ctx.stripe()` inside an authenticated handler. For a JSON endpoint, save this example in `app/routes/api/checkout/api.rs`. The caller supplies one unique attempt ID per purchase and reuses it on a retry. Apply access checks and rate limits appropriate for your endpoint.
+Save this authenticated endpoint in `app/routes/api/checkout/api.rs`. Authorize and rate-limit purchases. Reuse one attempt ID per purchase on retries.
 
 ```rust
 use zidren_actions::{CheckoutSession, Context, Result};
@@ -5308,13 +5218,11 @@ pub fn call(ctx: &Context, attempt: String) -> Result<CheckoutSession> {
 | `organization(id)?` | Manage billing for the active organization as its owner |
 | `restore_subscription(id)` | Clear a scheduled cancellation |
 
-For custom Checkout calls, import `StripeMode` from `zidren_actions`. Read prices, quantities and redirect destinations from trusted server data. Each POST uses an [idempotency key](https://docs.stripe.com/api/idempotent_requests). Built-in forms reuse the attempt on resubmission of the same form. In Rust, `idempotency_key` lets you reuse the key across requests. A fresh call without an explicit key starts a fresh attempt.
+Built-in forms reuse the attempt on resubmission. Pass `idempotency_key` explicitly in custom Rust calls to retry safely.
 
 ## Signed webhooks
 
-Create `app/routes/webhooks/stripe/api.rs` and register `https://your-domain.example/webhooks/stripe` as a Stripe snapshot event destination. Use the signing secret for that destination in production. Keep `post` and `call` on separate routes. Middleware still runs, so allow this route without a user session.
-
-**POST** `/webhooks/stripe`
+Register `https://your-domain.example/webhooks/stripe` as a snapshot event destination. Use its signing secret. Save the handler in `app/routes/webhooks/stripe/api.rs`. Allow this POST through middleware without a browser session. Keep `post` and `call` on separate routes.
 
 ```rust
 use zidren_actions::{Context, Data, Result, StripeEvent, json};
@@ -5338,7 +5246,7 @@ pub fn webhook(ctx: &Context, event: StripeEvent) -> Result<Data> {
 }
 ```
 
-The example records a receipt in SQLite. Add this migration under `database/migrations/001_receipts.sql`.
+Create `database/migrations/001_receipts.sql` for the SQLite receipt example.
 
 ```sql
 CREATE TABLE billing_receipts (
@@ -5347,11 +5255,11 @@ CREATE TABLE billing_receipts (
 );
 ```
 
-Zidren checks the [signature over the raw body](https://docs.stripe.com/webhooks/signature), a five-minute timestamp window and the event's test or live mode before calling your handler. The API body limit is 64 KiB. Webhooks run without a browser session or CSRF token. `event.user_id(ctx)?` resolves a known `data.object.customer` string and returns `None` for an unmapped customer.
+Zidren verifies the raw-body signature, five-minute timestamp window and test or live mode. Limit requests to 64 KiB. Webhooks use no session or CSRF token.
 
-Successful deliveries are deduplicated by event ID across the identity database. A failed handler returns HTTP 500 and releases the claim for another attempt. Concurrent deliveries get a retryable error while processing. An abandoned claim can be recovered after five minutes. Keep handlers short. Make side effects idempotent by business identifier as well, since multiple event IDs can represent the same checkout.
+Zidren deduplicates successful event IDs. Failed handlers release the claim for retry. Abandoned claims expire after five minutes. Deduplicate fulfillment by order as well.
 
-> A redirect alone cannot establish payment. Before granting access, verify the purchased items, amount, currency, customer and payment state against your order. See [Stripe's fulfillment guide](https://docs.stripe.com/checkout/fulfillment). The demo records receipts and uses built-in fulfillment for configured credit packs.
+Verify items, amount, currency, customer and payment state against your order before [fulfillment](https://docs.stripe.com/checkout/fulfillment).
 
 ## Subscription synchronization
 
@@ -5387,11 +5295,11 @@ cd examples/storage
 zidren dev
 ```
 
-Open [localhost:3017](http://127.0.0.1:3017/), create an account and drop a file. Choose **Keep original** for a download or convert an image for an inline preview. Use **Share 15 min** and open the link in a private window. Choose **Revoke** and try the same link again.
+At [localhost:3017](http://127.0.0.1:3017/), sign up and upload a file. Test **Share 15 min** in a private window, then **Revoke** and retry.
 
 ## Upload a file
 
-Add a multipart form to a page with authentication. The compiler supplies the POST method, encoding, action name and CSRF token. Use a distinct action name for uploads. Pair `page.zidren` with the adjacent `server.rs` shown in the Server tab. A logical folder name can contain 1 to 64 ASCII letters, digits, underscores or hyphens. Ownership applies across folders.
+Pair `page.zidren` with `server.rs` on an authenticated page. Use a distinct upload action. Zidren supplies POST, encoding, action name and CSRF token. Folder names allow 1–64 ASCII letters, digits, underscores or hyphens. Ownership spans folders.
 
 **Client**
 
@@ -5484,11 +5392,11 @@ let link = storage.temporary_url(&document.id, 900)?;
 
 # Local disk
 
-Zidren saves uploads on the application server by default. You can run the [file library demo](/docs/storage.md#try-the-demo) without credentials or a separate storage service.
+The [file library demo](/docs/storage.md#try-the-demo) stores uploads locally by default. No credentials required.
 
 ## 1. Choose a directory
 
-The default path is `.zidren/storage` under the server's working directory. For deployment, choose a persistent volume outside the public directory and build artifacts. Give the app account permission to read, write and delete files there.
+Default storage is `.zidren/storage` under the working directory. Mount persistent storage outside public and build directories. Allow the app to read, write and delete files.
 
 ## 2. Configure Zidren
 
@@ -5537,7 +5445,7 @@ If a download fails after a restart, check the working directory, the configured
 
 # Amazon S3
 
-Store private documents in an Amazon S3 bucket. The Zidren server signs object requests and handles downloads through your application.
+Zidren signs private S3 requests and serves downloads through your app.
 
 ## 1. Prepare a bucket
 
@@ -5597,7 +5505,7 @@ If S3 redirects a request, verify the bucket region. Zidren rejects redirects. F
 
 # Cloudflare R2
 
-Use an R2 bucket for private uploads. This example converts a profile image to WebP before saving it.
+Store private uploads in R2. This example saves WebP avatars.
 
 ## 1. Create R2 credentials
 
@@ -5662,7 +5570,7 @@ For authentication errors, verify that the endpoint and keys belong to the same 
 
 # MinIO
 
-Connect Zidren to an S3-compatible MinIO server you operate. The example uses a loopback endpoint for development.
+Use your MinIO server or a loopback endpoint for development.
 
 ## 1. Prepare MinIO
 
@@ -5782,9 +5690,11 @@ data = { "/prices" = "feeds/prices.json" }
 
 Set `<zidren:options render="server" />` in `app/routes/prices/page.zidren` and create the data file before building.
 
-The standalone build embeds HTML for the selected public paths. Other routes still use their normal request handlers. This setting is independent of the `hybrid` rendering mode for browser interactivity. Choose pages without loaders, enhanced actions, authentication or client-side state. Never include private data in a prerendered page.
+Prerender only public pages without loaders, enhanced actions, authentication or client state. Other routes keep their normal handlers.
 
-For `feeds/prices.json` containing `{"amount": 12}`, use `<p>{data.amount}</p>` in the pricing template. Keep that JSON file at the same relative path under the server's working directory for updates. On the first request after the interval in seconds, Zidren renders the page again from the current file. Requests to that page share the result. A failed refresh retains the last valid HTML. Inspect `X-Zidren-Cache` for `hit`, `regenerated` or `stale`. The default interval of zero preserves the build snapshot. The refreshed cache lives in each server process. A static file host needs a new build to publish changes.
+Read `{"amount": 12}` from `feeds/prices.json` with `<p>{data.amount}</p>`. Keep the file relative to the server working directory.
+
+The first request after expiry refreshes HTML per process. Failed refreshes keep the last valid result. `X-Zidren-Cache` reports `hit`, `regenerated` or `stale`. Zero seconds keeps the build snapshot. Static hosts require a rebuild.
 
 ## Workers
 
@@ -5882,9 +5792,9 @@ Open [the guide](http://127.0.0.1:8080/guide/start/). Zidren writes the homepage
 
 If new parameter values must work immediately after deployment, use [Vercel dynamic pages](/docs/serverless/vercel.md#dynamic-pages) or a native server. Static hosting serves only the generated files.
 
-Zidren follows rendered links that start with `/` to discover dynamic pages. For example, an index linking to `/posts/hello` and `/posts/news` generates both pages for `app/routes/posts/[slug]/page.zidren`. Links from layouts, Markdown and rendered loops work too. The build skips external links, ignores queries and fragments, and visits each URL once. Discovery stops with an error above 10,000 discovered pages or 64 levels.
+Zidren follows root-relative links from layouts, Markdown and loops once per path. Queries, fragments and external links are ignored. Builds fail beyond 10,000 discovered pages or 64 levels.
 
-Use `static.paths` for pages reachable only through client-side code or to restrict a route to specific URLs. An explicit list takes precedence for that route pattern. Other patterns can still be discovered automatically.
+Use `static.paths` for client-only links or to restrict a route. Explicit paths override discovery for that pattern.
 
 ```toml
 static.paths = ["/guide/start", "/guide/components", "/guide/routing", "/guide/cli"]
@@ -5894,17 +5804,17 @@ Put this key before any TOML table headers. Use decoded paths without query stri
 
 ## Rendering and rebuilds
 
-Zidren applies layouts, page metadata, scoped styles, translations and responsive image generation. Files from `public/` keep their URLs. Server-rendered pages without [islands](/docs/components.md#islands-and-deferred-javascript) or navigation hints need no Zidren browser runtime. Hybrid and client pages retain local interactivity. Links use full page loads on a static host. Query values are empty at build time and cannot change the exported HTML per request.
+Exports include layouts, metadata, scoped styles, translations, responsive images and `public/` assets. Hybrid and client pages keep local interactions. Links reload the page. Query values are empty at build time.
 
 Use the executable build for Rust loaders, APIs, middleware, authentication, server actions, workers or schedules. Browser requests still need a reachable endpoint. Static files are public, so keep private data out of pages and assets.
 
-A successful rebuild replaces the generated directory and removes stale pages. Keep manually managed files outside `dist/static/`. If rendering fails or a public file collides with an output page, the previous export stays in place.
+Rebuilds replace `dist/static/`. Keep manual files elsewhere. Rendering errors and file collisions preserve the previous export.
 
 Before publishing, check the [canonical URLs and sitemap](/docs/seo.md#verify-the-output). Include the deployment subdirectory in `seo.site_url` when hosting a project on GitHub Pages.
 
 # Serverless deploy overview
 
-Zidren builds public pages from your `.zidren` and Markdown sources. Add a Rust `api.rs` under `app/routes/api/` for a JSON endpoint. Zidren generates the provider entry point. You can use the Rust adapters without writing JavaScript.
+Write public pages in `.zidren` or Markdown and Rust endpoints in `app/routes/api/**/api.rs`. Zidren generates the provider entry point.
 
 ## Choose a target
 
@@ -6061,7 +5971,7 @@ A CLI update leaves your project's [Vercel workflow](/docs/serverless/vercel.md#
 
 ## Interactive setup
 
-Run `zidren new` for prompts, or `zidren new notes --interactive` to supply the directory up front. The minimal template starts with a small site. Studio includes accounts and SQLite. You can also choose the development port and the default prefetch behavior. Existing scripts can keep using `zidren new notes`.
+Run `zidren new` or `zidren new notes --interactive` to choose a template, port and prefetch settings. Studio includes accounts and SQLite. Use `zidren new notes` for scripts.
 
 ## Run and inspect
 
@@ -6108,7 +6018,7 @@ zidren analyze
 zidren preview --port 4173
 ```
 
-Open [the preview](http://127.0.0.1:4173/). Preview binds to loopback and serves the files in `dist/static`, including directory indexes and a custom 404. Rebuild after edits. Analyze lists file sizes, the approximate inline style and script bytes in HTML files, and the total size before compression. Pass another directory such as `zidren analyze dist` to include the standalone binary.
+[Preview](http://127.0.0.1:4173/) serves `dist/static` on loopback. Rebuild after edits. Analyze reports uncompressed sizes and estimates inline CSS and scripts. Run `zidren analyze dist` to include the binary.
 
 ## Command plugins
 

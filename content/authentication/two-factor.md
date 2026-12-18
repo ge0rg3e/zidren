@@ -10,11 +10,11 @@ Sign out and wait for the authenticator to display a new code. Enter your email,
 
 ## Configure the server
 
-On loopback with local SQLite identities, `zidren dev` creates a private development key in `.zidren/2fa.key` when a template declares `auth.begin_two_factor` and no key is configured. Restart the dev server after first adding the setup form. Keep this file and the database together across restarts and out of version control.
+For local SQLite on loopback, restart `zidren dev` after adding `auth.begin_two_factor`. If no key is set, Zidren creates `.zidren/2fa.key`. Keep it with the database and out of Git.
 
 For production or [remote identities](/docs/orm.md#unified-storage), generate 32 random bytes once. Store them as 64 lowercase hexadecimal characters in your secret manager. Set `ZIDREN_2FA_KEY` to that value on every instance. Configure HTTPS and run the new binary's `migrate` command before serving requests.
 
-> **Keep the key stable** Back up the key separately from the database. Changing or losing it can prevent sign-in. Startup checks the key against an existing enrollment when available. Without a key, a new production installation leaves setup disabled.
+> Back up the key separately. Losing or changing it can block sign-in. New production installs disable setup without a key.
 
 ## Sign in with a code
 

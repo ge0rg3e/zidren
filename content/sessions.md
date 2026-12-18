@@ -38,7 +38,7 @@ Session cookies use HttpOnly and SameSite=Lax. Anonymous sessions last one hour 
 
 ## Manage active sessions
 
-Place the following in a page such as `app/routes/sessions/page.zidren`. Open the same account in two separate browser profiles, then visit the page to see both sign-ins. Tabs sharing one cookie count as a single session.
+Create `app/routes/sessions/page.zidren`. Test with two browser profiles. Tabs sharing a cookie count as one session.
 
 **Client**
 
@@ -79,17 +79,17 @@ ctx.auth_mut().revoke_session(&id)?;
 let revoked = ctx.auth_mut().revoke_other_sessions()?;
 ```
 
-The current session comes first. Each entry has a public `id`, a `current` flag, a `device` label and UTC timestamps `signed_in_at` and `expires_at`. Device labels come from browser hints and can be inaccurate. Use them only for display. Signed-out visitors get an empty list.
+Current session first. Entries include public `id`, `current`, `device` and UTC `signed_in_at` and `expires_at`. Device labels are estimates for display only. Signed-out users see an empty list.
 
-Both actions keep the current session. Use `auth.sign_out` to end it. An expired, unknown, current or unrelated target returns the same validation error. A revoked session loses access on its next request. Already rendered pages may still show their previous content.
+Revocation takes effect on the next request. Invalid, unrelated and current IDs share one error. Use `auth.sign_out` for the current session.
 
-Run the new executable's `migrate` command before serving an existing production database. Sessions created before migration appear as **Unknown device**. Development applies local SQLite migrations automatically. For [remote identities](/docs/orm.md#unified-storage), run `zidren db migrate` before starting the server.
+Run `migrate` before serving production traffic. Development migrates local SQLite automatically. For [remote identities](/docs/orm.md#unified-storage), run `zidren db migrate`.
 
 ## Email and recovery
 
-In Studio, create an account, choose **Verify email** and request a code. In another terminal, run `zidren mail examples/studio` from the framework repository root. Inside an app or its subdirectories, `zidren mail` uses the nearest `zidren.toml`. Copy the last code for your address and operation into the form. To try password recovery, sign out and choose **Forgot password?**.
+In Studio, request **Verify email** or **Forgot password?**. Run `zidren mail examples/studio` from the repository root or `zidren mail` inside the app. Enter the latest matching code.
 
-Local development on loopback writes test messages under the app's `.zidren/mail/`. These files contain plaintext codes. Keep the directory private and out of version control. The CLI shows the last 15 minutes. A subsequent delivery removes expired previews.
+Loopback previews in `.zidren/mail/` contain plaintext codes. Keep them private and out of Git. The CLI shows 15 minutes of messages. Delivery clears expired previews.
 
 The [account handler](https://github.com/zidren-lab/zidren/tree/main/examples/studio/app/routes/account/server.rs) uses `ctx.request_verification()` and `ctx.verify_email(code)` for a signed-in account. Call `ctx.email_verified()?` in any handler that requires verification. Studio allows unverified users to manage their own tasks.
 

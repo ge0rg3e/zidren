@@ -30,7 +30,7 @@ Use [organizations and teams](/docs/authentication/organizations.md) to switch w
 
 ## Social sign-in
 
-Choose a provider for setup instructions, callback URLs and code examples. The order in `ZIDREN_AUTH_PROVIDERS` controls the order of the buttons.
+`ZIDREN_AUTH_PROVIDERS` sets the enabled providers and button order.
 
 | Provider | ID | Identity requirement |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Choose a provider for setup instructions, callback URLs and code examples. The o
 | [Slack](/docs/authentication/slack.md) | `slack` | Verified email from Sign in with Slack |
 | [Custom OIDC](/docs/authentication/oidc.md) | `oidc:work` | Compatible issuer and UserInfo claims |
 
-For multiple providers, combine their IDs and supply both credentials for each one. The example below assumes you already set the variables in the GitHub and Google guides.
+Supply credentials for every listed provider.
 
 ```sh
 ZIDREN_AUTH_URL="http://127.0.0.1:3000" \
@@ -51,7 +51,7 @@ ZIDREN_AUTH_PROVIDERS="github,google" \
 zidren dev
 ```
 
-A missing credential stops startup. Remove an ID and restart the server to disable its routes. Credentials alone do not enable a provider. Set variables in the process environment or your deployment's secret manager. For local development, see [environment files](/docs/configuration.md#environment-variables).
+Missing credentials stop startup. Store them in server secrets or local [environment files](/docs/configuration.md#environment-variables). Remove a provider ID and restart to disable it.
 
 ## Built-in client
 

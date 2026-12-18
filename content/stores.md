@@ -36,11 +36,13 @@ Type 8 in the picker. The parent displays **8 seats · Large team** because `cou
 | `let mut seats = store("seats", 3)` | A named value shared across components and ordinary client navigation in this tab |
 | `let mut currency = context("currency", "USD")` | The current component and its descendants. A nested provider can supply a different currency. |
 
-Use `let mut` for both stores and context. The shared name must be a literal identifier such as `"seatCount"`. Declare a shared value with a default before reading it by name without a default. A missing provider causes a render error. Initialize a store on every independently accessible route for first loads and server rendering. The first initializer supplies the value when the store is new. Use consistent names and types. Full reloads, session resets and organization switches discard client state. Keep private data on the server.
+Declare stores and context with `let mut` and a literal name like `"seatCount"`. Provide a default before reading or rendering fails. Initialize stores on each entry route. The first initializer wins. Keep types consistent.
+
+Reloads, session resets and organization switches clear client state. Keep private data on the server.
 
 ## Reactive effects
 
-Define a handler before passing it to `on_mount(handler)`, `effect(handler)` or `on_destroy(handler)`. Hooks run in the browser. Effects track the bindings they read. Avoid writing back into an effect's own dependencies. Hooks follow the mounted page program, so replacing that program during navigation, form updates or live editing runs cleanup and mounts again. Declare hooks and resources outside reactive lists.
+Define handlers before `on_mount`, `effect` and `on_destroy`. Browser effects track reads. Avoid writing to their dependencies. Replacing the page program runs cleanup and mounts again. Declare hooks and resources outside reactive lists.
 
 ## Lifecycle hooks
 

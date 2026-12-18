@@ -13,7 +13,7 @@ cd examples/jobs
 zidren dev
 ```
 
-Open [localhost:3018](http://127.0.0.1:3018/) and create an account. Enter a paragraph, select **Simulate a failed first attempt** and click **Queue analysis**. The report should complete on attempt two. Type a new draft while it runs. The job list updates in place. Choose **In 30 seconds** to try cancelling a queued report.
+Sign up at [localhost:3018](http://127.0.0.1:3018/). Enter text, enable **Simulate a failed first attempt** and select **Queue analysis**. Expect success on attempt two.
 
 ## Create a handler
 
@@ -23,7 +23,7 @@ Run this command once from an existing Zidren project.
 zidren make jobs
 ```
 
-It creates `app/jobs.rs` with a `count_words` handler. Add more job names in the same match. Restart development after changing Rust code.
+Add job names alongside `count_words` in `app/jobs.rs`. Restart after Rust edits.
 
 ```rust
 use zidren_actions::{Data, HttpContext, Job, Result, invalid, json};
@@ -40,7 +40,7 @@ pub fn handle(_ctx: &HttpContext, job: &Job) -> Result<Data> {
 }
 ```
 
-Workers receive a fresh context without a browser session. Use `ctx.cache()` for expiring values. Database builds also provide `ctx.orm` for application data. The job carries `id`, `name`, `user_id`, `payload`, `attempt` and `max_attempts`. Recheck the submitting user's access to protected records before processing them.
+Workers have no browser session. Recheck `user_id` permissions. Jobs include `id`, `name`, `payload`, `attempt` and `max_attempts`. Use `ctx.cache()` or, in database builds, `ctx.orm`.
 
 ## Dispatch a job
 
@@ -83,7 +83,7 @@ pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
 }
 ```
 
-Each call creates a new job. The returned ID confirms that Zidren has queued the work. Use the job status to check for completion.
+Each call queues a new job. Check its ID for completion.
 
 ## Delay and retry
 

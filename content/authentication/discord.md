@@ -16,11 +16,11 @@ Open [Discord Developer Portal](https://discord.com/developers/applications) and
 http://127.0.0.1:3000/_zidren/auth/discord/callback
 ```
 
-> **Match the origin** The example uses Studio on port 3000. If you run on port 3002, change the port here and in `ZIDREN_AUTH_URL`. For production, register `https://app.example.com/_zidren/auth/discord/callback` with your own host.
+> Match the callback origin to `ZIDREN_AUTH_URL`, including the port. Use HTTPS in production.
 
 ## 2. Configure Zidren
 
-Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
+Load credentials from server secrets, then restart.
 
 ```sh
 ZIDREN_AUTH_URL="http://127.0.0.1:3000"
@@ -35,7 +35,7 @@ To keep other providers enabled, add `discord` to the [comma-separated list](/do
 
 Open Studio and choose **Continue with Discord**.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/discord`
 
@@ -61,7 +61,7 @@ pub fn load(ctx: &Context) -> Result<Data> {
 }
 ```
 
-The `identify` scope supplies the Discord user ID. The `email` scope supplies the email address and its verification flag. A bot invitation is unnecessary. After a successful callback, Zidren signs the browser in and redirects to `/`. [Read the session](/docs/authentication.md#read-the-session) on the destination page.
+The `identify` scope supplies the Discord user ID. The `email` scope supplies the email address and its verification flag. A bot invitation is unnecessary. After sign-in, [read the session](/docs/authentication.md#read-the-session) at `/`.
 
 ## Email is unavailable
 

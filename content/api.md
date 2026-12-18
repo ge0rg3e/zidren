@@ -1,12 +1,12 @@
 # JSON API routes
 
-Run `zidren make api api/projects/[id]` in a project. Zidren creates `app/routes/api/projects/[id]/api.rs`. Start or restart `zidren dev`, then open `/api/projects/42`. The generated public GET handler returns `{"ok":true,"params":{"id":"42"}}`.
+Run `zidren make api api/projects/[id]`, restart `zidren dev` and open `/api/projects/42`. Edit `app/routes/api/projects/[id]/api.rs`.
 
-The generated handler uses `&HttpContext` and runs without a database in a new project. Use [the cache API](/docs/cache.md#cache-api) to share expiring values across requests. The database examples below use `&Context` and SQL migrations.
+`&HttpContext` supports [caching](/docs/cache.md#cache-api) without a database. Database examples use `&Context` and migrations.
 
-The route argument is the entire URL path. Use any prefix. Pages and APIs share route matching, so a static path wins over a parameter and two handlers cannot claim the same route pattern. API-only apps can omit pages. Run `zidren check` to see the registered paths and compile their Rust functions.
+Pass the full path with any prefix. Static routes win over parameters. Pages and APIs cannot share a pattern. Run `zidren check` to list routes and compile handlers.
 
-Use `let project = http("api/projects/42").get()` in a component to load the example route. See [the HTTP client](/docs/requests.md#http-client) for all five methods and [external APIs](/docs/requests.md#external-apis) for cross-origin requests. To check permissions before dispatch, add [middleware](/docs/middleware.md).
+Call `http("api/projects/42").get()` from a component. See [HTTP methods](/docs/requests.md#http-client), [external APIs](/docs/requests.md#external-apis) and [middleware](/docs/middleware.md).
 
 For Stripe callbacks, use a [signed webhook handler](/docs/payments/stripe.md#signed-webhooks) in its own API route. Zidren verifies the original request body before dispatch.
 

@@ -20,7 +20,7 @@ https://app.example.com/_zidren/auth/linkedin/callback
 
 ## 2. Configure Zidren
 
-Set the following variables in the server process. The two values on the right must already be available from your secret manager. Restart the server after changing them.
+Load credentials from server secrets, then restart.
 
 ```sh
 ZIDREN_HTTPS="1"
@@ -36,7 +36,7 @@ To keep other providers enabled, add `linkedin` to the [comma-separated list](/d
 
 Open Studio and choose **Continue with LinkedIn**.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/linkedin`
 

@@ -2,9 +2,9 @@
 
 ## Live updates
 
-Run `zidren dev` and open the printed URL. On a hybrid or client page, edit a heading or scoped style and save. Zidren compiles the change and updates the open document. It waits for pending actions, preserves scroll and tries to restore focus to the active element.
+Open the URL printed by `zidren dev`. Saving a hybrid or client template updates the page after pending actions finish. Zidren preserves scroll and tries to restore focus.
 
-The browser shows a diagnostic over the last working page if a template fails to compile. Fix the file and save to clear the error. Try changing a binding to `{unknown}` and back in the [counter](/docs/installation.md#try-a-counter).
+Compilation errors appear over the last working page. Fix and save to retry.
 
 ## When to restart
 

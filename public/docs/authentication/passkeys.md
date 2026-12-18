@@ -1,6 +1,6 @@
 # Passkeys
 
-Let users sign in with their device's screen lock or a compatible security key. Zidren requests a discoverable WebAuthn credential with user verification. The browser asks the user to choose a key, so the sign-in form can skip both email and password. If the account uses [two-factor authentication](/docs/authentication/two-factor.md), the user still needs a fresh authenticator code or an unused recovery code.
+Passkeys use a discoverable WebAuthn credential and device verification. Users can skip email and password. [Two-factor authentication](/docs/authentication/two-factor.md) still requires a fresh code or unused recovery code.
 
 ## Try it locally
 
@@ -14,9 +14,9 @@ Use a hybrid or client page in a browser with WebAuthn JSON support. The Zidren 
 
 ## Test on a phone
 
-Open the app on a hostname that the phone can resolve, with an HTTPS certificate the phone trusts. Set `ZIDREN_PASSKEY_ORIGIN` to that exact origin. A local IP address can serve the page, but WebAuthn requires a domain. On a phone, `localhost` points to the phone itself unless you forward the development port over USB.
+Use a domain the phone can reach over trusted HTTPS. Set `ZIDREN_PASSKEY_ORIGIN` to that exact origin. WebAuthn requires a domain.
 
-Sign in with your password on the test domain and add a passkey there. A key registered on `localhost` belongs to that relying party and cannot sign you in on a different domain.
+Sign in with your password and register a key on the test domain. A `localhost` key belongs to a different relying party.
 
 ## Configure the server
 

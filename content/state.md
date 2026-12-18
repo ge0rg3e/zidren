@@ -18,21 +18,21 @@
 <p>{label}: {doubled}</p>
 ```
 
-Each component instance owns its mutable state. A change updates expressions that read the changed binding, including through derived values. Assignments in the same handler run in order and the browser applies their UI changes together. For a condition like `enabled && ready`, changing `ready` has no effect while `enabled` is false.
+State belongs to each component instance. Assignments run in order. The browser batches updates and recalculates only expressions that read changed values.
 
 ## Events and bindings
 
-A handler can assign values to mutable names, including compound assignments. Named functions take no arguments. Supported event attributes are `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus`, `onblur`, `onreset`, `onsubmit`, `ontoggle`, `onkeydown` and `onkeyup`. The binding updates before the control's `oninput` or `ontoggle` handler reads it. This is a restricted expression language. It does not execute arbitrary JavaScript or Rust.
+Handlers support assignments and compound assignments. Named functions take no arguments. Templates accept Zidren expressions only.
 
-Bind `value` to a string or integer and `checked` to a boolean. Keep reactive arithmetic within the safe integer range of JavaScript. Use [mutable lists](/docs/state.md#mutable-lists) to add, remove and reorder rows. For client-side filtering, bind `hidden` on each row to a reactive expression. Both branches of reactive conditions are present in the browser. Always decide what a user may access in the server handler.
+Supported events include `onclick`, `ondblclick`, `oninput`, `onchange`, `onfocus`, `onblur`, `onreset`, `onsubmit`, `ontoggle`, `onkeydown` and `onkeyup`. Bindings update before `oninput` and `ontoggle`.
 
-See [the calculator](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/components/Plan.zidren) and [Rust handlers](/docs/handlers.md) for examples.
+Bind `value` to a string or integer and `checked` to a boolean. Stay within JavaScript’s safe integer range.
 
-For state shared between components or pages, see [Stores and context](/docs/stores.md). To read API data, see [Requests and server functions](/docs/requests.md).
+See [shared state](/docs/stores.md), [requests](/docs/requests.md) and [Rust handlers](/docs/handlers.md).
 
 ## Conditional branches
 
-Use `{:else if}` to check another condition in the same block. The first true condition wins. Finish with one optional `{:else}` for the remaining cases and close the block with `{/if}`.
+The first matching branch wins. Hybrid and client pages switch branches locally. Server pages render one branch per request.
 
 ```zidren
 <script>
@@ -51,11 +51,11 @@ Use `{:else if}` to check another condition in the same block. The first true co
 {/if}
 ```
 
-In hybrid and client modes, changing the seat count updates the visible branch without a request. Reactive branches can all be present in the browser. Check permissions on the server before sending private data. In server mode, Zidren renders the selected branch on each request.
+Reactive branches can all reach the browser. Check permissions on the server before sending private data.
 
 ## Live text search
 
-Bind a search field to local state and hide rows that do not match. This example starts with the URL value from `?q=rust`. Typing filters the loaded list without a request or a page reload.
+Start with `?q=rust`. In hybrid or client mode, typing hides unmatched rows locally.
 
 ```zidren
 <script>
@@ -73,7 +73,7 @@ Bind a search field to local state and hide rows that do not match. This example
 </ul>
 ```
 
-Text methods work in server, hybrid and client templates. Live updates require hybrid or client rendering. Matching is literal and case-sensitive. Lowercase both sides to ignore case. An empty search matches every row.
+Matching is literal and case-sensitive. Lowercase both strings to ignore case. An empty query matches all rows.
 
 | Expression | Result |
 | --- | --- |
@@ -83,7 +83,7 @@ Text methods work in server, hybrid and client templates. Live updates require h
 | `text.contains(term)` | True if the text contains the substring |
 | `text.starts_with(term)`, `text.ends_with(term)` | True for a matching prefix or suffix |
 
-These methods accept strings. The compiler checks method names and argument counts. A hidden row remains in the browser, so filter private records on the server before rendering the list.
+Hidden rows remain in the browser.
 
 ## List and text methods
 
@@ -96,7 +96,7 @@ These methods accept strings. The compiler checks method names and argument coun
 | `text.split(",")` | Split on a literal separator and keep empty fields |
 | `text.len()`, `text.split("")` | Count Unicode scalar values or return them as a list |
 
-These methods work in initial renders and reactive expressions. For example, `"one,two".split(",").join(" + ")` returns `"one + two"`. A single emoji can contain several Unicode scalar values.
+These methods work during initial rendering and reactive updates. One emoji can contain several Unicode scalar values.
 
 ## Keyboard shortcuts and event modifiers
 
@@ -186,7 +186,7 @@ Use `<input type="checkbox" bind:checked={approved} bind:indeterminate={mixed} /
 
 ## Mutable lists
 
-In a reactive loop, use the item itself or a direct field such as `(member.id)` as the key. Each key must be a unique string or safe integer. The [release checklist](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/list/page.zidren) uses unique task names. Reversing the list moves the existing rows, including their checkbox state.
+Use a unique string or safe integer as the key. Choose the item itself or a direct field such as `(member.id)`. Omit the key for positional updates.
 
 ```zidren
 <script>
@@ -209,13 +209,11 @@ In a reactive loop, use the item itself or a direct field such as `(member.id)` 
 {/each}
 ```
 
-Omit the key for positional updates. The index is zero-based. Use a new array assignment to replace the entire list.
-
-Try the [Release checklist](http://127.0.0.1:3000/list) after starting `zidren dev` in `examples/playground`. Check a task, reverse the order and confirm that the same task remains checked.
+Assign a new array to replace the list. In the [release checklist](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/list/page.zidren), reversing the list keeps each checkbox with its task.
 
 ## Row numbers and empty lists
 
-Use the optional second binding in `{#each}` for the zero-based position of a row. Add `{:else}` to render a message once when the list is empty. Try this page with `?tag=Rust&tag=Zidren`, then remove the query string.
+The second binding is a zero-based index. Try `?tag=Rust&tag=Zidren`, then remove the query string.
 
 ```zidren
 {#each query_all.tag as tag, i}
@@ -225,13 +223,13 @@ Use the optional second binding in `{#each}` for the zero-based position of a ro
 {/each}
 ```
 
-In a keyed list, use `{#each data.members as member, i (member.id)}`. The ID preserves row state when members move. The index follows the current order. Nested lists start counting at zero again. The empty branch can use outer bindings, including those from a parent loop. The current item and index exist only in the key and row body.
+Each nested loop starts at zero. In `{#each data.members as member, i (member.id)}`, the index follows the current order.
 
-Zidren checks the source list on each render, including after a server action. Hiding every row with a local search leaves the list populated. Use a separate message for a search with no matches.
+`{:else}` runs only for an empty source list. It can read outer bindings. Hiding every row leaves the list populated.
 
 ## Keyed lists
 
-In Studio, the TaskEditor component owns a mutable draft. When a server action can insert, remove or reorder records, give each row a stable key. The [Studio example](/docs/sessions.md) uses the database ID so each task keeps its own draft title when completing a task moves it down the list.
+A stable key keeps local edits with a record when a server action reorders rows. [Studio](/docs/sessions.md) uses each task’s database ID.
 
 ```zidren
 {#each data.tasks as task (task.id)}
@@ -242,8 +240,4 @@ In Studio, the TaskEditor component owns a mutable draft. When a server action c
 {/each}
 ```
 
-Use an immutable string or integer unique within the current list. Keys can repeat in separate lists or under different keyed parents. Duplicate keys in one list cause a render error. Keys appear in the browser, so choose public values.
-
-On in-place updates, Zidren matches the row's elements and child component state by key. Removing a row discards its state. Changing the key starts a fresh row. Navigation, session changes and full reloads reset local state. Plain `{#each items as item}` uses positional matching.
-
-In Studio, open **Task options**, edit the title, close the panel and check the task. Reopen its options to see the draft. **Undo** restores the saved title and **Save** writes it to SQLite.
+Keys are public. Duplicates within one list cause a render error. Removing a row or changing its key discards its state. Navigation, session changes and reloads reset local state.

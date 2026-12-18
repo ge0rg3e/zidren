@@ -70,11 +70,11 @@ Restart `zidren dev`, open `/notes`, and add a note. Submit a space to test vali
 
 ## Action lifecycle
 
-Action forms submit in place when JavaScript is available. The framework sends a single POST and patches the current page with the updated loader output, including validation errors. The compiled browser runtime preserves local state and resets it when the session rotates. The submitted form resets on success if its fields have not changed during the request. You can style the pending state with `form[aria-busy=true]`. Without JavaScript, the browser uses the normal redirect flow.
+With JavaScript, one POST updates loader data and validation errors in place. Local state survives until session rotation. Success resets unchanged fields. Style pending forms with `form[aria-busy=true]`. Without JavaScript, forms redirect.
 
 For lists that can move, [key each row](/docs/state.md) with a stable record ID. A stable HTML `id` can also help match existing elements.
 
-The loader returns JSON. Template fields resolve at render time. Supported values include strings, booleans, signed integers, objects and lists. Null becomes empty text. Use `ctx.params` for route parameters and `ctx.db` for parameterized SQLite queries. The built-in form parser deserializes the body into a Rust struct.
+Loaders return JSON strings, booleans, signed integers, objects or lists. Null renders as empty text. Use `ctx.params` for route parameters and `ctx.db` for parameterized SQLite queries.
 
 ## Field validation
 

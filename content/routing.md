@@ -101,9 +101,9 @@ On the server, `app/routes/docs/404.zidren` handles unknown paths below `/docs`.
 
 ## Typed routes and link checks
 
-Set `strict_links = true` to check literal root-relative `href` values against routes and assets during project compilation. Runtime expressions still need runtime checks. The language server suggests page paths inside `href` and strategies inside `prefetch`. Rebuild or update the Zidren language server in VS Code to use the new completions.
+Set `strict_links = true` to check literal root-relative `href` paths against routes and assets at compile time. Validate dynamic links at runtime.
 
-With strict links enabled the application build also generates Rust helper functions in `crate::urls`. For `app/routes/items/[id]/page.zidren`, call `crate::urls::to_items_by_id("tea pot")` for `Some("/items/tea%20pot")`. Invalid or empty segments return `None`. Each parameter takes one `&str`. The root helper is `to_home()`. Routes that normalize to the same helper name must be renamed.
+Strict links generate `crate::urls` helpers. For `/items/[id]`, `to_items_by_id("tea pot")` returns `Some("/items/tea%20pot")`. Each parameter takes `&str`. Empty or invalid segments return `None`. Use `to_home()` for root. Helper names must be unique.
 
 ```rust
 let url = crate::urls::to_items_by_id("tea pot");
@@ -130,6 +130,8 @@ Place trusted JavaScript in `public/site.js` and reference it at the top level o
 <script src="/site.js" type="module" defer></script>
 ```
 
-Use a static root-relative `src`, optional `type` and optional boolean `defer`. Keep the closing tag and leave the body empty. The compiler recognizes external script tags and attributes regardless of ASCII case. A leading plain `<script>` remains the Zidren language block.
+Use a static root-relative `src`, optional `type` or `defer` and an empty body with a closing tag. A leading plain `<script>` holds Zidren code.
 
-Zidren collects scripts at the end of the document. The innermost layout takes precedence for duplicate URLs. Client-rendered pages load scripts after mounting. A client navigation loads any newly required URL once and keeps existing scripts active across visits. Use delegated event listeners on `document` for elements that may be replaced. For setup that needs the new DOM, call your initializer once when the script loads and register it with `document.addEventListener("zidren:navigate", init)`. Zidren fires this event after each successful in-place page change, including Back and Forward. Reload the document after editing a script.
+Scripts load at the document end, after client mounting. The innermost layout wins duplicate URLs. Navigation retains scripts and loads each new URL once.
+
+Delegate events to `document`. Run setup on load and register `document.addEventListener("zidren:navigate", init)` for in-place navigation, including history. Reload after editing scripts.

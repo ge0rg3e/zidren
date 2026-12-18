@@ -17,9 +17,9 @@ An optional trailing `<style>` scopes ordinary selectors to the component. Use `
 
 ## Inline global CSS
 
-Put shared rules or compiled Tailwind CSS in `app/global.css`. Zidren inserts this CSS before the route's scoped rules in a single `<style>` block in the document head. Remove any stylesheet link for the same file. Each page carries the CSS, so the browser can render it without a separate stylesheet request.
+Put shared CSS or compiled Tailwind in `app/global.css`. Zidren inlines it before scoped rules. Remove duplicate stylesheet links.
 
-Use root-relative URLs such as `url(/inter.woff2)` for assets in `public/`. Relative URLs in inline styles resolve against the page URL. Run your own CSS generator first if you use Tailwind directives. Zidren expects finished CSS and minifies it for production.
+Use `url(/inter.woff2)` for `public/` assets. Relative URLs resolve against the page. Compile Tailwind first. Zidren minifies production CSS.
 
 ## Conditional classes
 

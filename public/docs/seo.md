@@ -1,6 +1,6 @@
 # Native SEO
 
-Zidren can generate a canonical link, Open Graph tags and a Twitter Card for each page. The metadata is present in the initial HTML, including in client rendering mode. The same settings work for the Rust server and [static exports](/docs/deployment.md#static-site-generation).
+Canonical links, Open Graph tags and Twitter Cards appear in initial HTML for all rendering modes and [static exports](/docs/deployment.md#static-site-generation).
 
 ## Set the public URL
 
@@ -58,7 +58,7 @@ Both `canonical` and `image` accept a path starting with one slash or an absolut
 
 ## Sitemap and robots.txt
 
-The `sitemap` and `robots` switches are independent and both default to `false`. A generated `sitemap.xml` includes page routes, installed locales and concrete dynamic URLs listed in [static.paths](/docs/deployment.md#dynamic-paths). Static exports also include dynamic URLs discovered from rendered links. [Vercel request-time rendering](/docs/serverless/vercel.md#dynamic-pages) can serve more URLs than the sitemap lists. Requests do not change the sitemap.
+Both switches default to `false`. Sitemaps include pages, locales and [explicit paths](/docs/deployment.md#dynamic-paths). Static builds add discovered links. [Dynamic requests](/docs/serverless/vercel.md#dynamic-pages) leave the sitemap unchanged.
 
 ```toml
 static.paths = ["/posts/hello", "/posts/second"]
@@ -72,7 +72,7 @@ exclude = ["/account", "/old-guide", "/drafts/[slug]"]
 
 Keep `static.paths` above the first TOML section. Use `exclude` to omit exact paths or route templates from the sitemap. Add aliases explicitly. Exclusion alone leaves pages accessible.
 
-The generated `robots.txt` allows crawling and links to the sitemap when one exists. Files supplied in `public/robots.txt` or `public/sitemap.xml` take precedence individually. For a subdirectory deployment, crawler rules belong at the domain root. A file under `/blog/robots.txt` cannot set rules for the host.
+Generated `robots.txt` permits crawling and links to any sitemap. Files in `public/` override each generated file independently. Serve crawler rules at the domain root.
 
 ## Verify the output
 

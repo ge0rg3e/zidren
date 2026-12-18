@@ -1,6 +1,6 @@
 # Email & Password
 
-Use the Client examples directly in `page.zidren`. Zidren handles POST, the CSRF token and session updates. The Server examples show the equivalent calls inside a custom Rust action.
+Use **Client** in `page.zidren` for automatic POST, CSRF and session updates. **Server** shows custom Rust actions.
 
 > **Public registration** A form using `auth.sign_up_email` enables registration on every route that includes it, even inside a conditional or shared component. For invitation-only signup, use a custom action that checks the invitation before creating the account.
 

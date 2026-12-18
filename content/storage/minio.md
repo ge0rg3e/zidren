@@ -1,6 +1,6 @@
 # MinIO
 
-Connect Zidren to an S3-compatible MinIO server you operate. The example uses a loopback endpoint for development.
+Use your MinIO server or a loopback endpoint for development.
 
 ## 1. Prepare MinIO
 

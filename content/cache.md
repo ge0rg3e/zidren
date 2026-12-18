@@ -13,7 +13,7 @@ cd examples/state
 zidren dev
 ```
 
-Open [localhost:3021](http://127.0.0.1:3021/). Click **Queue sample** and watch the worker cache a result for 20 seconds. **Clear cache** removes it immediately. A recurring job writes a new sample every 30 seconds. All visitors see the same public sample.
+Choose **Queue sample** at [localhost:3021](http://127.0.0.1:3021/) to cache a public result for 20 seconds. **Clear cache** removes it. A job refreshes it every 30 seconds.
 
 ## Choose a driver
 

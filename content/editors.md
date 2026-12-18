@@ -1,25 +1,19 @@
 # Editor support
 
-Zed and VS Code use the same Rust language server. [Install the CLI](/docs/installation.md#install-the-cli), then check that the editor's terminal can find the command.
+Zed and VS Code start the same language server automatically. [Install the CLI](/docs/installation.md#install-the-cli) and verify it in the editor terminal.
 
 ```sh
 zidren --version
 zidren lsp --help
 ```
 
-The editor starts the server automatically. You can edit a component without running `zidren dev`.
+Use completion, hover and **Go to Definition** without running `zidren dev`.
 
-Inside `{#each items as item, i}`, completion suggests both `item` and `i`. Hover over either name or use **Go to Definition** to find its declaration. These names leave scope at `{:else}` or `{/each}`.
+**Loops** expose the item and index until `{:else}` or `{/each}`. Await bindings belong to their branch.
 
-Type `http("api").` in a declaration to complete `get`. In an event handler the editor also suggests `post`, `put`, `patch` and `delete`. For a named client such as `let api = http("api/preview")`, type `api.` to see methods and request state. The VS Code snippet `zhttp` creates a client.
+**HTTP** declarations suggest `get`. Handlers also suggest write methods. For `let quote = server("/api/estimate")`, type `quote.` for typed calls or `quote.data.` for result fields. Save `api.rs` and the template to refresh types.
 
-Type `people.` after declaring a resource named `people` to see its fields and methods. Inside `{#await}`, use **Go to Definition** on a result or error to locate its branch. The VS Code snippets `zresource` and `zawait` insert a reactive GET and a response block.
-
-With `let quote = server("/api/estimate")`, type `quote.` in a click handler. If the local Rust function takes `seats: i64`, selecting `call` inserts `call(seats)`. Declare the `seats` binding first. Hover over `call` to see the expected argument names and types.
-
-Type `quote.data.` to see the fields of the serialized result. Completion also works on `{:then}` bindings and list items from a typed GET. In the Launch team directory, type `person.` inside the loop to see `id`, `name` and `team`. The language server reads saved `api.rs` files. After changing Rust code, save the template to refresh the index if the editor does not watch Rust files.
-
-Type `class:` inside an HTML tag to see local bindings. Choose a boolean binding for a shorthand directive such as `class:active`. In VS Code, `zclass` inserts an explicit class condition.
+**VS Code snippets** include `zhttp`, `zresource`, `zawait` and `zclass`. Type `class:` for local bindings.
 
 ## Zed
 

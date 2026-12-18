@@ -21,7 +21,7 @@ Save this component as `app/components/Notice.zidren`.
 
 ## Pass props and children
 
-Use it from any page or component. Component names come from PascalCase filenames and must be unique. Pass each required prop exactly once. Defaults make a prop optional. A slot receives the rendered child content in the caller's scope.
+Use unique PascalCase filenames. Pass each required prop once. Slot content uses the caller’s scope.
 
 ```zidren
 <Notice title="Project created">Open your first page.</Notice>
@@ -29,7 +29,7 @@ Use it from any page or component. Component names come from PascalCase filename
 
 ## Named slots and fallback content
 
-A component can place its caller's content in several locations. Save this example as `app/components/TaskPanel.zidren`.
+Save `app/components/TaskPanel.zidren`.
 
 ```zidren
 <section>
@@ -42,7 +42,7 @@ A component can place its caller's content in several locations. Save this examp
 </section>
 ```
 
-In the page, use `slot="status"` on a direct child to place it in the header. Group several children with `<zidren:fragment>` to place them together without adding an HTML wrapper.
+Assign `slot="status"` to a direct child. Group siblings, loops or conditionals in `<zidren:fragment>` without adding HTML.
 
 ```zidren
 <script>
@@ -59,18 +59,15 @@ In the page, use `slot="status"` on a direct child to place it in the header. Gr
 </TaskPanel>
 ```
 
-The heading uses the fallback **Tasks**. The paragraph fills the unnamed slot. With `<TaskPanel />`, the body displays **No tasks yet.** The status and actions slots render nothing.
+The paragraph fills the default slot. Missing slots use the component’s fallback. An empty fragment suppresses it.
 
-- Content supplied by the page keeps the page's variables, handlers and scoped styles. Fallback content runs in the component's scope only when that slot is missing.
-- Put `slot="..."` on a direct child element or component. Put conditionals and loops inside a fragment. An explicitly empty fragment suppresses the fallback. Indentation between named children leaves the unnamed slot empty.
-- Use a static name starting with a letter, followed by letters, digits, underscores or hyphens. Omit the name for the default slot. Each call can fill a given named slot once. `zidren check` reports unknown and duplicate names.
-- If a child component declares a prop called `slot`, that prop takes precedence. Wrap the child in a named fragment to place it in a slot.
+Fill each named slot once. Static names start with a letter and allow letters, digits, underscores and hyphens. `zidren check` flags unknown or duplicate names.
 
-Try **Notifications** in the [Playground](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/ui/page.zidren) at `/ui`. Run `zidren ui add Panel` for the styled [Panel component](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/components/Panel.zidren). The language server lists named slots on hover. In VS Code, use `zslot` and `zfragment` to insert the two sides of a named slot.
+If a child declares a `slot` prop, put the slot name on a wrapping fragment.
 
 ## Prop defaults and shorthand
 
-Give a prop a default expression to make it optional. Save this example as `app/components/Field.zidren`, or run `zidren ui add Field` to get a styled version.
+Give optional props defaults in `app/components/Field.zidren`.
 
 ```zidren
 <script>
@@ -82,7 +79,7 @@ Give a prop a default expression to make it optional. Save this example as `app/
 <label>{label}<input {name} {placeholder} /></label>
 ```
 
-In the calling page, `{label}` is shorthand for `label={label}`. The same syntax works for ordinary HTML attributes. Use the full form when the names differ or the value is an expression.
+`{label}` means `label={label}` for props and HTML attributes.
 
 ```zidren
 <script>
@@ -94,11 +91,7 @@ In the calling page, `{label}` is shorthand for `label={label}`. The same syntax
 <Field name="project" label="Project" placeholder="Launch site" />
 ```
 
-Changing the label updates the first placeholder in hybrid and client modes. The second keeps its explicit value. In server mode both fields render with their initial values.
-
-Zidren evaluates a default only when the caller omits that prop. A default can read earlier props and bindings in the component. Explicit values such as `false`, `0` and `""` override the default. A bare boolean prop like `<Switch name="weekly" label="Weekly summary" checked />` passes `true`. Props are read-only by default.
-
-Try the [Playground demo](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/ui/page.zidren) at `/ui`. In VS Code, type `zprop` to insert a prop with a default.
+Defaults can read earlier props and bindings. Only omitted props use defaults. Explicit `false`, `0` and `""` override them. Bare boolean props pass `true`.
 
 ## Two-way component bindings
 
@@ -139,7 +132,7 @@ Run `zidren ui add Field Switch` for [Field](https://github.com/zidren-lab/zidre
 
 ## Error boundaries
 
-Wrap a component in `{#boundary}` when the surrounding page should remain usable if that component fails. For example, a product page can still show the price and checkout button if the recommendations fail to render.
+Wrap a component in `{#boundary}` to keep the page usable if rendering fails.
 
 ```html
 {#boundary}
@@ -149,27 +142,25 @@ Wrap a component in `{#boundary}` when the surrounding page should remain usable
 {/boundary}
 ```
 
-Zidren discards partial markup and bindings from a failed render. If the fallback also fails, the error reaches the enclosing boundary or the [page error handler](/docs/routing.md#custom-error-pages).
+Interactive boundaries also catch template event and binding errors. If the fallback fails, the enclosing boundary or [page error handler](/docs/routing.md#custom-error-pages) takes over.
 
-On interactive pages, a failing reactive binding or template event handler can also trigger the fallback. The browser receives a static snapshot of the fallback even when the first render succeeds. Keep it independent of the failing data and safe to send to every visitor. Reload or navigate to retry. Route loader errors, global effects and arbitrary JavaScript errors are outside the boundary.
+Keep fallback content public and independent of failing data. Interactive pages send a static snapshot even on success. Reload or navigate to retry. Loader errors, global effects and arbitrary JavaScript errors bypass boundaries.
 
 ## Responsive images
 
-Put a still image in `app/images/Cover.jpg`. Zidren creates a component named `Cover`. Choose a unique PascalCase filename so it does not collide with another image or component.
+Save `app/images/Cover.jpg` to create `<Cover />`. Use a unique PascalCase name.
 
 ```html
 <Cover alt="Books on a library shelf" sizes="(max-width: 700px) 100vw, 50vw" />
 ```
 
-The generated `picture` offers AVIF and WebP variants through `srcset`. The browser uses `sizes` to select a file. Here the image occupies the full viewport width on small screens and half on larger screens. The default is `100vw`. Set the displayed width with CSS. Supply `alt=""` for decorative images.
+Zidren generates AVIF and WebP variants up to 1920px without enlarging the source. It preserves orientation, aspect ratio and intrinsic dimensions. Set `sizes` (default `100vw`) for file selection and CSS for display width. Use `alt=""` for decorative images.
 
-Zidren applies orientation, preserves aspect ratio and includes intrinsic dimensions. A 900-pixel-wide source produces 320, 640 and 900 pixel variants in each format. Larger images can also use 960, 1280 and 1600 pixel widths. The largest variant is capped at 1920 pixels. Small images are never enlarged.
-
-Use PNG, JPEG or WebP up to 12 megapixels and 8192 pixels per side. All files in `app/images` are processed when the project loads. Keep animations and unchanged files in `public`. For user uploads, see [Resize images](/docs/storage.md#resize-images).
+PNG, JPEG and WebP inputs are limited to 12 megapixels and 8192px per side. Keep animations and originals in `public`. See [upload resizing](/docs/storage.md#resize-images).
 
 ## Islands and deferred JavaScript
 
-In `zidren.toml`, choose server rendering and register each interactive component by name.
+Register interactive components in `zidren.toml`.
 
 ```toml
 render = "server"
@@ -187,7 +178,7 @@ Create `app/components/Counter.zidren`.
 <button onclick={() => count += 1}>Count {count}</button>
 ```
 
-Use `<Counter />` in your server page. The HTML arrives with the page. A small module loads the interactive runtime on demand. Each instance has its own state. Choose `visible`, `idle` or `load` for activation. Use independent components without parent bindings, enhanced actions or layout scripts. Hybrid and client pages continue to mount their own component trees. Serve modules over HTTP for local testing.
+Use `<Counter />` on a server page. Each instance activates independently on `visible`, `idle` or `load`. Avoid parent bindings, enhanced actions and layout scripts inside islands. Test over HTTP.
 
 ## UI library
 
@@ -196,4 +187,4 @@ zidren ui list
 zidren ui add Panel Button Switch
 ```
 
-The CLI copies editable components into your project. See the [UI kit](/docs/ui.md) for all six components, their required props and theme variables.
+The CLI copies editable [UI components](/docs/ui.md) into your project.

@@ -43,7 +43,7 @@ Restart the server. For two issuers, use distinct aliases such as `oidc:work,oid
 
 Use the alias `work` in application code. The `oidc:` prefix belongs only in the environment variable.
 
-In a custom page, use `auth.providers` to show the button only when enabled. The Server tab shows how to select the same provider in a Rust loader.
+Show the button only when the provider appears in `auth.providers`.
 
 **GET** `/_zidren/auth/work`
 

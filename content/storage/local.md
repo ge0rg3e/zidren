@@ -1,10 +1,10 @@
 # Local disk
 
-Zidren saves uploads on the application server by default. You can run the [file library demo](/docs/storage.md#try-the-demo) without credentials or a separate storage service.
+The [file library demo](/docs/storage.md#try-the-demo) stores uploads locally by default. No credentials required.
 
 ## 1. Choose a directory
 
-The default path is `.zidren/storage` under the server's working directory. For deployment, choose a persistent volume outside the public directory and build artifacts. Give the app account permission to read, write and delete files there.
+Default storage is `.zidren/storage` under the working directory. Mount persistent storage outside public and build directories. Allow the app to read, write and delete files.
 
 ## 2. Configure Zidren
 

@@ -20,16 +20,16 @@ To pin a release, set `ZIDREN_VERSION` without the leading `v` before running th
 
 ## Update the CLI
 
-From any directory, check the installed version against the [latest GitHub Release](https://github.com/zidren-lab/zidren/releases/latest). Run the second command to install an available update.
+Check the [latest release](https://github.com/zidren-lab/zidren/releases/latest), then install an available update.
 
 ```sh
 zidren upgrade --cli --check
 zidren upgrade --cli
 ```
 
-The check exits with a nonzero status when an upgrade is available or the check fails. The installer uses curl, verifies the platform binary against its SHA-256 file and refuses downgrades. If the installed version matches the release, the command skips the binary download.
+A nonzero check means an update is available or the check failed. The updater uses `curl`, verifies SHA-256, skips matching versions and refuses downgrades.
 
-Use `zidren upgrade --cli --version 0.4.8` to select that exact release. The updater installs into `$CARGO_INSTALL_ROOT/bin` when configured. Otherwise it uses `$CARGO_HOME/bin` or `~/.cargo/bin`. Check `command -v zidren` or `Get-Command zidren` if a different executable still runs.
+Pin with `zidren upgrade --cli --version 0.4.8`. Install paths in priority order are `$CARGO_INSTALL_ROOT/bin`, `$CARGO_HOME/bin` and `~/.cargo/bin`.
 
 ## Verify the installation
 
@@ -40,7 +40,7 @@ zidren doctor
 
 The installer uses `$CARGO_HOME/bin` or `~/.cargo/bin` by default. On Windows the default is `$HOME\.cargo\bin`. Add this directory to your PATH if the command is missing. A failed checksum check leaves the installed executable in place.
 
-The downloaded CLI can generate a site without compiling the CLI itself. Native applications and serverless Rust functions still need a Rust toolchain on the machine that builds them. With [GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) that machine is the runner. See [when Rust recompiles](/docs/serverless/vercel.md#when-rust-recompiles) for the cache rules.
+Only the build machine needs the Rust toolchain for native apps and Rust functions. [GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) handles [recompilation](/docs/serverless/vercel.md#when-rust-recompiles) on the runner.
 
 ## Create an app
 

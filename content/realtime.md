@@ -13,7 +13,7 @@ cd examples/realtime
 zidren dev
 ```
 
-Open the printed URL in two tabs. Send a message in one tab. Both tabs should display the same text twice, once from the socket and once from the event stream. The example uses both transports so you can compare them. A chat can use the socket alone. A notifications page can use SSE alone and publish updates from a Rust action.
+Send a message from one of two tabs. Both receive it twice, once over WebSocket and once over SSE. A chat can use just WebSocket. Notifications can use SSE alone.
 
 ## Connect the browser
 
