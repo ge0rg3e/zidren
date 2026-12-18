@@ -2,6 +2,20 @@
 
 Zidren packages [Rust API routes](README.md#rust-api) as a native Vercel Function using `vercel_runtime`. Review the [serverless limitations](README.md#what-changes-on-serverless) before deployment.
 
+## Dynamic pages
+
+With the Rust adapter, save this page as `app/routes/user/[id]/page.zidren`.
+
+```html
+<h1>User {params.id}</h1>
+```
+
+Deploy once and open `/user/42` or `/user/123`. The function renders new IDs at request time with the normal layouts, styles and bindings. You can still prerender frequently visited URLs with `static.paths`. In a prebuilt deployment, existing static files take priority over the Rust fallback.
+
+The parameter comes from the URL. It does not establish that a user exists or authorize access to private data. Use an authenticated API for those checks. This adapter does not run `server.rs` loaders or middleware. The JavaScript adapter and static-only builds still need concrete URLs.
+
+Rebuild when the page template changes. For an existing Git import, refresh the generated Rust entry point, dependencies and rewrites before using dynamic pages. CLI 0.4.6 from crates.io predates this feature.
+
 ## Deploy directly from GitHub Actions
 
 Use [zidren-lab/deploy-action@v1](https://github.com/zidren-lab/deploy-action) to build on GitHub and upload only `.vercel/output` with [Vercel's prebuilt deployment command](https://vercel.com/docs/cli/deploy#prebuilt). The repository can stay disconnected from Vercel Git. Production and preview deployments use the same source branch.

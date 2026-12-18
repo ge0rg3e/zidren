@@ -1,15 +1,15 @@
 # Serverless deploy overview
 
-Zidren prerenders public pages and discovers Rust JSON handlers under `app/routes/api/`. [Vercel](vercel.md) runs them as a native Rust function. [Cloudflare](cloudflare.md) runs them as WebAssembly inside a Worker. Zidren generates the provider entry points. A site without API routes only needs static assets.
+Zidren prerenders public pages and discovers Rust JSON handlers under `app/routes/api/`. [Vercel](vercel.md) runs them as a native Rust function. [Cloudflare](cloudflare.md) runs them as WebAssembly inside a Worker. Zidren generates the provider entry points. On Vercel, a dynamic page can also create a Rust function without an API route.
 
 ## What changes on serverless
 
 | Feature | Behavior |
 | --- | --- |
 | Layouts, Markdown, translations, SEO and custom 404 pages | Generated at build time. Rebuild to publish content changes. |
-| Dynamic routes | Only exported URLs exist. List paths that the crawler cannot discover in `static.paths`. |
+| Dynamic routes | The Vercel Rust adapter renders new parameter values on demand. Cloudflare, JavaScript adapters and static exports require concrete paths from links or `static.paths`. |
 | Hybrid and client pages | Local state, events and browser requests work. Links load full pages. |
-| Request-time rendering | HTML is shared across visitors. Query values are empty during rendering. Read the URL in the browser or the optional API for request-specific data. |
+| Request-time rendering | The Rust page fallback receives path parameters and query values. Prerendered HTML is shared across visitors and has no request query at build time. |
 | Rust APIs | Stateless JSON routes support path parameters, query strings, JSON bodies and validation. |
 | Rust loaders and middleware | The export rejects `server.rs` and `app/middleware.rs`. |
 | Authentication and protected pages | Built-in auth routes block export. Every generated file is public. Keep private data behind an authenticated API. |
