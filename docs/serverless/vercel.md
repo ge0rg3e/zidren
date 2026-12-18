@@ -2,6 +2,24 @@
 
 Zidren packages [Rust API routes](README.md#rust-api) as a native Vercel Function using `vercel_runtime`. Review the [serverless limitations](README.md#what-changes-on-serverless) before deployment.
 
+## Use Vercel Git integration with GitHub Actions builds
+
+Use this option to keep automatic production deployments and previews while compiling Rust on GitHub Actions. It supports a Zidren project or a standalone Zidren Rust export at the repository root. The CLI must include the combined `--init --prebuilt` option. The 0.4.6 release only supports these flags separately.
+
+1. Run `zidren deploy --target vercel --init --prebuilt` at the repository root. For a source project with an existing `vercel.json`, back up the old config outside the project before switching. For a standalone export, keep its original rewrites.
+2. Review and commit `vercel.json` and `.github/workflows/zidren-vercel.yml`. The [Git configuration](https://vercel.com/docs/project-configuration/git-configuration#git.deploymentenabled) disables automatic Vercel deployments of source branches. The workflow stays idle until you opt in.
+3. In GitHub **Settings → Secrets and variables → Actions → Variables**, set the repository variable `ZIDREN_VERCEL_ENABLED` to `true`. Allow GitHub Actions to write the generated branches. Run **Actions → Zidren Vercel → Run workflow** on your default branch once. The initial Rust build can take several minutes and counts toward GitHub Actions usage.
+4. Connect the repository to Vercel. Select **Other**, use the repository root and disable dashboard build and output overrides. Set [Production Branch](https://vercel.com/docs/git#production-branch) to `zidren-production`. If the import dialog requires a first build from source, skip it and create a deployment from `zidren-production` in the project dashboard. Add runtime environment variables in Vercel.
+
+| Push | Branch consumed by Vercel |
+| --- | --- |
+| Repository default branch | `zidren-production` |
+| Other branch, such as `feature/login` | `zidren-preview/feature/login` |
+
+Reserve these generated branch names for the workflow. They contain public assets, a Vercel configuration and, when needed, the compiled Linux function. Keep secrets out of public files and compile-time constants. Git history retains previous binaries. The generated commit keeps the source author's identity, so [Vercel Git author checks](https://vercel.com/docs/git#commits-not-triggering-deployments) still apply. Previews and deployment checks attach to the generated commit.
+
+GitHub Actions caches the CLI and Cargo build files. A standalone export can reuse the function directly when only `public/` changes. Keep backend inputs outside `public/`. A cache miss triggers a new build on GitHub. Unchanged output skips the Git update. Vercel still runs a short command to place the package in `.vercel/output`, and function requests still use Vercel resources. Set `ZIDREN_VERCEL_ENABLED` to `false` to stop future workflow builds.
+
 ## Import a Git repository into Vercel
 
 Run this once in the application directory, alongside `zidren.toml`. Add your Rust routes before initialization.
