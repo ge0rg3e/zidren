@@ -1,6 +1,6 @@
 # Serverless deploy overview
 
-Zidren builds public pages from your `.zidren` and Markdown sources. Add a Rust `api.rs` under `app/routes/api/` for a JSON endpoint. Zidren generates the provider entry point. You can use the Rust adapters without writing JavaScript.
+Write public pages in `.zidren` or Markdown and Rust endpoints in `app/routes/api/**/api.rs`. Zidren generates the provider entry point.
 
 ## Choose a target
 

@@ -12,7 +12,7 @@ zidren schedule list
 zidren dev
 ```
 
-This demo runs in RAM. Restarting resets its counts. Open [the dashboard](http://127.0.0.1:3019/). Watch the heartbeat count increase every ten seconds. Close the tab, wait a few seconds and reopen it. The worker keeps running while the server is up. The example also schedules a daily report and a Monday report.
+The [dashboard](http://127.0.0.1:3019/) counts heartbeats every ten seconds, even with the tab closed. Restarting clears the count.
 
 ## Create a schedule
 
@@ -24,7 +24,7 @@ zidren make schedule
 zidren dev
 ```
 
-The generators preserve existing files. The generated handler in `app/jobs.rs` handles `count_words`. Each entry in `app/schedule.rs` calls the handler by name and passes JSON input. This example uses the same handler for three schedules.
+Each `app/schedule.rs` entry passes JSON to a named `app/jobs.rs` handler. Generators preserve existing files.
 
 ```rust
 use zidren_actions::{Result, Schedule, json};
@@ -45,7 +45,7 @@ pub fn schedule(plan: &mut Schedule) -> Result<()> {
 }
 ```
 
-Keep the registration function free of side effects. It also runs when the binary lists schedules or runs migrations. Restart the development server after editing Rust. For production, rebuild the executable and restart every worker with the same configuration.
+Registration also runs during listing and migrations. Avoid side effects. Restart after Rust edits. Rebuild and restart all production workers with identical settings.
 
 ## Timing rules
 

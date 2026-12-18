@@ -52,9 +52,9 @@ Use HTTP for JavaScript modules, API calls and other features that require a web
 
 ### Dynamic paths
 
-Zidren follows rendered links that start with `/` to discover dynamic pages. For example, an index linking to `/posts/hello` and `/posts/news` generates both pages for `app/routes/posts/[slug]/page.zidren`. Links from layouts, Markdown and rendered loops work too. The build skips external links, ignores queries and fragments, and visits each URL once. Discovery stops with an error above 10,000 discovered pages or 64 levels.
+Zidren follows root-relative links from layouts, Markdown and loops once per path. Queries, fragments and external links are ignored. Builds fail beyond 10,000 discovered pages or 64 levels.
 
-Use `static.paths` for pages reachable only through client-side code or to restrict a route to specific URLs. An explicit list takes precedence for that route pattern. Other patterns can still be discovered automatically.
+Use `static.paths` for client-only links or to restrict a route. Explicit paths override discovery for that pattern.
 
 ```toml
 static.paths = ["/guide/start", "/guide/components", "/guide/routing", "/guide/cli"]
@@ -64,11 +64,11 @@ Put this key before any TOML table headers. Use decoded paths without query stri
 
 ### Rendering and rebuilds
 
-Zidren applies layouts, page metadata, scoped styles, translations and responsive image generation. Files from `public/` keep their URLs. Server-rendered pages need no Zidren browser runtime. Hybrid and client pages retain local interactivity. Links use full page loads on a static host. Query values are empty at build time and cannot change the exported HTML per request.
+Exports include layouts, metadata, scoped styles, translations, responsive images and `public/` assets. Hybrid and client pages keep local interactions. Links reload the page. Query values are empty at build time.
 
 Use the executable build for Rust loaders, APIs, middleware, authentication, server actions, workers or schedules. Browser requests still need a reachable endpoint. Static files are public, so keep private data out of pages and assets.
 
-A successful rebuild replaces the generated directory and removes stale pages. Keep manually managed files outside `dist/static/`. If rendering fails or a public file collides with an output page, the previous export stays in place.
+Rebuilds replace `dist/static/`. Keep manual files elsewhere. Rendering errors and file collisions preserve the previous export.
 
 ## Serverless adapters
 

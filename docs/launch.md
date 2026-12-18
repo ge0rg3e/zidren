@@ -50,7 +50,7 @@ Omit the key for positional updates. The index is zero-based. Use a new array as
 
 In [SeatPicker.zidren](../examples/launch/app/components/SeatPicker.zidren), read the same values with `let mut count = store("seats")` and `let mut unit = context("currency")`. Use `let mut` and a literal identifier such as `"seatCount"` for both stores and context. Declare a default before reading a shared name without one. A context belongs to its subtree. A descendant can provide its own value. A store is shared across the page and survives ordinary client navigation. Initialize it on every independently accessible route for first loads and server rendering. Full reloads, session resets and organization switches discard client state. Keep private data on the server.
 
-Define a handler before passing it to `on_mount(handler)`, `effect(handler)` or `on_destroy(handler)`. Hooks run in the browser. Effects track the bindings they read. Avoid writing back into an effect's own dependencies. Hooks follow the mounted page program, so replacing that program during navigation, form updates or live editing runs cleanup and mounts again. Declare hooks and resources outside reactive lists.
+Define handlers before `on_mount`, `effect` and `on_destroy`. Browser effects track reads. Avoid writing to their dependencies. Replacing the page program runs cleanup and mounts again. Declare hooks and resources outside reactive lists.
 
 ### Try the lifecycle hooks
 
@@ -171,7 +171,7 @@ Middleware runs before matched application pages and APIs. It receives the route
 
 Use `req.route` to match a pattern such as `/projects/[id]` and `req.path` for the decoded URL path such as `/projects/42`. Read the parameter through `ctx.params`. Returning `Ok(())` continues to the handler. `require_role` checks the minimum role in the active organization, so an owner also passes an admin check. A missing session or insufficient role produces HTTP 403.
 
-The limiter counts requests by bucket name and peer IP. Routes using the same bucket share the counter. Requests over the maximum return HTTP 429. Restarting a process clears its counters. Use a shared gateway for a limit across multiple processes.
+Limits apply per bucket and peer IP. Exceeding one returns HTTP 429. Counters reset on restart. Use a shared gateway across processes.
 
 ## Verify the example
 

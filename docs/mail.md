@@ -27,7 +27,7 @@ Open [the welcome preview](http://127.0.0.1:3000/_zidren/mail/welcome) on your d
 </div>
 ```
 
-The `subject` attribute is required. Add `text` for readers that prefer plain text. The markup below it becomes the HTML part of the message. Zidren renders the template on the server and escapes interpolated text. No browser runtime goes into the email.
+Set `subject` and optionally `text` for plain text. Zidren renders the HTML on the server and escapes interpolated text.
 
 ## Send from Rust
 
@@ -46,9 +46,9 @@ pub fn welcome(ctx: &HttpContext, address: &str, name: &str) -> Result<()> {
 }
 ```
 
-The second argument can also be a Rust struct with `#[derive(serde::Serialize)]`. Pass only the fields the email needs. Top-level props must match the template. An omitted prop uses its declared default. A required prop without a value, an unexpected key or an unknown template returns an error before delivery.
+Props can also be a `serde::Serialize` struct. Omitted props use defaults. Missing required props, unexpected keys and unknown templates fail before delivery.
 
-Choose the template and recipient on the server. Use a verified account address or an approved destination. Protect any user-triggered send with authorization and request limits. Sending on page load can repeat on refresh or navigation.
+Select a verified recipient and template on the server. Authorize and rate-limit sends. Avoid sending on page load.
 
 ## Dynamic props
 
@@ -102,7 +102,7 @@ cd examples/mail
 zidren dev
 ```
 
-Open [localhost:3022](http://127.0.0.1:3022/). Edit the name, choose immediate delivery or a background job and click **Send preview**. Run `zidren mail` in another terminal in the example directory. The demo sends only to the local inbox. Open the [welcome](http://127.0.0.1:3022/_zidren/mail/welcome) and [receipt](http://127.0.0.1:3022/_zidren/mail/receipt) templates to see their sample props.
+At [localhost:3022](http://127.0.0.1:3022/), choose **Send preview**. Run `zidren mail` in the example directory to check the local inbox. Preview [welcome](http://127.0.0.1:3022/_zidren/mail/welcome) or [receipt](http://127.0.0.1:3022/_zidren/mail/receipt).
 
 ## Local inbox
 

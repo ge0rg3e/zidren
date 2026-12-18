@@ -62,11 +62,11 @@ In the neighboring `page.zidren` file, display the loader output and submit the 
 
 The compiler supplies POST, an action name and a session-bound CSRF token. URL-encoded POST bodies are limited to 64 KiB. For [file uploads](storage.md#upload-a-file), declare a separate multipart action. For checkbox groups or multiple selects, read repeated values with `form.all`. Reserved fields and built-in auth actions still require single values. Return `Ok(())` to stay on the page, `invalid(...)` for a 422 validation response or `Error::Forbidden` for a 403. A read-only route can omit `action`.
 
-Action forms submit in place when JavaScript is available. The framework sends a single POST and patches the current page with the updated loader output, including validation errors. The compiled browser runtime preserves local state and resets it when the session rotates. The submitted form resets on success if its fields have not changed during the request. You can style the pending state with `form[aria-busy=true]`. Without JavaScript, the browser uses the normal redirect flow.
+With JavaScript, one POST updates loader data and validation errors in place. Local state survives until session rotation. Success resets unchanged fields. Style pending forms with `form[aria-busy=true]`. Without JavaScript, forms redirect.
 
 Use `{#each data.tasks as task (task.id)}` to keep draft edits with their record when a server action reorders a list. A stable HTML `id` also helps the browser match existing elements. See [keyed lists](components.md#keyed-lists).
 
-The loader returns JSON. Template fields resolve at render time. Supported values include strings, booleans, signed integers, objects and lists. Null becomes empty text. Use `ctx.params` for route parameters and `ctx.db` for parameterized SQLite queries. The built-in form parser deserializes the body into a Rust struct.
+Loaders return JSON strings, booleans, signed integers, objects or lists. Null renders as empty text. Use `ctx.params` for route parameters and `ctx.db` for parameterized SQLite queries.
 
 ## Field validation
 
@@ -132,9 +132,9 @@ Rules run in declaration order. `validate` returns `Error::Fields` with the firs
 
 ## JSON API routes
 
-Run `zidren make api api/projects/[id]` in a project. Zidren creates `app/routes/api/projects/[id]/api.rs`. Start or restart `zidren dev`, then open `/api/projects/42`. The generated public GET handler returns `{"ok":true,"params":{"id":"42"}}`.
+Run `zidren make api api/projects/[id]`, restart `zidren dev` and open `/api/projects/42`. Edit `app/routes/api/projects/[id]/api.rs`.
 
-The route argument is the entire URL path. Use any prefix. Pages and APIs share route matching, so a static path wins over a parameter and two handlers cannot claim the same route pattern. API-only apps can omit pages. Run `zidren check` to see the registered paths and compile their Rust functions.
+Pass the full path with any prefix. Static routes win over parameters. Pages and APIs cannot share a pattern. Run `zidren check` to list routes and compile handlers.
 
 This public example uses the shared notebook table above. Anyone with access to the app can count and add notes. For private data, call `ctx.require_user()?` and scope each query to the user's ID as in Studio.
 
@@ -217,9 +217,9 @@ Passwords use Argon2id. Session tokens rotate at sign-in and sign-out. Login and
 
 ## Email and recovery
 
-In Studio, create an account, choose **Verify email** and request a code. In another terminal, run `zidren mail examples/studio` from the framework repository root. Inside an app or its subdirectories, `zidren mail` uses the nearest `zidren.toml`. Copy the last code for your address and operation into the form. To try password recovery, sign out and choose **Forgot password?**.
+In Studio, request **Verify email** or **Forgot password?**. Run `zidren mail examples/studio` from the repository root or `zidren mail` inside the app. Enter the latest matching code.
 
-Local development on loopback writes test messages under the app's `.zidren/mail/`. These files contain plaintext codes. Keep the directory private and out of version control. The CLI shows the last 15 minutes. A subsequent delivery removes expired previews.
+Loopback previews in `.zidren/mail/` contain plaintext codes. Keep them private and out of Git. The CLI shows 15 minutes of messages. Delivery clears expired previews.
 
 The [account handler](../examples/studio/app/routes/account/server.rs) uses `ctx.request_verification()` and `ctx.verify_email(code)` for a signed-in account. Call `ctx.email_verified()?` in any handler that requires verification. Studio allows unverified users to manage their own tasks.
 

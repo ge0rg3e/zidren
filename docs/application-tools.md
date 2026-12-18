@@ -4,7 +4,7 @@ Use a CLI built from this checkout. From the repository root, run `cargo build -
 
 ## Start a project and inspect a build
 
-Run `zidren new` for prompts, or `zidren new notes --interactive` to supply the directory up front. The minimal template starts with a small site. Studio includes accounts and SQLite. You can also choose the development port and the default prefetch behavior. Existing scripts can keep using `zidren new notes`.
+Run `zidren new` or `zidren new notes --interactive` to choose a template, port and prefetch settings. Studio includes accounts and SQLite. Use `zidren new notes` for scripts.
 
 ```sh
 zidren new notes
@@ -14,7 +14,7 @@ zidren analyze
 zidren preview --port 4173
 ```
 
-Open [the preview](http://127.0.0.1:4173/). Preview binds to loopback and serves the files in `dist/static`, including directory indexes and a custom 404. Rebuild after edits. Analyze lists file sizes, the approximate inline style and script bytes in HTML files, and the total size before compression. Pass another directory such as `zidren analyze dist` to include the standalone binary.
+[Preview](http://127.0.0.1:4173/) serves `dist/static` on loopback. Rebuild after edits. Analyze reports uncompressed sizes and estimates inline CSS and scripts. Run `zidren analyze dist` to include the binary.
 
 ## Navigation
 
@@ -30,7 +30,9 @@ transition_ms = 140
 <a href="/settings" prefetch="none">Settings</a>
 ```
 
-Prefetch defaults to `none`. Hover also responds to keyboard focus. Viewport uses IntersectionObserver. The helper skips cross-origin links, downloads and browsers reporting Data Saver. It bounds pending hints and reuses a public navigation response for up to ten seconds. History visits still load fresh data. Submissions and completed navigations clear the cache. Static exports and native navigation use browser document hints. Backend projects skip speculative requests. Enabling prefetch adds a small script even to server-rendered pages.
+Prefetch defaults to `none`. Hover includes focus. Viewport uses `IntersectionObserver`. External links, downloads and Data Saver are skipped.
+
+Public responses last up to ten seconds. History visits fetch fresh data. Submissions and navigations clear the cache. Static and native navigation use document hints. Backend projects skip speculative requests. Enabling prefetch adds JavaScript.
 
 Set `transition_ms = 0` to disable the default transition. For finer control define `@view-transition` in your CSS and style the view-transition pseudo-elements. Respect reduced motion in custom animations.
 
@@ -54,9 +56,9 @@ Read the **guide** or inspect the example.
 
 Fenced code, inline code, tables and strikethrough are supported. Keep component tags on separate lines with blank lines around them.
 
-Set `strict_links = true` to check literal root-relative `href` values against routes and assets during project compilation. Runtime expressions still need runtime checks. The language server suggests page paths inside `href` and strategies inside `prefetch`. Rebuild or update the Zidren language server in VS Code to use the new completions.
+Set `strict_links = true` to check literal root-relative `href` paths against routes and assets at compile time. Validate dynamic links at runtime.
 
-With strict links enabled the application build also generates Rust helper functions in `crate::urls`. For `app/routes/items/[id]/page.zidren`, call `crate::urls::to_items_by_id("tea pot")` for `Some("/items/tea%20pot")`. Invalid or empty segments return `None`. Each parameter takes one `&str`. The root helper is `to_home()`. Routes that normalize to the same helper name must be renamed.
+Strict links generate `crate::urls` helpers. For `/items/[id]`, `to_items_by_id("tea pot")` returns `Some("/items/tea%20pot")`. Each parameter takes `&str`. Empty or invalid segments return `None`. Use `to_home()` for root. Helper names must be unique.
 
 ## Mix prerendering and live requests
 
@@ -67,9 +69,11 @@ revalidate = 60
 data = { "/prices" = "feeds/prices.json" }
 ```
 
-The standalone build embeds HTML for the selected public paths. Other routes still use their normal request handlers. This setting is independent of the `hybrid` rendering mode for browser interactivity. Choose pages without loaders, enhanced actions, authentication or client-side state. Never include private data in a prerendered page.
+Prerender only public pages without loaders, enhanced actions, authentication or client state. Other routes keep their normal handlers.
 
-For `feeds/prices.json` containing `{"amount": 12}`, use `<p>{data.amount}</p>` in the pricing template. Keep that JSON file at the same relative path under the server's working directory for updates. On the first request after the interval in seconds, Zidren renders the page again from the current file. Requests to that page share the result. A failed refresh retains the last valid HTML. Inspect `X-Zidren-Cache` for `hit`, `regenerated` or `stale`. The default interval of zero preserves the build snapshot. The refreshed cache lives in each server process. A static file host needs a new build to publish changes.
+Read `{"amount": 12}` from `feeds/prices.json` with `<p>{data.amount}</p>`. Keep the file relative to the server working directory.
+
+The first request after expiry refreshes HTML per process. Failed refreshes keep the last valid result. `X-Zidren-Cache` reports `hit`, `regenerated` or `stale`. Zero seconds keeps the build snapshot. Static hosts require a rebuild.
 
 ## Islands and deferred JavaScript
 

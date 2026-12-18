@@ -120,7 +120,7 @@ Confirmation and replacement return the recovery codes once. Render `auth.recove
 
 ## Manage active sessions
 
-Place the following in a page such as `app/routes/sessions/page.zidren`. Open the same account in two separate browser profiles, then visit the page to see both sign-ins. Tabs sharing one cookie count as a single session.
+Create `app/routes/sessions/page.zidren`. Test with two browser profiles. Tabs sharing a cookie count as one session.
 
 See the [accounts demo](../examples/auth/app/routes/sessions/page.zidren).
 
@@ -161,9 +161,9 @@ ctx.auth_mut().revoke_session(&id)?;
 let revoked = ctx.auth_mut().revoke_other_sessions()?;
 ```
 
-The current session comes first. Each entry has a public `id`, a `current` flag, a `device` label and UTC timestamps `signed_in_at` and `expires_at`. Device labels come from browser hints and can be inaccurate. Use them only for display. Signed-out visitors get an empty list.
+Current session first. Entries include public `id`, `current`, `device` and UTC `signed_in_at` and `expires_at`. Device labels are estimates for display only. Signed-out users see an empty list.
 
-Both actions keep the current session. Use `auth.sign_out` to end it. An expired, unknown, current or unrelated target returns the same validation error. A revoked session loses access on its next request. Already rendered pages may still show their previous content.
+Revocation takes effect on the next request. Invalid, unrelated and current IDs share one error. Use `auth.sign_out` for the current session.
 
 Run the new executable's `migrate` command before serving an existing production database. Sessions created before migration appear as **Unknown device**. Development applies local SQLite migrations automatically. Run `zidren db migrate` for remote storage.
 

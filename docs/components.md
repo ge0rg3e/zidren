@@ -56,7 +56,7 @@ Place one optional `<zidren:head />` in a page or custom error page. Each field 
 />
 ```
 
-The server escapes these values and writes the title, description and alternate Markdown link into the initial head in every mode. A missing or blank title uses the project name. Use a root-relative Markdown path and provide the file under `public/` or serve it yourself. Navigation and enhanced form responses update the head and remove fields absent from the next page. Local state changes do not recompute metadata.
+Zidren escapes head values and defaults blank titles to the project name. Serve root-relative Markdown links from `public/` or your server. Navigation and enhanced forms refresh metadata. Local state changes leave it unchanged.
 
 ### SEO and social previews
 
@@ -96,9 +96,11 @@ Place trusted JavaScript in `public/site.js` and reference it at the top level o
 <script src="/site.js" type="module" defer></script>
 ```
 
-Use a static root-relative `src`, optional `type` and optional boolean `defer`. Keep the closing tag and leave the body empty. The compiler recognizes external script tags and attributes regardless of ASCII case. A leading plain `<script>` remains the Zidren language block.
+Use a static root-relative `src`, optional `type` or `defer` and an empty body with a closing tag. A leading plain `<script>` holds Zidren code.
 
-Zidren collects scripts at the end of the document. The innermost layout takes precedence for duplicate URLs. Client-rendered pages load scripts after mounting. A client navigation loads any newly required URL once and keeps existing scripts active across visits. Use delegated event listeners on `document` for elements that may be replaced. For setup that needs the new DOM, call your initializer once when the script loads and register it with `document.addEventListener("zidren:navigate", init)`. Zidren fires this event after each successful in-place page change, including Back and Forward. Reload the document after editing a script.
+Scripts load at the document end, after client mounting. The innermost layout wins duplicate URLs. Navigation retains scripts and loads each new URL once.
+
+Delegate events to `document`. Run setup on load and register `document.addEventListener("zidren:navigate", init)` for in-place navigation, including history. Reload after editing scripts.
 
 ## Components
 
@@ -127,7 +129,7 @@ Use it from any page or component. Component names come from PascalCase filename
 
 ### Named slots and fallback content
 
-A component can place its caller's content in several locations. Save this example as `app/components/TaskPanel.zidren`.
+Save `app/components/TaskPanel.zidren`.
 
 ```zidren
 <section>
@@ -140,7 +142,7 @@ A component can place its caller's content in several locations. Save this examp
 </section>
 ```
 
-In the page, use `slot="status"` on a direct child to place it in the header. Group several children with `<zidren:fragment>` to place them together without adding an HTML wrapper.
+Assign `slot="status"` to a direct child. Group siblings, loops or conditionals in `<zidren:fragment>` without adding HTML.
 
 ```zidren
 <script>
@@ -157,18 +159,15 @@ In the page, use `slot="status"` on a direct child to place it in the header. Gr
 </TaskPanel>
 ```
 
-The heading uses the fallback **Tasks**. The paragraph fills the unnamed slot. With `<TaskPanel />`, the body displays **No tasks yet.** The status and actions slots render nothing.
+The paragraph fills the default slot. Missing slots use the component’s fallback. An empty fragment suppresses it.
 
-- Content supplied by the page keeps the page's variables, handlers and scoped styles. Fallback content runs in the component's scope only when that slot is missing.
-- Put `slot="..."` on a direct child element or component. Put conditionals and loops inside a fragment. An explicitly empty fragment suppresses the fallback. Indentation between named children leaves the unnamed slot empty.
-- Use a static name starting with a letter, followed by letters, digits, underscores or hyphens. Omit the name for the default slot. Each call can fill a given named slot once. `zidren check` reports unknown and duplicate names.
-- If a child component declares a prop called `slot`, that prop takes precedence. Wrap the child in a named fragment to place it in a slot.
+Fill each named slot once. Static names start with a letter and allow letters, digits, underscores and hyphens. `zidren check` flags unknown or duplicate names.
 
-Try **Notifications** in the [Playground](../examples/playground/app/routes/ui/page.zidren) at `/ui`. Run `zidren ui add Panel` for the styled [Panel component](../examples/playground/app/components/Panel.zidren). The language server lists named slots on hover. In VS Code, use `zslot` and `zfragment` to insert the two sides of a named slot.
+If a child declares a `slot` prop, put the slot name on a wrapping fragment.
 
 ### Prop defaults and shorthand
 
-Give a prop a default expression to make it optional. Save this example as `app/components/Field.zidren`, or run `zidren ui add Field` to get a styled version.
+Give optional props defaults in `app/components/Field.zidren`.
 
 ```zidren
 <script>
@@ -180,7 +179,7 @@ Give a prop a default expression to make it optional. Save this example as `app/
 <label>{label}<input {name} {placeholder} /></label>
 ```
 
-In the calling page, `{label}` is shorthand for `label={label}`. The same syntax works for ordinary HTML attributes. Use the full form when the names differ or the value is an expression.
+`{label}` means `label={label}` for props and HTML attributes.
 
 ```zidren
 <script>
@@ -192,11 +191,7 @@ In the calling page, `{label}` is shorthand for `label={label}`. The same syntax
 <Field name="project" label="Project" placeholder="Launch site" />
 ```
 
-Changing the label updates the first placeholder in hybrid and client modes. The second keeps its explicit value. In server mode both fields render with their initial values.
-
-Zidren evaluates a default only when the caller omits that prop. A default can read earlier props and bindings in the component. Explicit values such as `false`, `0` and `""` override the default. A bare boolean prop like `<Switch name="weekly" label="Weekly summary" checked />` passes `true`. Props are read-only by default.
-
-Try the [Playground demo](../examples/playground/app/routes/ui/page.zidren) at `/ui`. In VS Code, type `zprop` to insert a prop with a default.
+Defaults can read earlier props and bindings. Only omitted props use defaults. Explicit `false`, `0` and `""` override them. Bare boolean props pass `true`.
 
 ### Two-way component bindings
 
@@ -277,9 +272,9 @@ A `:global(...)` selector can affect the whole document while its template is in
 
 ## Inline global CSS
 
-Put shared rules or compiled Tailwind CSS in `app/global.css`. Zidren inserts this CSS before the route's scoped rules in a single `<style>` block in the document head. Remove any stylesheet link for the same file. Each page carries the CSS, so the browser can render it without a separate stylesheet request.
+Put shared CSS or compiled Tailwind in `app/global.css`. Zidren inlines it before scoped rules. Remove duplicate stylesheet links.
 
-Use root-relative URLs such as `url(/inter.woff2)` for assets in `public/`. Relative URLs in inline styles resolve against the page URL. Run your own CSS generator first if you use Tailwind directives. Zidren expects finished CSS and minifies it for production.
+Use `url(/inter.woff2)` for `public/` assets. Relative URLs resolve against the page. Compile Tailwind first. Zidren minifies production CSS.
 
 ## Client state
 
@@ -309,7 +304,7 @@ See [the calculator](../examples/playground/app/components/Plan.zidren) and [Rus
 
 ## Conditional branches
 
-Use `{:else if}` to check another condition in the same block. The first true condition wins. Finish with one optional `{:else}` for the remaining cases and close the block with `{/if}`.
+The first matching branch wins. Hybrid and client pages switch branches locally. Server pages render one branch per request.
 
 ```zidren
 <script>
@@ -328,11 +323,11 @@ Use `{:else if}` to check another condition in the same block. The first true co
 {/if}
 ```
 
-In hybrid and client modes, changing the seat count updates the visible branch without a request. Reactive branches can all be present in the browser. Check permissions on the server before sending private data. In server mode, Zidren renders the selected branch on each request.
+Reactive branches can all reach the browser. Check permissions on the server before sending private data.
 
 ## Live text search
 
-Bind a search field to local state and hide rows that do not match. This example starts with the URL value from `?q=rust`. Typing filters the loaded list without a request or a page reload.
+Start with `?q=rust`. In hybrid or client mode, typing hides unmatched rows locally.
 
 ```zidren
 <script>
@@ -350,7 +345,7 @@ Bind a search field to local state and hide rows that do not match. This example
 </ul>
 ```
 
-Text methods work in server, hybrid and client templates. Live updates require hybrid or client rendering. Matching is literal and case-sensitive. Lowercase both sides to ignore case. An empty search matches every row.
+Matching is literal and case-sensitive. Lowercase both strings to ignore case. An empty query matches all rows.
 
 | Expression | Result |
 | --- | --- |
@@ -360,7 +355,7 @@ Text methods work in server, hybrid and client templates. Live updates require h
 | `text.contains(term)` | True if the text contains the substring |
 | `text.starts_with(term)`, `text.ends_with(term)` | True for a matching prefix or suffix |
 
-The compiler checks method names and argument counts. A hidden row remains in the browser, so filter private records on the server before rendering the list.
+Hidden rows remain in the browser.
 
 ## List and text methods
 
@@ -373,7 +368,7 @@ The compiler checks method names and argument counts. A hidden row remains in th
 | `text.split(",")` | Split on a literal separator and keep empty fields |
 | `text.len()`, `text.split("")` | Count Unicode scalar values or return them as a list |
 
-These methods work in initial renders and reactive expressions. For example, `"one,two".split(",").join(" + ")` returns `"one + two"`. A single emoji can contain several Unicode scalar values.
+These methods work during initial rendering and reactive updates. One emoji can contain several Unicode scalar values.
 
 ## Keyboard shortcuts and event modifiers
 
@@ -463,7 +458,7 @@ Use `<input type="checkbox" bind:checked={approved} bind:indeterminate={mixed} /
 
 ## Row numbers and empty lists
 
-Use the optional second binding in `{#each}` for the zero-based position of a row. Add `{:else}` to render a message once when the list is empty. Try this page with `?tag=Rust&tag=Zidren`, then remove the query string.
+The second binding is a zero-based index. Try `?tag=Rust&tag=Zidren`, then remove the query string.
 
 ```zidren
 {#each query_all.tag as tag, i}
@@ -473,9 +468,9 @@ Use the optional second binding in `{#each}` for the zero-based position of a ro
 {/each}
 ```
 
-In a keyed list, use `{#each data.members as member, i (member.id)}`. The ID preserves row state when members move. The index follows the current order. Nested lists start counting at zero again. The empty branch can use outer bindings, including those from a parent loop. The current item and index exist only in the key and row body.
+Each nested loop starts at zero. In `{#each data.members as member, i (member.id)}`, the index follows the current order.
 
-Zidren checks the source list on each render, including after a server action. Hiding every row with a local search leaves the list populated. Use a separate message for a search with no matches.
+`{:else}` runs only for an empty source list. It can read outer bindings. Hiding every row leaves the list populated.
 
 ## Keyed lists
 
@@ -509,11 +504,11 @@ Client navigation is enabled by default on hybrid and client pages. Use regular 
 <a href="/projects/42" data-reload>Open with a full page load</a>
 ```
 
-A direct visit uses the selected rendering mode. With JavaScript enabled, ordinary same-origin clicks request the next route from the server. It runs the loader with the current session and returns markup or a compiled view, metadata, bindings and the stylesheet reference. The frontend waits for new styles, replaces the body and starts the new route with fresh state. This also resets layout state and unsaved form fields. Keep persistent data on the server.
+Same-origin clicks run the next loader with the current session. Once styles load, Zidren replaces the body and resets local state, including layout state and unsaved fields. Persist important data on the server.
 
-The browser restores scroll positions on Back and Forward. History visits request fresh content. Only the latest navigation can update the page, and pending form actions finish before the next loader runs. The document root has `aria-busy="true"` while waiting. The runtime moves focus to the fragment target or main content.
+Back and Forward restore scroll and fetch fresh content. Pending actions finish before loading. Only the latest navigation updates the page. While waiting, the root has `aria-busy="true"`. Focus moves to the fragment or main content.
 
-Links with `data-reload`, `download`, `rel="external"`, a different target, or a filename extension use native navigation. Same-page anchors, modified clicks and external links retain normal browser behavior. If the server cannot supply a navigation response, the browser opens the URL normally. To use native navigation throughout the project, add this line to `zidren.toml` and rebuild for deployment.
+External links, downloads, anchors, modified clicks, file extensions, other targets, `rel="external"` and `data-reload` use native navigation. To make it the default, rebuild with this setting in `zidren.toml`.
 
 ```toml
 navigation = false
@@ -547,7 +542,7 @@ Use a GET form when a search or filter should survive a reload and appear in a s
 
 `query.q` reads the first decoded value or an empty string. `query_all.tag` returns every value in request order or an empty list. A route parameter such as `params.slug` is independent of a query key named `slug`.
 
-Submitting a GET form replaces the query string with the submitted fields. The hidden fields above preserve both tags. By default, same-origin GET forms targeting the current window update the URL and results in place. Add `data-reload` to the form or submit button to force native submission. Server pages and browsers with scripting disabled use native submission.
+GET replaces the query. Preserve values with hidden inputs. Same-window, same-origin forms update in place. Server pages, disabled JavaScript or `data-reload` on the form or button use native submission.
 
 In a Rust loader or action, `ctx.query.get("q")` returns `Option<&str>` and `ctx.query.all("tag")` returns `&[String]`. See the [Catalog loader](../examples/catalog/app/routes/server.rs) and [checkbox form](../examples/catalog/app/routes/page.zidren) for a complete example.
 
