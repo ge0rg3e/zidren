@@ -15,6 +15,7 @@ Zidren prerenders public pages and discovers Rust JSON handlers under `app/route
 | Authentication and protected pages | Built-in auth routes block export. Every generated file is public. Keep private data behind an authenticated API. |
 | Server actions, streaming, webhooks and realtime bindings | These require the Zidren server and block export. |
 | Jobs and schedules | The export rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker in the package. |
+| Email | The serverless context has no `ctx.mail()`. Sending email through Zidren's SMTP transport and previewing messages in its local inbox require the native server. |
 | ORM, sessions, cache and private storage | The serverless context exposes only `params` and `query`. Use a native server for the built-in stateful services. |
 
 Use the provider deployment command for API projects. The standalone `zidren build --static` command rejects Rust handlers. See [static site generation](../deployment.md#static-site-generation) for path discovery and output rules. If the application depends on the Rust backend, choose a [native build](../deployment.md#build-and-run) or [Docker](../deployment.md#docker).
