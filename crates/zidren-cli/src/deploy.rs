@@ -19,6 +19,9 @@ pub struct Options {
     docker: bool,
     #[arg(long, value_enum)]
     target: Option<Target>,
+    /// Create vercel.json for Git deployments with --target vercel.
+    #[arg(long, conflicts_with_all = ["docker", "image", "rollback", "migrate"])]
+    init: bool,
     /// Build a Docker image locally with this tag. Implies --docker.
     #[arg(long, value_name = "TAG", conflicts_with = "rollback")]
     image: Option<String>,
@@ -89,6 +92,13 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
         } else {
             Target::Native
         });
+    if options.init {
+        ensure!(
+            matches!(target, Target::Vercel),
+            "--init requires --target vercel"
+        );
+        return serverless::init_vercel(root);
+    }
     ensure!(
         options.image.is_none() || matches!(target, Target::Docker),
         "--image requires Docker"

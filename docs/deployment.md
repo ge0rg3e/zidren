@@ -74,6 +74,22 @@ A successful rebuild replaces the generated directory and removes stale pages. K
 
 Choose a target at packaging time. Zidren renders pages using the static generation rules above, including `static.paths`, local interactivity and custom 404 pages. The CLI writes a standalone project locally. Run the provider command from the generated directory with your account credentials.
 
+### Import a Git repository into Vercel
+
+Run this once in the application directory, alongside `zidren.toml`. If you want the optional API below, create `app/serverless.mjs` first.
+
+```sh
+zidren deploy --target vercel --init
+```
+
+1. Commit and push `vercel.json` with your application. For an API, include the generated `api/index.mjs` and your `app/serverless.mjs` too. Keep `dist/` out of Git.
+2. In Vercel, choose **Add New → Project** and import the repository. Set **Root Directory** to the folder containing `zidren.toml`.
+3. Choose **Other** for **Framework Preset**, leave command overrides disabled, add any environment variables and click **Deploy**.
+
+Vercel builds each connected push from source. The generated configuration installs Rust and the matching Zidren CLI from crates.io, runs `zidren build --static` and publishes `dist/static`. Compiling the CLI can take several minutes. Update the version in `installCommand` when upgrading Zidren. The initializer checks static compatibility locally and refuses to replace existing configuration or API files.
+
+### Publish a local package
+
 For a Vercel preview, run
 
 ```sh

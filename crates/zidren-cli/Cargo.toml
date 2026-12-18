@@ -17,6 +17,7 @@ zidren-router.workspace = true
 tempfile = "3"
 toml_edit = "0.22"
 semver = "1"
+serde_json.workspace = true
 zidren-lsp.workspace = true
 zidren.workspace = true
 anyhow.workspace = true

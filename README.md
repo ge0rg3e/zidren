@@ -85,6 +85,7 @@ See the [accounts example](examples/auth) for registration and recovery. In Stud
 - `zidren build` bundles the server and optimized assets in one executable under `dist/`.
 - `zidren build --static` exports sites that don't require a backend to `dist/static/`.
 - `zidren deploy --target vercel` and `zidren deploy --target cloudflare` package prerendered pages and an optional [serverless API](docs/deployment.md#serverless-adapters).
+- `zidren deploy --target vercel --init` configures [automatic builds from Git](docs/deployment.md#import-a-git-repository-into-vercel).
 
 Read the [deployment guide](docs/deployment.md) for database migrations and Docker builds.
 

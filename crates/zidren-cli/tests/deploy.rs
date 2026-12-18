@@ -12,6 +12,50 @@ fn deploy(root: &Path, args: &[&str], ok: bool) {
 }
 
 #[test]
+fn vercel_git_import_builds_from_source_and_protects_existing_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("app/routes")).unwrap();
+    fs::write(root.join("zidren.toml"), "name='Test'").unwrap();
+    fs::write(root.join("app/routes/page.zidren"), "<main>Hello</main>").unwrap();
+    let args = ["--target", "vercel", "--init"];
+    let config = root.join("vercel.json");
+    let entry = root.join("api/index.mjs");
+    deploy(root, &["--target", "cloudflare", "--init"], false);
+    deploy(root, &args, true);
+    let settings: serde_json::Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+    assert_eq!(settings["framework"], serde_json::Value::Null);
+    assert_eq!(settings["outputDirectory"], "dist/static");
+    assert_eq!(
+        settings["buildCommand"],
+        "$HOME/.cargo/bin/zidren build --static"
+    );
+    assert!(settings.get("rewrites").is_none());
+    assert!(!entry.exists());
+    assert!(!root.join("dist").exists());
+    fs::write(
+        root.join("app/serverless.mjs"),
+        "export default () => new Response()",
+    )
+    .unwrap();
+    deploy(root, &args, false);
+    assert!(!entry.exists());
+    fs::remove_file(&config).unwrap();
+    deploy(root, &args, true);
+    assert!(
+        fs::read_to_string(&entry)
+            .unwrap()
+            .contains("../app/serverless.mjs")
+    );
+    assert!(fs::read_to_string(&config).unwrap().contains("/api/:path*"));
+    fs::remove_file(&config).unwrap();
+    fs::write(&entry, "custom").unwrap();
+    deploy(root, &args, false);
+    assert_eq!(fs::read_to_string(entry).unwrap(), "custom");
+    assert!(!config.exists());
+}
+
+#[test]
 fn serverless_packages_isolate_assets_and_preserve_last_success() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
