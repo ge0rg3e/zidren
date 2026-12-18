@@ -16,7 +16,7 @@
 
 <!-- prettier-ignore-start -->
 
-[![Version](https://img.shields.io/badge/version-0.4.7-ff5714?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/Cargo.toml)
+[![Version](https://img.shields.io/badge/version-0.4.8-ff5714?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/Cargo.toml)
 [![CI](https://github.com/zidren-lab/zidren/actions/workflows/ci.yml/badge.svg)](https://github.com/zidren-lab/zidren/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/Rust-2024-343434?style=flat-square&logo=rust)](https://rustup.rs/)
 [![License](https://img.shields.io/badge/license-MIT-25835b?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/LICENSE)
