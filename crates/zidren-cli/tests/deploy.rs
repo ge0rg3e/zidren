@@ -151,6 +151,14 @@ fn vercel_git_import_builds_from_source_and_protects_existing_files() {
     let settings: serde_json::Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
     assert_eq!(settings["framework"], serde_json::Value::Null);
     assert_eq!(settings["outputDirectory"], "dist/static");
+    let install = settings["installCommand"].as_str().unwrap();
+    assert!(install.contains(concat!(
+        "releases/download/v",
+        env!("CARGO_PKG_VERSION"),
+        "/"
+    )));
+    assert!(install.contains("sha256sum -c checksum"));
+    assert!(!install.contains("cargo install"));
     assert_eq!(
         settings["buildCommand"],
         "$HOME/.cargo/bin/zidren build --static"

@@ -60,7 +60,14 @@ pub(super) fn init_vercel(root: &Path) -> Result<()> {
     let settings = vercel_config(
         json!({
             "framework": null,
-            "installCommand": format!("curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path && $HOME/.cargo/bin/cargo install zidren --version ={version} --locked --debug"),
+            "installCommand": format!(concat!(
+                "set -eu; tmp=$(mktemp -d); cd \"$tmp\"; ",
+                "asset=zidren-x86_64-unknown-linux-musl; ",
+                "url=https://github.com/zidren-lab/zidren/releases/download/v{}/$asset; ",
+                "curl -fsSL --retry 3 \"$url.sha256\" -o checksum; ",
+                "curl -fsSL --retry 3 \"$url\" -o \"$asset\"; ",
+                "sha256sum -c checksum; install -Dm755 \"$asset\" \"$HOME/.cargo/bin/zidren\""
+            ), version),
             "buildCommand": if api == Api::Rust {
                 "$HOME/.cargo/bin/zidren deploy --target vercel"
             } else { "$HOME/.cargo/bin/zidren build --static" },

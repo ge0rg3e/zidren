@@ -33,7 +33,7 @@ zidren deploy --target vercel --init
 2. In Vercel, choose **Add New → Project** and import the repository. Set **Root Directory** to the folder containing `zidren.toml`.
 3. Choose **Other** for **Framework Preset**, leave command overrides disabled, add any environment variables and click **Deploy**.
 
-Vercel builds each connected push from source. The generated configuration installs Rust and the matching Zidren CLI from crates.io. For Rust routes it runs `zidren deploy --target vercel` and publishes `dist/vercel/public`. Static projects use `zidren build --static` and `dist/static`. Compiling the CLI can take several minutes. Update the version in `installCommand` when upgrading Zidren. The initializer checks static compatibility locally and refuses to replace existing configuration or API files.
+Vercel builds each connected push from source. The generated configuration downloads the matching Linux x64 CLI from GitHub Releases and checks its SHA-256 checksum. Use a release with binary assets. Existing projects keep their previous install command until you update `vercel.json`. For Rust routes Vercel still compiles the function and Zidren runs `zidren deploy --target vercel` to publish `dist/vercel/public`. Static projects use `zidren build --static` and `dist/static`. The initializer checks static compatibility locally and refuses to replace existing configuration or API files.
 
 The Git build requires a published CLI with the serverless adapter. For a development checkout ahead of the published CLI, use the local package below.
 
