@@ -39,7 +39,7 @@ fn render(root: &Path, dir: &Path, target: Target) -> Result<Api> {
     Ok(Api::Static)
 }
 
-fn create_config(path: &Path, contents: &str) -> Result<()> {
+pub(super) fn create_config(path: &Path, contents: &str) -> Result<()> {
     let mut temp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
     temp.write_all(contents.as_bytes())?;
     temp.persist_noclobber(path).with_context(|| {

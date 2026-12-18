@@ -111,9 +111,13 @@ pub(super) fn package(root: &Path, dir: &Path) -> Result<()> {
         let config: Value = serde_json::from_slice(&fs::read(root.join("vercel.json"))?)?;
         ensure!(
             config["outputDirectory"] == "public"
-                && config.as_object().is_some_and(|obj| obj
-                    .keys()
-                    .all(|key| matches!(key.as_str(), "rewrites" | "outputDirectory"))),
+                && config
+                    .as_object()
+                    .is_some_and(|obj| obj.keys().all(|key| matches!(
+                        key.as_str(),
+                        "rewrites" | "outputDirectory"
+                    ) || (key == "git"
+                        && config[key] == json!({"deploymentEnabled":false})))),
             "Expected the standard Zidren Vercel export with public/ and rewrites"
         );
         for rule in config["rewrites"]

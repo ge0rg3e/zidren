@@ -21,7 +21,16 @@ fn prebuilt_refreshes_assets_and_preserves_only_the_project_link() {
     fs::write(&page, "<h1>First</h1>").unwrap();
     let args = ["--target", "vercel", "--prebuilt"];
     deploy(root, &["--target", "cloudflare", "--prebuilt"], false);
+    deploy(root, &["--target", "vercel", "--init", "--prebuilt"], true);
+    let workflow = root.join(".github/workflows/zidren-vercel.yml");
+    let generated = fs::read_to_string(&workflow).unwrap();
+    assert!(generated.contains("ZIDREN_VERCEL_ENABLED"));
+    assert!(generated.contains("zidren-production"));
+    let config: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("vercel.json")).unwrap()).unwrap();
+    assert_eq!(config["git"]["deploymentEnabled"], false);
     deploy(root, &["--target", "vercel", "--init", "--prebuilt"], false);
+    assert_eq!(fs::read_to_string(workflow).unwrap(), generated);
     deploy(root, &args, true);
     let dir = root.join("dist/vercel-prebuilt/.vercel");
     let html = dir.join("output/static/index.html");
@@ -42,6 +51,32 @@ fn prebuilt_refreshes_assets_and_preserves_only_the_project_link() {
         true,
     );
     assert!(fs::read_to_string(html).unwrap().contains("First"));
+}
+
+#[test]
+fn git_prebuild_preserves_export_rewrites_and_refuses_custom_settings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::create_dir(root.join("api")).unwrap();
+    fs::create_dir(root.join("public")).unwrap();
+    fs::write(root.join("api/index.rs"), "fn main() {}").unwrap();
+    fs::write(root.join("Cargo.toml"), "[workspace]").unwrap();
+    let config = root.join("vercel.json");
+    let args = ["--target", "vercel", "--init", "--prebuilt"];
+    let custom = r#"{"outputDirectory":"public","rewrites":[],"headers":[]}"#;
+    fs::write(&config, custom).unwrap();
+    deploy(root, &args, false);
+    assert_eq!(fs::read_to_string(&config).unwrap(), custom);
+    let original = serde_json::json!({
+        "outputDirectory":"public",
+        "rewrites":[{"source":"/api/:path*","destination":"/api"}]
+    });
+    fs::write(&config, original.to_string()).unwrap();
+    deploy(root, &args, true);
+    let updated: serde_json::Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+    assert_eq!(updated["rewrites"], original["rewrites"]);
+    assert_eq!(updated["git"]["deploymentEnabled"], false);
+    assert!(root.join(".github/workflows/zidren-vercel.yml").is_file());
 }
 
 #[test]

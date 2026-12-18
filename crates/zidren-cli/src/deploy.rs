@@ -2,6 +2,7 @@ use anyhow::{Context, Result, ensure};
 use clap::{Args, ValueEnum};
 use std::{fs, path::Path, process::Command};
 
+mod git_vercel;
 mod prebuilt;
 mod serverless;
 
@@ -24,7 +25,7 @@ pub struct Options {
     #[arg(long, conflicts_with_all = ["docker", "image", "rollback", "migrate"])]
     init: bool,
     /// Prepare a Vercel Build Output package locally, reusing compiled Rust code.
-    #[arg(long, conflicts_with_all = ["init", "docker", "image", "migrate"])]
+    #[arg(long, conflicts_with_all = ["docker", "image", "migrate"])]
     prebuilt: bool,
     /// Build a Docker image locally with this tag. Implies --docker.
     #[arg(long, value_name = "TAG", conflicts_with = "rollback")]
@@ -101,7 +102,11 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
             matches!(target, Target::Vercel),
             "--init requires --target vercel"
         );
-        return serverless::init_vercel(root);
+        return if options.prebuilt {
+            git_vercel::init(root)
+        } else {
+            serverless::init_vercel(root)
+        };
     }
     ensure!(
         !options.prebuilt || matches!(target, Target::Vercel),

@@ -1,0 +1,152 @@
+name: Zidren Vercel
+on:
+  push:
+    branches-ignore:
+      - zidren-production
+      - 'zidren-preview/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zidren-vercel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: vars.ZIDREN_VERCEL_ENABLED == 'true' && github.ref_type == 'branch' && !github.event.deleted && github.ref_name != 'zidren-production' && !startsWith(github.ref_name, 'zidren-preview/')
+    runs-on: ubuntu-24.04
+    env:
+      CLI_VERSION: '@CLI_VERSION@'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Identify backend inputs
+        id: inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f zidren.toml; then
+            echo "kind=source" >> "$GITHUB_OUTPUT"
+          else
+            echo "kind=export" >> "$GITHUB_OUTPUT"
+            # Only public assets can change without invalidating the exported binary.
+            key=$(git ls-files -s -z -- . ':(exclude)public/**' public/404.html | sha256sum | cut -d' ' -f1)
+            if test -f public/404.html; then key="$key-404"; fi
+            echo "key=$key" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore standalone Rust function
+        if: steps.inputs.outputs.kind == 'export'
+        id: function
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/vercel-prebuilt/.vercel/output/functions
+            dist/vercel-prebuilt/.vercel/output/config.json
+          key: zidren-function-linux-x64-${{ env.CLI_VERSION }}-${{ steps.inputs.outputs.key }}
+      - name: Refresh public assets
+        if: steps.function.outputs.cache-hit == 'true'
+        run: |
+          set -eu
+          out=dist/vercel-prebuilt/.vercel/output
+          test -s "$out/functions/api.func/executable"
+          test -f "$out/config.json"
+          test -z "$(find public -type l -print -quit)"
+          cp -R public "$out/static"
+      - name: Restore Zidren CLI
+        if: steps.function.outputs.cache-hit != 'true'
+        id: cli
+        uses: actions/cache@v6
+        with:
+          path: ~/.zidren-cli/bin
+          key: zidren-cli-linux-x64-${{ env.CLI_VERSION }}
+      - name: Install Zidren CLI
+        if: steps.function.outputs.cache-hit != 'true' && steps.cli.outputs.cache-hit != 'true'
+        run: cargo +stable install zidren --version "=$CLI_VERSION" --locked --root "$HOME/.zidren-cli"
+      - name: Reuse Cargo dependencies and generated sources
+        if: steps.function.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          path: |
+            .zidren/vercel-build
+            target/zidren-vercel
+          key: zidren-cargo-linux-x64-${{ env.CLI_VERSION }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'app/**/*.rs', 'api/**/*.rs', 'zidren.toml') }}
+          restore-keys: |
+            zidren-cargo-linux-x64-${{ env.CLI_VERSION }}-
+      - name: Build on GitHub
+        if: steps.function.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          if test ! -x /usr/bin/musl-gcc; then
+            sudo apt-get update -qq
+            sudo apt-get install -y musl-tools
+          fi
+          rustup target add x86_64-unknown-linux-musl
+          # CLI 0.4.6 expects the original export config in its working copy.
+          if test ! -f zidren.toml; then
+            jq 'del(.git)' vercel.json > vercel.tmp
+            mv vercel.tmp vercel.json
+          fi
+          "$HOME/.zidren-cli/bin/zidren" deploy --target vercel --prebuilt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zidren-output
+          path: dist/vercel-prebuilt/.vercel/output/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: zidren-output
+          path: ${{ runner.temp }}/stage/zidren-output
+      - name: Update the Vercel Git branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch="zidren-preview/$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_NAME" == "$DEFAULT_BRANCH" ]]; then branch=zidren-production; fi
+          ref="refs/heads/$branch"
+          stage="$RUNNER_TEMP/stage"
+          test -f "$stage/zidren-output/config.json"
+          test -z "$(find "$stage" -type l -print -quit)"
+          cat > "$stage/vercel.json" <<'JSON'
+          {
+            "framework": null,
+            "installCommand": "",
+            "buildCommand": "mkdir -p .vercel && mv zidren-output .vercel/output && if [ -f .vercel/output/functions/api.func/executable ]; then chmod +x .vercel/output/functions/api.func/executable; fi"
+          }
+          JSON
+          # Never publish a superseded run, source files or the Cargo cache.
+          current=$(git ls-remote origin "$GITHUB_REF" | cut -f1)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then exit 0; fi
+          parent=()
+          previous=$(git ls-remote origin "$ref" | cut -f1)
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags --depth=1 origin "$ref"
+            git cat-file -e "$previous:zidren-output/config.json"
+            parent=(-p "$previous")
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_AUTHOR_NAME="$(git log -1 --format=%an)"
+          export GIT_AUTHOR_EMAIL="$(git log -1 --format=%ae)"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/zidren-index"
+          git read-tree --empty
+          git --work-tree="$stage" add --force -- vercel.json zidren-output
+          tree=$(git write-tree)
+          if [[ -n "$previous" && "$tree" == "$(git rev-parse "$previous^{tree}")" ]]; then exit 0; fi
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "build: package $GITHUB_SHA for Vercel")
+          git push origin "$commit:$ref"
