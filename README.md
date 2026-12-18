@@ -70,6 +70,8 @@ The three required inputs map to the secrets in the example. `target` accepts `p
 
 ## Requirements
 
+Zidren apps with a custom Rust function can set `custom-backend: 'true'`. Keep `zidren.toml`, page sources, `Cargo.toml`, `api/index.rs` and the export's `vercel.json` in Git. Reserve `public/` for generated output. The action renders pages on every run, copies optional hand-written assets from `static/`, and packages the custom entry point. Keep Rust build inputs outside `static/` and the frontend-only `.zidren`, CSS and Markdown files in `app/`. Changes to these files reuse the cached function.
+
 - Check out the app at the repository root. Use a static Zidren site, Rust API project or standalone Zidren Rust export with its original Vercel rewrites. JavaScript serverless adapters are unsupported.
 - Use a clean Ubuntu x64 runner with rustup. On a cache miss the action downloads the Linux x64 CLI from the selected Zidren release and verifies its SHA-256 checksum. Choose a release with binary assets. A missing or corrupt download stops the job. The action installs the musl target and compiler, Node 24 and a pinned Vercel CLI. A cold Rust application build uses two Cargo jobs.
 - Use trusted refs and protected environments for production. The upload step receives Vercel credentials. Do not expose production secrets to untrusted pull requests or scripts.

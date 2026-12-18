@@ -9,7 +9,16 @@ fi
 [[ "$CLI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Use an exact Zidren version"; exit 1; }
 [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 ]] || { echo "::error::Use a Linux x64 runner"; exit 1; }
 
-if [[ -f zidren.toml ]]; then
+if [[ "${CUSTOM_BACKEND:-false}" == true ]]; then
+  [[ -f zidren.toml && -f Cargo.toml && -f api/index.rs && -f vercel.json && ! -e public ]] || {
+    echo "::error::Custom backend requires Zidren sources, Cargo.toml, api/index.rs, vercel.json and an unused public/ output directory."
+    exit 1
+  }
+  echo "kind=custom" >> "$GITHUB_OUTPUT"
+  key=$(git ls-files -s -z -- . ':(exclude,glob)app/**/*.zidren' ':(exclude,glob)app/**/*.css' ':(exclude,glob)app/**/*.md' ':(exclude)static/**' | sha256sum | cut -d' ' -f1)
+  if [[ -f app/routes/404.zidren ]]; then key="$key-404"; fi
+  echo "key=custom-$key" >> "$GITHUB_OUTPUT"
+elif [[ -f zidren.toml ]]; then
   echo "kind=source" >> "$GITHUB_OUTPUT"
 elif [[ -f Cargo.toml && -f api/index.rs && -d public && -f vercel.json ]]; then
   # The export contract reserves public/ for static files only.

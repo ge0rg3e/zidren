@@ -78,4 +78,36 @@ test "$(tail -n 1 "$GITHUB_OUTPUT")" = url=https://example.vercel.app
 TARGET=production bash "$action/deploy.sh"
 test "$(cat "$tmp/args")" = 'deploy --prebuilt --yes --json --prod'
 if TARGET=invalid bash "$action/deploy.sh"; then exit 1; fi
+
+# Rebuild the pages from source even when the custom Rust function is cached.
+mkdir -p "$tmp/custom/app/routes" "$tmp/custom/api" "$tmp/custom/static/lab"
+cd "$tmp/custom"
+git init -q
+touch Cargo.toml api/index.rs zidren.toml vercel.json
+echo lab > static/lab/index.html
+echo original > app/routes/page.zidren
+git add .
+export CUSTOM_BACKEND=true
+first=$(key)
+echo edited > app/routes/page.zidren
+git add .
+test "$first" = "$(key)"
+echo rust > api/index.rs
+git add .
+test "$first" != "$(key)"
+cat > "$cli" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+test "$*" = "deploy --target vercel"
+mkdir -p dist/vercel/public
+cp app/routes/page.zidren dist/vercel/public/index.html
+STUB
+chmod +x "$cli"
+mkdir -p "$out/functions/api.func"
+echo '{}' > "$out/config.json"
+echo cached > "$out/functions/api.func/executable"
+KIND=custom CACHE_HIT=true bash "$action/build.sh"
+test "$(cat "$out/static/index.html")" = edited
+test "$(cat "$out/static/lab/index.html")" = lab
+test "$(cat "$out/functions/api.func/executable")" = cached
 echo 'Offline checks passed'

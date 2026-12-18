@@ -21,6 +21,10 @@ inputs:
     description: Exact Zidren CLI release
     default: '0.4.6'
     required: false
+  custom-backend:
+    description: Render Zidren pages with a separately maintained Rust Vercel entry point
+    default: 'false'
+    required: false
 outputs:
   url:
     description: URL returned by the Vercel CLI
@@ -36,10 +40,11 @@ runs:
         TEAM_SET: ${{ inputs.vercel-org-id != '' }}
         PROJECT_SET: ${{ inputs.vercel-project-id != '' }}
         TARGET: ${{ inputs.target }}
+        CUSTOM_BACKEND: ${{ inputs.custom-backend }}
         CLI_VERSION: ${{ inputs.zidren-version }}
       run: bash "$GITHUB_ACTION_PATH/inputs.sh"
     - name: Restore standalone Rust function
-      if: steps.inputs.outputs.kind == 'export'
+      if: steps.inputs.outputs.kind != 'source'
       id: backend
       uses: actions/cache@v6
       with:
@@ -48,14 +53,14 @@ runs:
           dist/vercel-prebuilt/.vercel/output/config.json
         key: zidren-v1-function-linux-x64-${{ inputs.zidren-version }}-${{ steps.inputs.outputs.key }}
     - name: Restore Zidren CLI
-      if: steps.backend.outputs.cache-hit != 'true'
+      if: steps.inputs.outputs.kind == 'custom' || steps.backend.outputs.cache-hit != 'true'
       id: cli
       uses: actions/cache@v6
       with:
         path: ~/.zidren-cli/bin
-        key: zidren-v2-cli-linux-x64-${{ inputs.zidren-version }}
+        key: zidren-v1-cli-linux-x64-${{ inputs.zidren-version }}
     - name: Download verified Zidren CLI
-      if: steps.backend.outputs.cache-hit != 'true' && steps.cli.outputs.cache-hit != 'true'
+      if: (steps.inputs.outputs.kind == 'custom' || steps.backend.outputs.cache-hit != 'true') && steps.cli.outputs.cache-hit != 'true'
       shell: bash
       env:
         CLI_VERSION: ${{ inputs.zidren-version }}
@@ -74,6 +79,7 @@ runs:
       shell: bash
       env:
         CACHE_HIT: ${{ steps.backend.outputs.cache-hit }}
+        KIND: ${{ steps.inputs.outputs.kind }}
         CARGO_BUILD_JOBS: '2'
       run: bash "$GITHUB_ACTION_PATH/build.sh"
     - uses: actions/setup-node@v6
