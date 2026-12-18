@@ -30,8 +30,9 @@ jobs:
           persist-credentials: false
       - name: Deploy to Vercel
         id: vercel
-        uses: zidren-lab/deploy-action@v1
+        uses: zidren-lab/deploy-action@79f6af00cd71028258df73c756638d37d93d66d3
         with:
+          zidren-version: '__ZIDREN_VERSION__'
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
           vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
           vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}

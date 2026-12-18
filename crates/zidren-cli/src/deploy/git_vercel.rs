@@ -52,7 +52,9 @@ pub(super) fn init(root: &Path) -> Result<()> {
         fs::create_dir_all(path)?;
     }
     let workflow = root.join(".github/workflows/zidren-vercel.yml");
-    create_config(&workflow, include_str!("vercel-git.yml"))?;
+    let yaml =
+        include_str!("vercel-git.yml").replace("__ZIDREN_VERSION__", env!("CARGO_PKG_VERSION"));
+    create_config(&workflow, &yaml)?;
     let write = || -> Result<()> {
         if exported {
             let mut next = tempfile::NamedTempFile::new_in(root)?;
