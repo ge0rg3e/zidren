@@ -7,7 +7,6 @@ Zidren builds public pages from your `.zidren` and Markdown sources. Add a Rust 
 | Target | Pages | Backend |
 | --- | --- | --- |
 | [Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) | Static HTML and dynamic pages rendered on demand | GitHub builds and caches a Rust executable. Vercel runs it |
-| [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) | Static HTML and dynamic pages rendered on demand | Vercel builds and runs the Rust function |
 | [Static hosting](/docs/deployment/static.md) | Prerendered URLs | No function |
 | [Native server](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md) | Full server rendering and loaders | Zidren's native runtime and services |
 
@@ -55,6 +54,4 @@ Keep handlers self-contained. The adapters include Serde, JSON, routing and the 
 
 ## Build and publish
 
-Run `zidren deploy --target vercel` from the directory containing `zidren.toml`. This creates a local package. Use the [Vercel guide](/docs/serverless/vercel.md) to preview and publish it. The standalone `zidren build --static` command rejects Rust API handlers.
-
-For a handwritten JavaScript API, use `app/serverless.mjs` instead of Rust API routes. This option supports prerendered pages and the regular provider package. The Vercel prebuilt workflow requires a static site or the Rust adapter.
+Run `zidren deploy --target vercel --init --prebuilt` in the directory containing `zidren.toml`. Commit the generated workflow and `vercel.json`. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure GitHub secrets and run **Deploy to Cloud** for preview or production.

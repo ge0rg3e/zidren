@@ -57,16 +57,13 @@ With [memory state](/docs/cache.md#choose-a-driver), the web server runs the wor
 
 ## Serverless deployment
 
-Run one of these commands from the application root. The CLI writes files locally. The provider CLI or the configured workflow publishes them.
+From the directory containing `zidren.toml`, run
 
-| Command | Result |
-| --- | --- |
-| `zidren deploy --target vercel --init --prebuilt` | [Manual GitHub Actions workflow](/docs/serverless/vercel.md#deploy-directly-from-github-actions) and `vercel.json` |
-| `zidren deploy --target vercel --init` | [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) configuration |
-| `zidren deploy --target vercel --prebuilt` | [Build Output](/docs/serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend) in `dist/vercel-prebuilt/.vercel/output/` |
-| `zidren deploy --target vercel` | [Source package](/docs/serverless/vercel.md#publish-a-local-package) in `dist/vercel/` |
+```sh
+zidren deploy --target vercel --init --prebuilt
+```
 
-Use `--rollback` on a local package command to swap the last two exports. See [serverless limitations](/docs/serverless.md#what-changes-on-serverless) for the differences between these targets and a native server.
+This creates `.github/workflows/zidren-vercel.yml` and `vercel.json`. Commit both files to the default branch. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure credentials and run **Deploy to Cloud** in GitHub Actions. Check [serverless limitations](/docs/serverless.md#what-changes-on-serverless) before deploying.
 
 ## Preview and analyze a build
 

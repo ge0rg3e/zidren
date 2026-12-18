@@ -79,7 +79,7 @@ pub fn description(slug: &str, title: &str, group: &str) -> String {
     let text = match slug {
         "realtime" => "Connect WebSockets, broadcast server-sent events and stream HTML responses from a Zidren application.",
         "serverless" => "Deploy dynamic pages, static assets and Rust APIs on Vercel. Check which features require a native server.",
-        "serverless/vercel" => "Deploy Zidren with GitHub Actions, Vercel Git import or a local prebuild. Render dynamic pages and reuse cached Rust executables.",
+        "serverless/vercel" => "Build Zidren on GitHub Actions and deploy the prebuilt output to Vercel. Configure secrets, render dynamic pages and reuse cached Rust executables.",
         "storage/local" => "Save private uploads on local disk, choose a persistent directory and verify file access.",
         "storage/s3" => "Configure a private Amazon S3 bucket and upload documents with Zidren server credentials.",
         "storage/r2" => "Connect Cloudflare R2 using an S3 API token and store resized images with Zidren.",

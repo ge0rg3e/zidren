@@ -5747,12 +5747,7 @@ Choose a target based on where the application runs and whether requests need a 
 
 ## Serverless targets
 
-| Target | Build location | Page rendering |
-| --- | --- | --- |
-| [Vercel via GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) | GitHub runner with a cached executable | Static files and Rust rendering on demand |
-| [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) | Vercel on connected pushes | Static files and Rust rendering on demand |
-
-Use [local prebuilding](/docs/serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend) to prepare Vercel output on your own machine. Compare [feature support](/docs/serverless.md#what-changes-on-serverless) before choosing a provider.
+[Deploy to Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to serve static files and render dynamic pages on demand. GitHub builds the application and uploads the prebuilt output. Review [serverless feature support](/docs/serverless.md#what-changes-on-serverless) before deploying.
 
 ## Build and run
 
@@ -5916,7 +5911,6 @@ Zidren builds public pages from your `.zidren` and Markdown sources. Add a Rust 
 | Target | Pages | Backend |
 | --- | --- | --- |
 | [Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) | Static HTML and dynamic pages rendered on demand | GitHub builds and caches a Rust executable. Vercel runs it |
-| [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) | Static HTML and dynamic pages rendered on demand | Vercel builds and runs the Rust function |
 | [Static hosting](/docs/deployment/static.md) | Prerendered URLs | No function |
 | [Native server](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md) | Full server rendering and loaders | Zidren's native runtime and services |
 
@@ -5964,27 +5958,17 @@ Keep handlers self-contained. The adapters include Serde, JSON, routing and the 
 
 ## Build and publish
 
-Run `zidren deploy --target vercel` from the directory containing `zidren.toml`. This creates a local package. Use the [Vercel guide](/docs/serverless/vercel.md) to preview and publish it. The standalone `zidren build --static` command rejects Rust API handlers.
-
-For a handwritten JavaScript API, use `app/serverless.mjs` instead of Rust API routes. This option supports prerendered pages and the regular provider package. The Vercel prebuilt workflow requires a static site or the Rust adapter.
+Run `zidren deploy --target vercel --init --prebuilt` in the directory containing `zidren.toml`. Commit the generated workflow and `vercel.json`. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure GitHub secrets and run **Deploy to Cloud** for preview or production.
 
 # Vercel
 
-Choose where to build your application. All commands below start in the directory containing `zidren.toml`.
-
-| Workflow | Who builds the app | What publishes it |
-| --- | --- | --- |
-| [GitHub Actions](#deploy-directly-from-github-actions) | A GitHub Linux runner | Run **Deploy to Cloud** for preview or production |
-| [Vercel Git import](#import-a-git-repository-into-vercel) | Vercel | Push to a connected branch |
-| [Local prebuild](#prebuild-locally-and-reuse-the-rust-backend) | Your machine or CI runner | Run `vercel deploy --prebuilt` |
-
-Choose GitHub Actions to keep Rust compilation off Vercel. Vercel still runs the deployed function for API requests and dynamic pages. Check the [serverless feature table](/docs/serverless.md#what-changes-on-serverless) before choosing a target.
+Build your application on a GitHub Actions runner and upload the prebuilt output to Vercel. Vercel serves static files and runs the Rust function for API requests and dynamic pages. Check [serverless feature support](/docs/serverless.md#what-changes-on-serverless) before you start.
 
 ## Deploy directly from GitHub Actions
 
 ### 1. Prepare the project
 
-Create or select a Vercel project. You can leave its Git integration disconnected. In your Zidren project, run
+Create or select a Vercel project. You can leave its Git integration disconnected. From the directory containing `zidren.toml`, run
 
 ```sh
 zidren deploy --target vercel --init --prebuilt
@@ -6129,57 +6113,6 @@ In a prebuilt deployment, existing static files take priority over the dynamic p
 
 Dynamic pages handle `GET` and `HEAD`. Rust JSON endpoints stay under `/api`. The adapter does not execute `server.rs` loaders, middleware or protected native page routes. See the [API example](/docs/serverless.md#rust-api).
 
-## Import a Git repository into Vercel
-
-Use this option for automatic builds on Vercel. Add your pages and Rust handlers first, then run
-
-```sh
-zidren deploy --target vercel --init
-```
-
-1. Commit and push `vercel.json` with the application. For Rust functions include the generated `Cargo.toml` and `api/index.rs`.
-2. In Vercel, choose **Add New → Project** and import the repository.
-3. Set **Root Directory** to the directory containing `zidren.toml`. Choose **Other** for **Framework Preset** and leave command overrides disabled.
-4. Configure environment variables and click **Deploy**.
-
-The generated install command downloads the matching Linux CLI and verifies its checksum. Static projects publish `dist/static/`. Rust projects publish `dist/vercel/public/` and compile a function on Vercel. The GitHub Actions cache does not apply to this workflow.
-
-### If the first deployment doesn't start
-
-If **Deployments** is empty after import, open the **⋯** menu beside the heading and choose **Create Deployment**. Enter the production branch, usually `main`, and confirm. See [manual deployments by branch or commit](https://vercel.com/changelog/manually-create-deployments-by-commit-or-branch-in-the-dashboard).
-
-## Prebuild locally and reuse the Rust backend
-
-For Rust functions, install the Linux x64 target once.
-
-```sh
-rustup target add x86_64-unknown-linux-musl
-```
-
-Linux x64 also needs a musl C compiler such as `musl-tools` on Ubuntu. On other hosts install Zig on your PATH and run `cargo install cargo-zigbuild --locked`. Static-only sites can skip the Rust target setup.
-
-```sh
-zidren deploy --target vercel --prebuilt
-cd dist/vercel-prebuilt
-npx vercel deploy --prebuilt
-```
-
-The Zidren command prepares the package locally. The Vercel command publishes a preview. Link the existing project when prompted. Add `--prod` to the last command to publish to production.
-
-Retain `.zidren/vercel-build/` for a source project or `target/zidren-vercel/` for a standalone Rust export. Cargo checks the inputs and can reuse the executable. Rust builds use two jobs by default. Set `CARGO_BUILD_JOBS=1` to limit parallel work. Share build caches only between trusted builds with compatible toolchains.
-
-## Publish a local package
-
-To let Vercel compile your package, or when using the optional JavaScript adapter, run
-
-```sh
-zidren deploy --target vercel
-cd dist/vercel
-npx vercel dev
-```
-
-Stop the local server and run `npx vercel deploy` for a preview or `npx vercel deploy --prod` for production. The package can contain Rust source and private templates. Publish through the provider CLI and keep only public assets in `public/`.
-
 ## Verify the deployment
 
 1. Visit a static page, then open a dynamic URL directly in a new tab. Use an ID absent from the prerendered paths.
@@ -6188,7 +6121,7 @@ Stop the local server and run `npx vercel deploy` for a preview or `npx vercel d
 
 | Symptom | What to check |
 | --- | --- |
-| A push creates no deployment | The generated GitHub workflow runs manually. Use **Run workflow**. For Vercel Git import, check the project's **Deployments** tab |
+| A push creates no deployment | Commit the workflow to the default branch. Open **Actions → Deploy to Cloud → Run workflow**, then choose the branch and target |
 | The CLI download fails | Check that the selected release includes the Linux x64 musl binary and its matching SHA-256 file |
 | A new ID returns 404 | Check the route directory, the generated rules in `config.json` and whether the Rust function was included |
 | A page ignores the query string | Look for a matching prerendered file in `static/`. Its HTML is shared across requests |
@@ -6197,10 +6130,6 @@ Stop the local server and run `npx vercel deploy` for a preview or `npx vercel d
 | The build cannot find a Zidren crate on crates.io | In a custom manifest, check each Git or local path dependency. For a generated export, keep its bundled crate directories |
 | Public routes work but sign-in fails | Check the deployment environment, database schema, session endpoints and OAuth origin. Preview and production can have different settings |
 | GitHub redirects to an old preview | Check `ZIDREN_AUTH_URL` and the registered callback URL, then redeploy the affected environment |
-
-## Restore a local package
-
-From the application root, use `zidren deploy --target vercel --prebuilt --rollback` for Build Output or `zidren deploy --target vercel --rollback` for a source package. Each command swaps the last two local exports. Publish the restored package separately to change the live deployment.
 
 # CLI reference
 
@@ -6261,16 +6190,13 @@ With [memory state](/docs/cache.md#choose-a-driver), the web server runs the wor
 
 ## Serverless deployment
 
-Run one of these commands from the application root. The CLI writes files locally. The provider CLI or the configured workflow publishes them.
+From the directory containing `zidren.toml`, run
 
-| Command | Result |
-| --- | --- |
-| `zidren deploy --target vercel --init --prebuilt` | [Manual GitHub Actions workflow](/docs/serverless/vercel.md#deploy-directly-from-github-actions) and `vercel.json` |
-| `zidren deploy --target vercel --init` | [Vercel Git import](/docs/serverless/vercel.md#import-a-git-repository-into-vercel) configuration |
-| `zidren deploy --target vercel --prebuilt` | [Build Output](/docs/serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend) in `dist/vercel-prebuilt/.vercel/output/` |
-| `zidren deploy --target vercel` | [Source package](/docs/serverless/vercel.md#publish-a-local-package) in `dist/vercel/` |
+```sh
+zidren deploy --target vercel --init --prebuilt
+```
 
-Use `--rollback` on a local package command to swap the last two exports. See [serverless limitations](/docs/serverless.md#what-changes-on-serverless) for the differences between these targets and a native server.
+This creates `.github/workflows/zidren-vercel.yml` and `vercel.json`. Commit both files to the default branch. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure credentials and run **Deploy to Cloud** in GitHub Actions. Check [serverless limitations](/docs/serverless.md#what-changes-on-serverless) before deploying.
 
 ## Preview and analyze a build
 
