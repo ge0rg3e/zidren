@@ -101,11 +101,15 @@ set -eu
 test "$*" = "deploy --target vercel"
 mkdir -p dist/vercel/public
 cp app/routes/page.zidren dist/vercel/public/index.html
+echo '["/user/[id]"]' > dist/vercel/zidren-pages.json
+echo 'fn build_pages() {}' > dist/vercel/zidren_pages.rs
 STUB
 chmod +x "$cli"
 mkdir -p "$out/functions/api.func"
 echo '{}' > "$out/config.json"
 echo cached > "$out/functions/api.func/executable"
+bash "$action/render.sh"
+tail -n1 "$GITHUB_OUTPUT" | grep -Eq '^digest=[0-9a-f]{64}$'
 KIND=custom CACHE_HIT=true bash "$action/build.sh"
 test "$(cat "$out/static/index.html")" = edited
 test "$(cat "$out/static/lab/index.html")" = lab

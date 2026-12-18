@@ -44,7 +44,7 @@ runs:
         CLI_VERSION: ${{ inputs.zidren-version }}
       run: bash "$GITHUB_ACTION_PATH/inputs.sh"
     - name: Restore standalone Rust function
-      if: steps.inputs.outputs.kind != 'source'
+      if: steps.inputs.outputs.kind == 'export'
       id: backend
       uses: actions/cache@v6
       with:
@@ -65,8 +65,22 @@ runs:
       env:
         CLI_VERSION: ${{ inputs.zidren-version }}
       run: bash "$GITHUB_ACTION_PATH/install.sh"
+    - name: Render pages for the custom backend
+      if: steps.inputs.outputs.kind == 'custom'
+      id: pages
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/render.sh"
+    - name: Restore custom Rust function with matching page templates
+      if: steps.inputs.outputs.kind == 'custom'
+      id: custom
+      uses: actions/cache@v6
+      with:
+        path: |
+          dist/vercel-prebuilt/.vercel/output/functions
+          dist/vercel-prebuilt/.vercel/output/config.json
+        key: zidren-v1-function-linux-x64-${{ inputs.zidren-version }}-${{ steps.inputs.outputs.key }}-${{ steps.pages.outputs.digest }}
     - name: Restore Cargo build files
-      if: steps.backend.outputs.cache-hit != 'true'
+      if: steps.backend.outputs.cache-hit != 'true' && steps.custom.outputs.cache-hit != 'true'
       uses: actions/cache@v6
       with:
         path: |
@@ -78,7 +92,7 @@ runs:
     - name: Prepare Build Output on GitHub
       shell: bash
       env:
-        CACHE_HIT: ${{ steps.backend.outputs.cache-hit }}
+        CACHE_HIT: ${{ steps.backend.outputs.cache-hit == 'true' || steps.custom.outputs.cache-hit == 'true' }}
         KIND: ${{ steps.inputs.outputs.kind }}
         CARGO_BUILD_JOBS: '2'
       run: bash "$GITHUB_ACTION_PATH/build.sh"

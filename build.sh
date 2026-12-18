@@ -2,15 +2,6 @@
 set -euo pipefail
 
 out=dist/vercel-prebuilt/.vercel/output
-if [[ "${KIND:-}" == custom ]]; then
-  "$HOME/.zidren-cli/bin/zidren" deploy --target vercel
-  test -s dist/vercel/public/index.html
-  mv dist/vercel/public public
-  if [[ -d static ]]; then
-    test -z "$(find static -type l -print -quit)"
-    cp -R static/. public/
-  fi
-fi
 if [[ "$CACHE_HIT" == true ]]; then
   test -s "$out/functions/api.func/executable"
   test -f "$out/config.json"
@@ -32,11 +23,18 @@ if [[ "${KIND:-}" == custom || ! -f zidren.toml ]]; then
   cp vercel.json "$backup/vercel.json"
   restore() {
     cp "$backup/vercel.json" vercel.json
+    if [[ -f "$backup/pages" ]]; then rm -f zidren-pages.json; fi
     if [[ -f "$backup/zidren.toml" ]]; then mv "$backup/zidren.toml" .; fi
     rm -rf "$backup"
   }
   trap restore EXIT
   if [[ "${KIND:-}" == custom ]]; then mv zidren.toml "$backup/"; fi
+  if [[ "${KIND:-}" == custom && -f dist/vercel/zidren-pages.json ]]; then
+    test ! -e zidren-pages.json
+    cp dist/vercel/zidren-pages.json zidren-pages.json
+    touch "$backup/pages"
+    export ZIDREN_VERCEL_PAGES="$PWD/dist/vercel/zidren_pages.rs"
+  fi
   jq 'del(.git)' "$backup/vercel.json" > vercel.json
 fi
 "$HOME/.zidren-cli/bin/zidren" deploy --target vercel --prebuilt
