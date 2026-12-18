@@ -7,6 +7,23 @@ trap 'rm -rf "$tmp"' EXIT
 export RUNNER_TEMP="$tmp" GITHUB_OUTPUT="$tmp/output"
 export TOKEN_SET=true TEAM_SET=true PROJECT_SET=true TARGET=preview
 export CLI_VERSION=0.4.6 RUNNER_OS=Linux RUNNER_ARCH=X64
+export HOME="$tmp/home"
+curl() {
+  local asset=zidren-x86_64-unknown-linux-musl
+  local url="https://github.com/zidren-lab/zidren/releases/download/v0.4.6/$asset"
+  case "$4" in
+    "$url.sha256") printf '%s  %s\n' "$(printf binary | sha256sum | cut -c1-64)" "$asset" > "$6" ;;
+    "$url") printf '%s' "${PAYLOAD:-binary}" > "$6" ;;
+    *) return 1 ;;
+  esac
+}
+export -f curl
+bash "$action/install.sh"
+cli="$HOME/.zidren-cli/bin/zidren"
+test "$(cat "$cli")" = binary
+if PAYLOAD=corrupt bash "$action/install.sh"; then exit 1; fi
+test "$(cat "$cli")" = binary
+unset -f curl
 mkdir "$tmp/app"
 cd "$tmp/app"
 git init -q

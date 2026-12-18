@@ -53,13 +53,13 @@ runs:
       uses: actions/cache@v6
       with:
         path: ~/.zidren-cli/bin
-        key: zidren-v1-cli-linux-x64-${{ inputs.zidren-version }}
-    - name: Install Zidren CLI
+        key: zidren-v2-cli-linux-x64-${{ inputs.zidren-version }}
+    - name: Download verified Zidren CLI
       if: steps.backend.outputs.cache-hit != 'true' && steps.cli.outputs.cache-hit != 'true'
       shell: bash
       env:
         CLI_VERSION: ${{ inputs.zidren-version }}
-      run: cargo +stable install zidren --version "=$CLI_VERSION" --locked --root "$HOME/.zidren-cli" --jobs 2
+      run: bash "$GITHUB_ACTION_PATH/install.sh"
     - name: Restore Cargo build files
       if: steps.backend.outputs.cache-hit != 'true'
       uses: actions/cache@v6

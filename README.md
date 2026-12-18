@@ -71,7 +71,7 @@ The three required inputs map to the secrets in the example. `target` accepts `p
 ## Requirements
 
 - Check out the app at the repository root. Use a static Zidren site, Rust API project or standalone Zidren Rust export with its original Vercel rewrites. JavaScript serverless adapters are unsupported.
-- Use a clean Ubuntu x64 runner with rustup. The action installs the musl target and compiler, Node 24 and a pinned Vercel CLI. A cold build compiles the CLI and application with two Cargo jobs.
+- Use a clean Ubuntu x64 runner with rustup. On a cache miss the action downloads the Linux x64 CLI from the selected Zidren release and verifies its SHA-256 checksum. Choose a release with binary assets. A missing or corrupt download stops the job. The action installs the musl target and compiler, Node 24 and a pinned Vercel CLI. A cold Rust application build uses two Cargo jobs.
 - Use trusted refs and protected environments for production. The upload step receives Vercel credentials. Do not expose production secrets to untrusted pull requests or scripts.
 - The [Vercel CLI](https://vercel.com/docs/cli/global-options#token) authenticates from the environment. The action never pulls project secrets into a build. Provide any public build-time values separately.
 
