@@ -19,6 +19,12 @@
 - [Zidren ORM and remote databases](orm.md)
 - [Brand assets](../brand/)
 
+## Serverless deploy
+
+- [Overview and feature limitations](serverless/README.md)
+- [Vercel](serverless/vercel.md)
+- [Cloudflare Workers](serverless/cloudflare.md)
+
 ## Installation
 
 Follow the [quickstart](../README.md#get-started) to install from GitHub. Once the first release is on crates.io, use `cargo install zidren`. For a local checkout, run `cargo install --locked --path crates/zidren-cli` from the repository root. Add `--force` if you want to replace the old `zidren-cli` executable.

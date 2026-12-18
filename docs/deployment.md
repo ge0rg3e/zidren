@@ -72,59 +72,7 @@ A successful rebuild replaces the generated directory and removes stale pages. K
 
 ## Serverless adapters
 
-Choose a target at packaging time. Zidren renders pages using the static generation rules above, including `static.paths`, local interactivity and custom 404 pages. The CLI writes a standalone project locally. Run the provider command from the generated directory with your account credentials.
-
-### Import a Git repository into Vercel
-
-Run this once in the application directory, alongside `zidren.toml`. If you want the optional API below, create `app/serverless.mjs` first.
-
-```sh
-zidren deploy --target vercel --init
-```
-
-1. Commit and push `vercel.json` with your application. For an API, include the generated `api/index.mjs` and your `app/serverless.mjs` too. Keep `dist/` out of Git.
-2. In Vercel, choose **Add New → Project** and import the repository. Set **Root Directory** to the folder containing `zidren.toml`.
-3. Choose **Other** for **Framework Preset**, leave command overrides disabled, add any environment variables and click **Deploy**.
-
-Vercel builds each connected push from source. The generated configuration installs Rust and the matching Zidren CLI from crates.io, runs `zidren build --static` and publishes `dist/static`. Compiling the CLI can take several minutes. Update the version in `installCommand` when upgrading Zidren. The initializer checks static compatibility locally and refuses to replace existing configuration or API files.
-
-### Publish a local package
-
-For a Vercel preview, run
-
-```sh
-zidren deploy --target vercel
-cd dist/vercel
-npx vercel deploy
-```
-
-Select your existing project when prompted. Add `--prod` to the Vercel command to publish to production. For Cloudflare Workers with static assets, start from the Zidren project root and replace `my-site` with your Worker name.
-
-```sh
-zidren deploy --target cloudflare
-cd dist/cloudflare
-npx wrangler deploy --name my-site
-```
-
-### Optional API
-
-Add a self-contained `app/serverless.mjs` to handle `/api` and `/api/*` on both providers. This reserves those paths, so move any conflicting pages or public assets. Omit the file for an assets-only deployment.
-
-```js
-export default async function handle(request, env) {
-  const url = new URL(request.url)
-  if (request.method === "GET" && url.pathname === "/api/hello") {
-    return Response.json({ greeting: env.GREETING || "Hello" })
-  }
-  return new Response("Not found", { status: 404 })
-}
-```
-
-The handler receives a Web Request and returns a Response. Set secrets on the provider. Vercel passes `process.env` and Cloudflare passes the Worker bindings. Zidren copies only this module outside `public/`. Use Web APIs and bundle dependencies into the module beforehand. Test the generated project with `npx vercel dev` or `npx wrangler dev --name my-site`. The native Zidren dev server does not run this module.
-
-Pages are public and rendered at build time. The adapters reject Rust loaders, APIs, middleware, authentication, server actions, realtime bindings, scheduled tasks and jobs. Use native or Docker deployment for these features. Store persistent API data in an external service.
-
-Each successful export replaces the target directory, including local CLI settings. Keep configuration outside it. Run `zidren deploy --target cloudflare --rollback` or `zidren deploy --target vercel --rollback` to swap the two latest local packages, then publish again to update the remote deployment.
+Read the [serverless overview](serverless/README.md) for feature limitations and the shared JavaScript API. Follow the [Vercel](serverless/vercel.md) or [Cloudflare Workers](serverless/cloudflare.md) guide to configure, preview and publish your project.
 
 ## Docker
 
