@@ -1,3 +1,4 @@
+<script src="/install-command.js" type="module" defer></script>
 <header class="sticky top-0 z-30">
   <div class="wrap flex items-center">
     <input class="docs-toggle" id="docs-toggle" type="checkbox" aria-label="Documentation menu" aria-controls="docs-links" />

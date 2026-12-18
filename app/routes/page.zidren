@@ -8,7 +8,7 @@
         <p>Build full-stack apps with authentication, Stripe payments, an ORM, file storage, email and background jobs built in.</p>
         <div class="flex flex-wrap gap-3 items-center">
           <a class="primary" href="/docs/installation">Get started <Arrow /></a>
-          <code class="command flex items-center gap-3"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 4 4-4 4m6 0h6" /></svg> cargo install zidren</code>
+          <code class="command flex items-center gap-3"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 4 4-4 4m6 0h6" /></svg><span id="install-command">curl -fsSL https://zidren.org/install.sh | sh</span></code>
         </div>
       </div>
       <img class="stack" src="/stack.svg" alt="" width="760" height="620" />
