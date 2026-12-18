@@ -72,7 +72,7 @@ A successful rebuild replaces the generated directory and removes stale pages. K
 
 ## Serverless adapters
 
-Read the [serverless overview](serverless/README.md) for feature limitations and the shared JavaScript API. Follow the [Vercel](serverless/vercel.md) or [Cloudflare Workers](serverless/cloudflare.md) guide to configure, preview and publish your project.
+Read the [serverless overview](serverless/README.md) for feature limitations and the shared Rust API. Follow the [Vercel](serverless/vercel.md) or [Cloudflare Workers](serverless/cloudflare.md) guide to configure, preview and publish your project.
 
 ## Docker
 

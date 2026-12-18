@@ -1,6 +1,6 @@
-# Deploy to Cloudflare Workers
+# Cloudflare
 
-Review [serverless limitations](README.md#what-changes-on-serverless) first. This adapter packages static assets for Cloudflare Workers. Add the [optional API](README.md#optional-api) before packaging to serve requests under `/api` with a Worker.
+Zidren compiles [Rust API routes](README.md#rust-api) to WebAssembly and generates the Worker entry point. The first build uses rustup to install `wasm32-unknown-unknown` if needed. Review the [serverless limitations](README.md#what-changes-on-serverless) before deployment.
 
 ## Build and preview
 
@@ -14,7 +14,7 @@ npx wrangler dev --name my-site
 
 Open the local URL printed by Wrangler. Check a nested page and a missing URL. If you added the example handler, visit `/api/hello` too.
 
-The package contains `wrangler.toml` and the rendered site in `public/`. When the API is enabled, `worker.mjs` forwards `/api` and `/api/*` to your handler and uses the `ASSETS` binding for other paths. The handler receives Worker bindings as `env`. Configure secrets on Cloudflare.
+The package contains `wrangler.toml` and the rendered site in `public/`. When the API is enabled, `worker.mjs` forwards `/api` and `/api/*` to the compiled Rust module and uses the `ASSETS` binding for other paths. The JavaScript bridge handles the HTTP request and the Rust module handles routing and JSON validation.
 
 ## Publish
 

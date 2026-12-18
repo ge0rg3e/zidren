@@ -84,7 +84,7 @@ See the [accounts example](examples/auth) for registration and recovery. In Stud
 - `zidren check` validates the project. Use `zidren test` to run [integration tests](docs/testing.md).
 - `zidren build` bundles the server and optimized assets in one executable under `dist/`.
 - `zidren build --static` exports sites that don't require a backend to `dist/static/`.
-- `zidren deploy --target vercel` and `zidren deploy --target cloudflare` package prerendered pages and an optional [serverless API](docs/serverless/README.md#optional-api).
+- `zidren deploy --target vercel` and `zidren deploy --target cloudflare` package prerendered pages and an optional [serverless API](docs/serverless/README.md#rust-api).
 - `zidren deploy --target vercel --init` configures [automatic builds from Git](docs/serverless/vercel.md#import-a-git-repository-into-vercel).
 
 Read the [deployment guide](docs/deployment.md) for database migrations and Docker builds.
