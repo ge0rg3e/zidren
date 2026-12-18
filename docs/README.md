@@ -33,10 +33,12 @@
 - [Local prebuild](serverless/vercel.md#prebuild-locally-and-reuse-the-rust-backend)
 - [Dynamic pages and request parameters](serverless/vercel.md#dynamic-pages)
 - [When Rust recompiles](serverless/vercel.md#when-rust-recompiles)
+- [Custom Rust backends and authentication](serverless/vercel.md#custom-rust-backend)
+- [API latency and HTTP caching](serverless/vercel.md#api-latency-and-caching)
 
 ## Installation
 
-Follow the [quickstart](../README.md#try-a-working-app) to install a prebuilt CLI. The installers verify SHA-256 and replace `zidren` in Cargo's bin directory. Set `ZIDREN_VERSION` to an exact version without the leading `v` to pin a release. Rerun the installer for binary updates.
+Follow the [quickstart](../README.md#try-a-working-app) to install a prebuilt CLI. The installers verify SHA-256 and replace `zidren` in Cargo's bin directory. Set `ZIDREN_VERSION` to an exact version without the leading `v` to pin a release. Run `zidren upgrade --cli` to install the latest release.
 
 ## Development server
 
@@ -52,20 +54,9 @@ Run `zidren upgrade --dry-run` inside the application to validate templates and 
 
 The last configuration backup lives in `.zidren/upgrade.toml`. Use `zidren upgrade --rollback` before editing the upgraded file. Rollback restores only the configuration. Database migrations and CLI installation are separate operations.
 
-Use `zidren upgrade --cli --check` to check GitHub Releases. Run `zidren upgrade --cli` to download and verify the binary for your platform. Use `--version X.Y.Z` to select a release. The CLI refuses downgrades.
+Use `zidren upgrade --cli --check` to compare with the latest GitHub Release without installing it. A pending upgrade returns a nonzero exit status. Run `zidren upgrade --cli` to download and verify the binary for your platform. Use `--version X.Y.Z` to select a release. The CLI refuses downgrades.
 
 Maintainers can follow the [release guide](releases.md) to verify and publish CLI binaries.
-
-### Upgrading from 0.2
-
-For an unversioned 0.2 project use `zidren upgrade --from 0.2.0` to preserve native navigation unless you already chose a navigation setting. Without `--from`, unversioned projects keep the current defaults.
-
-Reinstall the CLI from this checkout and verify that `zidren --version` prints `zidren 0.4.8`. Restart the dev server and rebuild standalone apps. For apps using authentication, run the new binary's `migrate` command before serving requests.
-
-- Hybrid and client pages use [client navigation](components.md#client-side-navigation) by default. Set `navigation = false` in `zidren.toml` to keep native links and GET forms.
-- Remove the standalone `zidren-auth-client` dependency. Use [built-in authentication](auth.md) through `auth.session`, `auth.providers`, form actions and `ctx.auth()` in Rust.
-- For Rust integrations matching runtime operations exhaustively, handle `Op::Poll(name, interval_ms)` immediately after its resource declaration.
-- For Rust integrations that construct runtime operations directly, replace tuple `Op::Each` and `Op::KeyedEach` with `Op::Each { list, name, index: None, key, body, empty: vec![] }`. Use `None` for positional lists or `Some((site, expr))` for keyed lists. Existing template loops keep their syntax.
 
 ## Deploy an application
 

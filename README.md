@@ -39,6 +39,8 @@ On Windows x64, run this in PowerShell
 irm https://zidren.org/install.ps1 | iex
 ```
 
+Run `zidren upgrade --cli --check` to check GitHub Releases and `zidren upgrade --cli` to install a newer binary. See [CLI and project upgrades](docs/README.md#upgrade-a-project).
+
 Start with the Studio template. It includes a task manager, user accounts, a JSON API and SQLite migrations.
 
 ```sh
