@@ -5921,7 +5921,9 @@ Deploy once and open `/user/42` or `/user/123`. The function renders new IDs at 
 
 The parameter comes from the URL. It does not establish that a user exists or authorize access to private data. Use an authenticated API for those checks. This adapter does not run `server.rs` loaders or middleware. The JavaScript adapter and static-only builds still need concrete URLs.
 
-Rebuild when the page template changes. For an existing Git import, refresh the generated Rust entry point, dependencies and rewrites before using dynamic pages. CLI 0.4.6 from crates.io predates this feature.
+With the prebuilt action, a deploy regenerates HTML, the private template bundle and route rules. The Rust function loads the bundle once per instance. Changing text, CSS, components, dynamic templates or UI routes reuses an existing cached executable. The first function build, a cache miss, changes to Rust handlers or changes to Cargo dependencies require compilation. A static-only site needs its first function when you add a dynamic route.
+
+Keep `zidren-templates.json` inside the function package and outside `public/`. Use the matching CLI and action versions. For an existing Git import, refresh the generated Rust entry point, dependencies and rewrites before using dynamic pages. CLI 0.4.6 from crates.io predates this feature.
 
 ## Import a Git repository into Vercel
 
