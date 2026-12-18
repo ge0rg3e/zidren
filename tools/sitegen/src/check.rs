@@ -414,9 +414,12 @@ pub fn run(root_dir: &Path, root_url: &str) -> Result<(), String> {
                 && !head.contains("<meta name=\"description\" content=\"\""),
             format!("{path}: missing description"),
         )?;
+        // The shared layout loads one platform-specific installer hint.
+        let installer = r#"<script src="/install-command.js" type="module" defer></script>"#;
+        let remaining = html.replacen(installer, "", 1);
         ensure(
-            !html.contains("<script") && !html.contains("javascript:"),
-            format!("{path}: page still contains JavaScript"),
+            !remaining.contains("<script") && !html.contains("javascript:"),
+            format!("{path}: unexpected JavaScript outside the CLI installer helper"),
         )?;
         if path.starts_with("/docs") {
             let raw = if path == "/docs" {
@@ -543,7 +546,7 @@ pub fn run(root_dir: &Path, root_url: &str) -> Result<(), String> {
     )?;
 
     println!(
-        "{} pages, {} Markdown files, {} indexed sections, zero-JS pages and all internal links OK",
+        "{} pages, {} Markdown files, {} indexed sections, script checks and all internal links OK",
         pages.len(),
         sources.len(),
         index.len()
