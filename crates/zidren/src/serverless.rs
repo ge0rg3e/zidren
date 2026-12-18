@@ -1,0 +1,156 @@
+use crate::project::{files, public_route, relative};
+use anyhow::{Context, Result, ensure};
+use std::{fmt::Write, fs, path::Path, process::Command};
+
+const TARGET: &str = "wasm32-unknown-unknown";
+
+/// Render pages separately from the stateless Rust API. No source goes in public/.
+pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bool> {
+    let public = &dir.join("public");
+    let routes = root.join("app/routes");
+    let handlers: Vec<_> = files(&routes)?
+        .into_iter()
+        .filter(|p| p.ends_with("api.rs"))
+        .collect();
+    if handlers.is_empty() {
+        crate::export_static(root, public)?;
+        return Ok(false);
+    }
+    ensure!(
+        !root.join("app/serverless.mjs").try_exists()?,
+        "Choose Rust api.rs routes or app/serverless.mjs, not both"
+    );
+    crate::ssg::export_pages(root, public, true)?;
+    ensure!(
+        !public.join("api").try_exists()?,
+        "Rust serverless routes reserve /api"
+    );
+    let mut source = include_str!("serverless/runtime.rs").to_owned();
+    let mut arms = String::new();
+    let mut patterns = Vec::new();
+    for (index, path) in handlers.iter().enumerate() {
+        let route = public_route(&relative(&routes, path.parent().unwrap())?)?;
+        ensure!(
+            route == "/api" || route.starts_with("/api/"),
+            "Move {} under app/routes/api for serverless deployment",
+            path.display()
+        );
+        let module = syn::parse_file(&fs::read_to_string(path)?)?;
+        let methods = dispatch(&module, index).with_context(|| path.display().to_string())?;
+        let module_path = if cloudflare {
+            path.canonicalize()?.to_string_lossy().into_owned()
+        } else {
+            let relative = path.strip_prefix(root)?;
+            let dest = dir.join(relative);
+            fs::create_dir_all(dest.parent().unwrap())?;
+            fs::copy(path, dest)?;
+            format!("../{}", relative.to_string_lossy().replace('\\', "/"))
+        };
+        writeln!(source, "#[path = {:?}] mod page{index};", module_path)?;
+        writeln!(
+            arms,
+            "{route:?} => match method {{ {methods} _ => Err(Error::Method) }},"
+        )?;
+        patterns.push(route);
+    }
+    patterns.sort_by(|a, b| zidren_router::priority(a).cmp(&zidren_router::priority(b)));
+    source = source
+        .replace("/* routes */", &format!("{patterns:?}"))
+        .replace("/* methods */", &arms);
+    if !cloudflare {
+        fs::create_dir(dir.join("api"))?;
+        source.push_str(include_str!("serverless/vercel.rs"));
+        fs::write(dir.join("api/index.rs"), source)?;
+        fs::write(
+            dir.join("Cargo.toml"),
+            include_str!("serverless/vercel.toml").replace("{version}", env!("CARGO_PKG_VERSION")),
+        )?;
+        return Ok(true);
+    }
+    source.push_str(include_str!("serverless/worker.rs"));
+    let wasm = dir.join("api.wasm");
+    let staging = tempfile::tempdir()?;
+    let dir = staging.path();
+    fs::write(dir.join("lib.rs"), source)?;
+    fs::write(
+        dir.join("Cargo.toml"),
+        include_str!("serverless/manifest.toml").replace("{version}", env!("CARGO_PKG_VERSION")),
+    )?;
+    let target = root.canonicalize()?.join(".zidren/wasm-target");
+    if let Ok(installed) = Command::new("rustup")
+        .args(["target", "list", "--installed"])
+        .output()
+        && installed.status.success()
+        && !String::from_utf8_lossy(&installed.stdout)
+            .lines()
+            .any(|line| line == TARGET)
+    {
+        ensure!(
+            Command::new("rustup")
+                .args(["target", "add", TARGET])
+                .status()?
+                .success(),
+            "Failed to install {TARGET}"
+        );
+    }
+    let status = Command::new("cargo")
+        .current_dir(dir)
+        .args(["build", "--release", "--target", TARGET, "--target-dir"])
+        .arg(&target)
+        .status()
+        .context("Start Cargo to compile the serverless API")?;
+    ensure!(
+        status.success(),
+        "Cannot compile Rust API. Install the target with rustup target add {TARGET} and check the handlers for native-only services."
+    );
+    fs::copy(target.join(TARGET).join("release/zidren_api.wasm"), wasm)?;
+    Ok(true)
+}
+
+fn dispatch(module: &syn::File, index: usize) -> Result<String> {
+    let mut methods = String::new();
+    for item in &module.items {
+        let syn::Item::Fn(function) = item else {
+            continue;
+        };
+        if !matches!(function.vis, syn::Visibility::Public(_)) {
+            continue;
+        }
+        let name = function.sig.ident.to_string();
+        let mut args = String::new();
+        let verb = match name.as_str() {
+            "get" | "delete" => name.to_uppercase(),
+            "post" | "put" | "patch" => {
+                args.push_str(", decode(body)?");
+                name.to_uppercase()
+            }
+            "call" => {
+                let fields =
+                    zidren_compiler::server_arguments(module)?.context("Invalid call signature")?;
+                let count = fields.len();
+                write!(
+                    methods,
+                    "\"POST\" => {{ let mut fields: serde_json::Map<String,Data> = decode(body)?; if fields.len() != {count} {{return Err(bad_fields())}}"
+                )?;
+                for (field, _) in fields {
+                    write!(
+                        args,
+                        ", serde_json::from_value(fields.remove({field:?}).ok_or_else(bad_fields)?).map_err(|_| bad_fields())?"
+                    )?;
+                }
+                writeln!(methods, "encode(page{index}::call(ctx{args})?) }},")?;
+                continue;
+            }
+            "stream" | "websocket" | "sse" | "webhook" => {
+                anyhow::bail!("{name} requires a native server")
+            }
+            _ => continue,
+        };
+        writeln!(
+            methods,
+            "{verb:?} => encode(page{index}::{name}(ctx{args})?),"
+        )?;
+    }
+    ensure!(!methods.is_empty(), "Expected a public JSON API handler");
+    Ok(methods)
+}

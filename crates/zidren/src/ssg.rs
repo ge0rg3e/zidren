@@ -130,11 +130,12 @@ fn paths(site: &Site, configured: Vec<String>) -> Result<BTreeSet<String>> {
 }
 
 // Only inspect components reachable from exported pages and their layouts.
-fn needs_server(site: &Site, name: &str) -> bool {
+fn needs_server(site: &Site, name: &str, api: bool) -> bool {
     optimize::uses(&site.templates[name], |op| match op {
         Op::Attr(key, _) => key == "data-zidren-action",
-        Op::Resource(_, _, true, _) | Op::Live(..) => true,
-        Op::Component(child, ..) => needs_server(site, child),
+        Op::Resource(_, path, true, _) => !api || !(path == "/api" || path.starts_with("/api/")),
+        Op::Live(..) => true,
+        Op::Component(child, ..) => needs_server(site, child, api),
         _ => false,
     })
 }
@@ -203,10 +204,10 @@ fn render(
     write(dir, &output, html.as_bytes())
 }
 
-fn prepare(root: &Path) -> Result<Site> {
+fn prepare(root: &Path, api: bool) -> Result<Site> {
     for path in files(&root.join("app/routes"))? {
         ensure!(
-            !path.ends_with("server.rs") && !path.ends_with("api.rs"),
+            !path.ends_with("server.rs") && (api || !path.ends_with("api.rs")),
             "{} needs a running server. Use zidren build",
             path.display()
         );
@@ -218,6 +219,10 @@ fn prepare(root: &Path) -> Result<Site> {
         );
     }
     let mut site = load(root)?;
+    if api {
+        site.routes
+            .retain(|route| site.templates.contains_key(route));
+    }
     ensure!(
         site.auth_routes.is_empty(),
         "Authentication requires a running server. Use zidren build"
@@ -225,8 +230,8 @@ fn prepare(root: &Path) -> Result<Site> {
     for (route, layouts) in &site.layouts {
         if route != "500" {
             ensure!(
-                !needs_server(&site, route)
-                    && !layouts.iter().any(|name| needs_server(&site, name)),
+                !needs_server(&site, route, api)
+                    && !layouts.iter().any(|name| needs_server(&site, name, api)),
                 "Server actions or realtime bindings on {route} require a running server. Use zidren build"
             );
         }
@@ -264,7 +269,11 @@ pub fn build_static(root: &Path) -> Result<PathBuf> {
 
 /// Render public files into a new directory inside a deployment staging area.
 pub fn export_static(root: &Path, dir: &Path) -> Result<()> {
-    let mut site = prepare(root)?;
+    export_pages(root, dir, false)
+}
+
+pub(super) fn export_pages(root: &Path, dir: &Path, api: bool) -> Result<()> {
+    let mut site = prepare(root, api)?;
     let config = config(root)?;
     let settings = config.static_site;
     let pages = paths(&site, settings.paths)?;

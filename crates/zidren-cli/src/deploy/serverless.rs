@@ -17,16 +17,26 @@ pub(super) fn check_managed(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn render(root: &Path, public: &Path) -> Result<bool> {
-    zidren::export_static(root, public)?;
-    let api = root.join("app/serverless.mjs").try_exists()?;
-    if api {
+#[derive(Clone, Copy, PartialEq)]
+enum Api {
+    Static,
+    Javascript,
+    Rust,
+}
+
+fn render(root: &Path, dir: &Path, target: Target) -> Result<Api> {
+    let public = dir.join("public");
+    if zidren::export_serverless(root, dir, matches!(target, Target::Cloudflare))? {
+        return Ok(Api::Rust);
+    }
+    if root.join("app/serverless.mjs").try_exists()? {
         ensure!(
             !public.join("api").try_exists()?,
             "app/serverless.mjs reserves /api and /api/* for serverless requests"
         );
+        return Ok(Api::Javascript);
     }
-    Ok(api)
+    Ok(Api::Static)
 }
 
 fn create_config(path: &Path, contents: &str) -> Result<()> {
@@ -45,45 +55,73 @@ pub(super) fn init_vercel(root: &Path) -> Result<()> {
     let config = root.join("vercel.json");
     ensure!(!config.try_exists()?, "vercel.json already exists");
     let staging = tempfile::tempdir()?;
-    let api = render(root, &staging.path().join("public"))?;
+    let api = render(root, staging.path(), Target::Vercel)?;
     let version = env!("CARGO_PKG_VERSION");
     let settings = vercel_config(
         json!({
             "framework": null,
             "installCommand": format!("curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path && $HOME/.cargo/bin/cargo install zidren --version ={version} --locked --debug"),
-            "buildCommand": "$HOME/.cargo/bin/zidren build --static",
-            "outputDirectory": "dist/static"
+            "buildCommand": if api == Api::Rust {
+                "$HOME/.cargo/bin/zidren deploy --target vercel"
+            } else { "$HOME/.cargo/bin/zidren build --static" },
+            "outputDirectory": if api == Api::Rust { "dist/vercel/public" } else { "dist/static" }
         }),
         api,
     )?;
-    let entry = root.join("api/index.mjs");
-    if api {
-        let directory = root.join("api");
-        ensure!(
-            !directory.is_symlink(),
-            "Refusing to write through an api symlink"
-        );
-        fs::create_dir_all(&directory)?;
-        let wrapper =
-            include_str!("vercel.mjs").replace("../serverless.mjs", "../app/serverless.mjs");
-        create_config(&entry, &wrapper)?;
-    }
-    if let Err(error) = create_config(&config, &settings) {
-        if api {
-            fs::remove_file(entry)?;
+    let mut created = Vec::new();
+    let mut install = |name: &str, data: &str| -> Result<()> {
+        let path = root.join(name);
+        create_config(&path, data)?;
+        created.push(path);
+        Ok(())
+    };
+    let result = (|| -> Result<()> {
+        if api != Api::Static {
+            let directory = root.join("api");
+            ensure!(
+                !directory.is_symlink(),
+                "Refusing to write through an api symlink"
+            );
+            fs::create_dir_all(&directory)?;
+            if api == Api::Rust {
+                install(
+                    "Cargo.toml",
+                    &fs::read_to_string(staging.path().join("Cargo.toml"))?,
+                )?;
+                install(
+                    "api/index.rs",
+                    "include!(\"../dist/vercel/api/index.rs\");\n",
+                )?;
+            } else {
+                let wrapper = include_str!("vercel.mjs")
+                    .replace("../serverless.mjs", "../app/serverless.mjs");
+                install("api/index.mjs", &wrapper)?;
+            }
+        }
+        install("vercel.json", &settings)
+    })();
+    if let Err(error) = result {
+        for file in created {
+            fs::remove_file(file)?;
         }
         return Err(error);
     }
     println!("Commit vercel.json and import the project on Vercel with Framework Preset Other.");
-    if api {
+    if api == Api::Rust {
+        println!("Include Cargo.toml, api/index.rs and your Rust routes in the commit.");
+    } else if api == Api::Javascript {
         println!("Include api/index.mjs and app/serverless.mjs in the commit.");
     }
     Ok(())
 }
 
-fn vercel_config(mut settings: Value, api: bool) -> Result<String> {
-    if api {
-        settings["rewrites"] = json!([{ "source": "/api/:path*", "destination": "/api" }]);
+fn vercel_config(mut settings: Value, api: Api) -> Result<String> {
+    if api != Api::Static {
+        let mut rewrites = vec![json!({ "source": "/api/:path*", "destination": "/api" })];
+        if api == Api::Rust {
+            rewrites.push(json!({"source": "/_zidren/csrf", "destination": "/api"}));
+        }
+        settings["rewrites"] = Value::Array(rewrites);
     }
     Ok(serde_json::to_string_pretty(&settings)? + "\n")
 }
@@ -91,14 +129,14 @@ fn vercel_config(mut settings: Value, api: bool) -> Result<String> {
 pub(super) fn package(root: &Path, dir: &Path, target: Target) -> Result<&'static str> {
     fs::create_dir(dir)?;
     let public = dir.join("public");
-    let api = render(root, &public)?;
-    if api {
+    let api = render(root, dir, target)?;
+    if api == Api::Javascript {
         fs::copy(root.join("app/serverless.mjs"), dir.join("serverless.mjs"))?;
     }
     fs::write(dir.join(MARKER), SIGNATURE)?;
     match target {
         Target::Vercel => {
-            if api {
+            if api == Api::Javascript {
                 fs::create_dir(dir.join("api"))?;
                 fs::write(dir.join("api/index.mjs"), include_str!("vercel.mjs"))?;
             }
@@ -108,8 +146,13 @@ pub(super) fn package(root: &Path, dir: &Path, target: Target) -> Result<&'stati
         }
         Target::Cloudflare => {
             let mut config = String::from("compatibility_date = \"2025-09-01\"\n");
-            if api {
-                fs::write(dir.join("worker.mjs"), include_str!("worker.mjs"))?;
+            if api != Api::Static {
+                let worker = if api == Api::Rust {
+                    include_str!("wasm.mjs")
+                } else {
+                    include_str!("worker.mjs")
+                };
+                fs::write(dir.join("worker.mjs"), worker)?;
                 config.push_str("main = \"worker.mjs\"\n");
             }
             config.push_str(
@@ -118,9 +161,14 @@ pub(super) fn package(root: &Path, dir: &Path, target: Target) -> Result<&'stati
             if public.join("404.html").is_file() {
                 config.push_str("not_found_handling = \"404-page\"\n");
             }
-            if api {
-                config
-                    .push_str("binding = \"ASSETS\"\nrun_worker_first = [\"/api\", \"/api/*\"]\n");
+            if api != Api::Static {
+                let mut paths = vec!["/api", "/api/*"];
+                if api == Api::Rust {
+                    paths.push("/_zidren/csrf");
+                }
+                config.push_str(&format!(
+                    "binding = \"ASSETS\"\nrun_worker_first = {paths:?}\n"
+                ));
             }
             fs::write(dir.join("wrangler.toml"), config)?;
             Ok("npx wrangler deploy --name <worker-name>")

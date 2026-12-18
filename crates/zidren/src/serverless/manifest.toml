@@ -1,0 +1,20 @@
+[workspace]
+
+[package]
+name = "zidren-api"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zidren-router = "={version}"
+zidren-runtime = "={version}"
+
+[profile.release]
+opt-level = "s"
+strip = true

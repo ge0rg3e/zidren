@@ -108,7 +108,7 @@ pub(crate) fn files(root: &Path) -> Result<Vec<PathBuf>> {
     }
     Ok(list)
 }
-fn relative(base: &Path, path: &Path) -> Result<String> {
+pub(crate) fn relative(base: &Path, path: &Path) -> Result<String> {
     Ok(path
         .strip_prefix(base)?
         .to_str()

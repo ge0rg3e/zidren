@@ -12,6 +12,54 @@ fn deploy(root: &Path, args: &[&str], ok: bool) {
 }
 
 #[test]
+fn rust_routes_generate_a_native_vercel_function_and_git_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("app/routes/api/estimate")).unwrap();
+    fs::write(root.join("zidren.toml"), "name='Test'").unwrap();
+    fs::write(
+        root.join("app/routes/page.zidren"),
+        r#"<script>
+  let mut seats = 3
+  let quote = server("/api/estimate")
+</script>
+<button onclick={() => quote.call(seats)}>Get quote</button>"#,
+    )
+    .unwrap();
+    let route = "app/routes/api/estimate/api.rs";
+    fs::write(
+        root.join(route),
+        include_str!("../../../examples/launch/app/routes/api/estimate/api.rs"),
+    )
+    .unwrap();
+    let args = ["--target", "vercel"];
+    deploy(root, &args, true);
+    let project = root.join("dist/vercel");
+    assert!(project.join("public/index.html").is_file());
+    assert!(project.join(route).is_file());
+    assert!(!project.join("public/api").exists());
+    assert!(!project.join("serverless.mjs").exists());
+    let function = fs::read_to_string(project.join("api/index.rs")).unwrap();
+    assert!(function.contains("vercel_runtime"));
+    assert!(function.contains("page0::call"));
+    let init = ["--target", "vercel", "--init"];
+    deploy(root, &init, true);
+    assert!(root.join("Cargo.toml").is_file());
+    assert!(root.join("api/index.rs").is_file());
+    assert!(
+        fs::read_to_string(root.join("vercel.json"))
+            .unwrap()
+            .contains("/_zidren/csrf")
+    );
+    fs::write(root.join("app/serverless.mjs"), "").unwrap();
+    deploy(root, &args, false);
+    assert_eq!(
+        fs::read_to_string(project.join("api/index.rs")).unwrap(),
+        function
+    );
+}
+
+#[test]
 fn vercel_git_import_builds_from_source_and_protects_existing_files() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
