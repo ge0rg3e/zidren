@@ -115,13 +115,23 @@ For these development features, use the [CLI from a source checkout](/docs/insta
 
 # Installation
 
-Install stable Rust, Cargo and your platform's native build tools.
+Install stable Rust, Cargo and your platform's native build tools to compile Rust applications.
 
 ## Install the CLI
 
+For [releases with prebuilt binaries](https://github.com/zidren-lab/zidren/releases), the installer checks SHA-256 and replaces the Zidren executable in Cargo's bin directory. On Linux and macOS (x64 or ARM64), run
+
 ```sh
-cargo install zidren
+curl -fsSL https://zidren.org/install.sh | sh
 ```
+
+On Windows x64, open PowerShell and run
+
+```powershell
+irm https://zidren.org/install.ps1 | iex
+```
+
+Rerun the installer to update. To pin a release, set `ZIDREN_VERSION` without the leading `v`. If binaries are unavailable, build from source with `cargo install zidren --locked`.
 
 Run `zidren doctor` to check your setup. If your shell cannot find `zidren`, check that Cargo's bin directory is on your PATH.
 
