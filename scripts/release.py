@@ -26,7 +26,7 @@ def stage(dest):
     version = manifest["workspace"]["package"]["version"]
     paths = subprocess.check_output(
         ["git", "ls-files", "-z", "Cargo.toml", "Cargo.lock", "crates",
-         "templates/minimal", "examples/studio", "examples/playground/app/components",
+         "templates/minimal", "examples/studio",
          "examples/mail/app/emails/welcome.zidren"], cwd=ROOT
     ).decode().split("\0")
     cli = dest / "crates/zidren-cli"

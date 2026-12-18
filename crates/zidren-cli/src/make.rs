@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use clap::Subcommand;
 use std::{
     fs::{self, File},
@@ -38,22 +38,6 @@ pub enum Make {
     },
 }
 
-#[derive(Subcommand)]
-pub enum Ui {
-    /// Show the available component names.
-    List,
-    /// Copy the components into app/components.
-    Add {
-        #[arg(required = true)]
-        names: Vec<String>,
-    },
-}
-
-macro_rules! kit {
-    ($($name:literal),+)=>{&[$(($name,include_str!(concat!("../../../examples/playground/app/components/",$name,".zidren")))),+]}
-}
-const KIT: &[(&str, &str)] = kit!["Button", "Panel", "Field", "Alert", "Switch", "Disclosure"];
-
 fn write(root: &Path, path: &Path, source: &str) -> Result<()> {
     let parent = path.parent().unwrap();
     let mut dir = root.to_owned();
@@ -75,33 +59,6 @@ fn write(root: &Path, path: &Path, source: &str) -> Result<()> {
     })?;
     file.write_all(source.as_bytes())?;
     println!("Created {}", path.strip_prefix(root)?.display());
-    Ok(())
-}
-
-pub fn ui(root: &Path, command: Ui) -> Result<()> {
-    match command {
-        Ui::List => {
-            for (name, _) in KIT {
-                println!("{name}")
-            }
-        }
-        Ui::Add { names } => {
-            zidren::config(root)?;
-            let mut selected = std::collections::BTreeMap::new();
-            for name in names {
-                let Some((name, source)) = KIT.iter().find(|(k, _)| k.eq_ignore_ascii_case(&name))
-                else {
-                    bail!("Unknown component '{name}'. Run zidren ui list.")
-                };
-                let path = root.join("app/components").join(format!("{name}.zidren"));
-                ensure!(!path.exists(), "{} already exists", path.display());
-                selected.insert(path, *source);
-            }
-            for (file, source) in selected {
-                write(root, &file, source)?
-            }
-        }
-    }
     Ok(())
 }
 

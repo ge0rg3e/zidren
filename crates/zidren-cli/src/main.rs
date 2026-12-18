@@ -90,11 +90,6 @@ enum Action {
         #[command(subcommand)]
         command: make::Make,
     },
-    /// List or copy editable UI components.
-    Ui {
-        #[command(subcommand)]
-        command: make::Ui,
-    },
     /// Manage local storage and the application ORM.
     Db {
         #[command(subcommand)]
@@ -320,7 +315,6 @@ async fn run(root: PathBuf, command: Action) -> Result<()> {
         Action::Analyze { dir } => tools::analyze(&dir)?,
         Action::Plugin { name, args } => tools::plugin(&name, &args, false)?,
         Action::Make { command } => make::make(&root, command)?,
-        Action::Ui { command } => make::ui(&root, command)?,
         Action::Schedule { command } => {
             ensure!(
                 root.join("app/schedule.rs").is_file(),

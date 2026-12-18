@@ -478,7 +478,6 @@ fn generators_create_editable_files_without_overwriting() {
         ["make", "component", "Avatar"],
         ["make", "migration", "posts"],
         ["make", "migration", "comments"],
-        ["ui", "add", "Panel"],
     ] {
         assert!(run(root, &args).status.success(), "{args:?}");
     }
@@ -490,8 +489,8 @@ fn generators_create_editable_files_without_overwriting() {
     assert!(run(root, &["check"]).status.success());
     assert!(!run(root, &["make", "page", "../escape"]).status.success());
     assert!(!run(root, &["make", "page", "posts/[id]"]).status.success());
-    assert!(!run(root, &["ui", "add", "Alert", "Panel"]).status.success());
-    assert!(!root.join("app/components/Alert.zidren").exists());
+    assert!(root.join("app/components/Avatar.zidren").is_file());
+    assert!(!run(root, &["make", "component", "Avatar"]).status.success());
     assert!(
         run(root, &["make", "server", "posts/[id]"])
             .status

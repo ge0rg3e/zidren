@@ -19,7 +19,7 @@
 <main>
   <a href="/">← All examples</a>
   <h1>Interface kit</h1>
-  <p>Copy editable components into your project with <code>zidren ui add Switch Field Panel</code>.</p>
+  <p>Edit the components in <code>app/components</code> to customize this page.</p>
   <div class="grid">
     <Panel title="Notifications">
       <output slot="status" class="badge" class:enabled={all}>
