@@ -100,13 +100,46 @@ fn vercel_renders_unknown_parameters_without_an_api_or_static_paths() {
     assert!(function.contains("zidren_page(method"));
     assert!(export.join("zidren_pages.rs").is_file());
     assert!(!export.join("public/user").exists());
-    assert!(
-        fs::read_to_string(export.join("Cargo.toml"))
-            .unwrap()
-            .contains("zidren-server")
-    );
+    for name in ["zidren-router", "zidren-runtime", "zidren-server"] {
+        assert!(export.join(name).join("src/lib.rs").is_file());
+        assert!(!export.join("public").join(name).exists());
+    }
     deploy(root, &["--target", "vercel", "--init"], true);
     for path in [root, export.as_path()] {
+        let metadata = Command::new("cargo")
+            .current_dir(path)
+            .args([
+                "metadata",
+                "--offline",
+                "--no-deps",
+                "--format-version",
+                "1",
+            ])
+            .output()
+            .unwrap();
+        assert!(metadata.status.success(), "{metadata:?}");
+        let manifest: serde_json::Value = serde_json::from_slice(&metadata.stdout).unwrap();
+        let app = manifest["packages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|package| package["name"] == "zidren-vercel")
+            .unwrap();
+        for name in ["zidren-router", "zidren-runtime", "zidren-server"] {
+            let dep = app["dependencies"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|dep| dep["name"] == name)
+                .unwrap();
+            assert!(dep["source"].is_null());
+            assert_eq!(
+                Path::new(dep["path"].as_str().unwrap())
+                    .canonicalize()
+                    .unwrap(),
+                export.join(name).canonicalize().unwrap()
+            );
+        }
         let config: serde_json::Value =
             serde_json::from_slice(&fs::read(path.join("vercel.json")).unwrap()).unwrap();
         assert!(

@@ -8,9 +8,8 @@ use std::{
 };
 use zidren_compiler::codegen::emit;
 
-const MANIFEST: &str = r#"
+pub(super) const WORKSPACE: &str = r#"
 [workspace]
-members = ["zidren-router","zidren-runtime","zidren-server"]
 resolver = "3"
 
 [workspace.package]
@@ -26,8 +25,9 @@ axum = { version = "0.8", default-features = false, features = ["http1","tokio"]
 tokio = { version = "1", features = ["rt-multi-thread","macros","net","signal"] }
 percent-encoding = "2.3"
 serde_json = "1"
+"#;
 
-
+const MANIFEST: &str = r#"
 [package]
 name = "zidren-app"
 version = "0.1.0"
@@ -42,6 +42,81 @@ zidren-server = {path="zidren-server"}
 [profile.release]
 strip = true
 "#;
+
+// Bundle sources at CLI compile time. Installed binaries never reference
+// the original checkout or depend on unpublished packages on crates.io.
+macro_rules! bundle {
+    ($dir:expr, $name:literal) => {
+        for (file, src) in [
+            (
+                "Cargo.toml",
+                include_str!(concat!("../../", $name, "/Cargo.toml")),
+            ),
+            (
+                "src/lib.rs",
+                include_str!(concat!("../../", $name, "/src/lib.rs")),
+            ),
+        ] {
+            write(&$dir.join($name).join(file), src)?;
+        }
+    };
+}
+pub(super) fn bundle_runtime(dir: &Path, dev: bool, server: bool) -> Result<()> {
+    if server {
+        bundle!(dir, "zidren-server");
+        write(
+            &dir.join("zidren-server/src/prerender.rs"),
+            include_str!("../../zidren-server/src/prerender.rs"),
+        )?;
+        write(
+            &dir.join("zidren-server/src/stream.rs"),
+            include_str!("../../zidren-server/src/stream.rs"),
+        )?;
+    }
+    bundle!(dir, "zidren-router");
+    bundle!(dir, "zidren-runtime");
+    write(
+        &dir.join("zidren-runtime/src/islands.js"),
+        include_str!("../../zidren-runtime/src/islands.js"),
+    )?;
+    write(
+        &dir.join("zidren-runtime/src/hints.js"),
+        include_str!("../../zidren-runtime/src/hints.js"),
+    )?;
+    write(
+        &dir.join("zidren-runtime/src/seo.rs"),
+        include_str!("../../zidren-runtime/src/seo.rs"),
+    )?;
+    write(
+        &dir.join("zidren-runtime/src/mail.rs"),
+        include_str!("../../zidren-runtime/src/mail.rs"),
+    )?;
+    write(
+        &dir.join("zidren-runtime/src/client.rs"),
+        include_str!("../../zidren-runtime/src/client.rs"),
+    )?;
+    write(
+        &dir.join("zidren-runtime/src/bindings.js"),
+        include_str!("../../zidren-runtime/src/bindings.js"),
+    )?;
+    write(
+        &dir.join("zidren-runtime/src/actions.js"),
+        include_str!("../../zidren-runtime/src/actions.js"),
+    )?;
+    write(
+        &dir.join("zidren-runtime/src/navigation.js"),
+        include_str!("../../zidren-runtime/src/navigation.js"),
+    )?;
+    write(
+        &dir.join("zidren-runtime/src/dev.js"),
+        if dev {
+            include_str!("../../zidren-runtime/src/dev.js")
+        } else {
+            ""
+        },
+    )?;
+    Ok(())
+}
 
 pub(super) fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
     if fs::read(path).is_ok_and(|s| s == data.as_ref()) {
@@ -408,7 +483,8 @@ fn generate(
         }
     };
     let realtime = root.join("app/realtime.rs");
-    let mut manifest = MANIFEST.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
+    let mut manifest = WORKSPACE.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
+    manifest.push_str(MANIFEST);
     if realtime.is_file() {
         manifest.push_str("\n[dependencies.axum]\nworkspace=true\nfeatures=[\"ws\"]\n");
     }
@@ -510,81 +586,13 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
     if !dir.join("Cargo.lock").exists() {
         write(&dir.join("Cargo.lock"), include_str!("../../../Cargo.lock"))?;
     }
-    // Bundle sources at CLI compile time. Installed binaries never reference
-    // the original checkout or depend on unpublished packages on crates.io.
-    macro_rules! bundle {
-        ($name:literal) => {
-            for (file, src) in [
-                (
-                    "Cargo.toml",
-                    include_str!(concat!("../../", $name, "/Cargo.toml")),
-                ),
-                (
-                    "src/lib.rs",
-                    include_str!(concat!("../../", $name, "/src/lib.rs")),
-                ),
-            ] {
-                write(&dir.join($name).join(file), src)?;
-            }
-        };
-    }
-    bundle!("zidren-server");
-    write(
-        &dir.join("zidren-server/src/prerender.rs"),
-        include_str!("../../zidren-server/src/prerender.rs"),
-    )?;
-    write(
-        &dir.join("zidren-server/src/stream.rs"),
-        include_str!("../../zidren-server/src/stream.rs"),
-    )?;
-    bundle!("zidren-router");
-    bundle!("zidren-runtime");
-    write(
-        &dir.join("zidren-runtime/src/islands.js"),
-        include_str!("../../zidren-runtime/src/islands.js"),
-    )?;
-    write(
-        &dir.join("zidren-runtime/src/hints.js"),
-        include_str!("../../zidren-runtime/src/hints.js"),
-    )?;
-    write(
-        &dir.join("zidren-runtime/src/seo.rs"),
-        include_str!("../../zidren-runtime/src/seo.rs"),
-    )?;
-    write(
-        &dir.join("zidren-runtime/src/mail.rs"),
-        include_str!("../../zidren-runtime/src/mail.rs"),
-    )?;
-    write(
-        &dir.join("zidren-runtime/src/client.rs"),
-        include_str!("../../zidren-runtime/src/client.rs"),
-    )?;
-    write(
-        &dir.join("zidren-runtime/src/bindings.js"),
-        include_str!("../../zidren-runtime/src/bindings.js"),
-    )?;
-    write(
-        &dir.join("zidren-runtime/src/actions.js"),
-        include_str!("../../zidren-runtime/src/actions.js"),
-    )?;
-    write(
-        &dir.join("zidren-runtime/src/navigation.js"),
-        include_str!("../../zidren-runtime/src/navigation.js"),
-    )?;
-    write(
-        &dir.join("zidren-runtime/src/dev.js"),
-        if dev {
-            include_str!("../../zidren-runtime/src/dev.js")
-        } else {
-            ""
-        },
-    )?;
+    bundle_runtime(&dir, dev, true)?;
     let mut src = String::new();
     if super::config(&root)?.strict_links {
         src.push_str(&route_helpers(site)?);
     }
     if native {
-        bundle!("zidren-actions");
+        bundle!(dir, "zidren-actions");
         write(
             &dir.join("zidren-actions/src/channel.rs"),
             include_str!("../../zidren-actions/src/channel.rs"),
@@ -751,7 +759,7 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
         }
     }
     if dev {
-        bundle!("zidren-compiler");
+        bundle!(dir, "zidren-compiler");
         write(
             &dir.join("zidren-compiler/src/http.rs"),
             include_str!("../../zidren-compiler/src/http.rs"),

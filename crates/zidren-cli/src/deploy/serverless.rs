@@ -92,10 +92,15 @@ pub(super) fn init_vercel(root: &Path) -> Result<()> {
             );
             fs::create_dir_all(&directory)?;
             if api == Api::Rust {
-                install(
-                    "Cargo.toml",
-                    &fs::read_to_string(staging.path().join("Cargo.toml"))?,
-                )?;
+                // The build command generates a standalone workspace under dist/vercel.
+                // Keep its libraries in that workspace when compiling the Git entry point.
+                let manifest = fs::read_to_string(staging.path().join("Cargo.toml"))?
+                    .replace(
+                        "[workspace]\n",
+                        "[workspace]\nexclude = [\"dist/vercel\"]\n",
+                    )
+                    .replace("path = \"zidren-", "path = \"dist/vercel/zidren-");
+                install("Cargo.toml", &manifest)?;
                 install(
                     "api/index.rs",
                     "include!(\"../dist/vercel/api/index.rs\");\n",

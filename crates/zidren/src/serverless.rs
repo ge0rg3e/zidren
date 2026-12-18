@@ -64,8 +64,8 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
         .replace("/* methods */", &arms);
     if !cloudflare {
         fs::create_dir(dir.join("api"))?;
-        let mut manifest =
-            include_str!("serverless/vercel.toml").replace("{version}", env!("CARGO_PKG_VERSION"));
+        crate::build::bundle_runtime(dir, false, true)?;
+        let manifest = runtime_manifest(include_str!("serverless/vercel.toml"));
         let handler = include_str!("serverless/vercel.rs");
         if dynamic || !patterns.is_empty() {
             let mut module = String::new();
@@ -73,11 +73,6 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
             module.push_str(include_str!("serverless/page_handler.rs"));
             fs::write(dir.join("zidren_pages.rs"), module)?;
             source.push_str("\ninclude!(\"../zidren_pages.rs\");\n");
-            writeln!(
-                manifest,
-                "\nzidren-server = \"={}\"",
-                env!("CARGO_PKG_VERSION")
-            )?;
             source.push_str(&handler.replace(
                 "/* pages */",
                 r#"
@@ -97,9 +92,10 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
     let staging = tempfile::tempdir()?;
     let dir = staging.path();
     fs::write(dir.join("lib.rs"), source)?;
+    crate::build::bundle_runtime(dir, false, false)?;
     fs::write(
         dir.join("Cargo.toml"),
-        include_str!("serverless/manifest.toml").replace("{version}", env!("CARGO_PKG_VERSION")),
+        runtime_manifest(include_str!("serverless/manifest.toml")),
     )?;
     let target = root.canonicalize()?.join(".zidren/wasm-target");
     if let Ok(installed) = Command::new("rustup")
@@ -130,6 +126,13 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
     );
     fs::copy(target.join(TARGET).join("release/zidren_api.wasm"), wasm)?;
     Ok(true)
+}
+
+fn runtime_manifest(package: &str) -> String {
+    let mut manifest =
+        crate::build::WORKSPACE.replace("{zidren_version}", env!("CARGO_PKG_VERSION"));
+    manifest.push_str(package);
+    manifest
 }
 
 fn dispatch(module: &syn::File, index: usize) -> Result<String> {

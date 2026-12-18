@@ -9,7 +9,7 @@ cargo test --workspace --locked
 cargo build --locked --release -p zidren --bin zidren
 ```
 
-Check that the version printed by the executable matches the intended tag. Verify a generated serverless project can resolve its pinned Rust dependencies in a clean environment.
+Check that the version printed by the executable matches the intended tag. The CLI bundles Zidren's runtime sources for generated projects. Run `cargo metadata --format-version 1` in a Rust export and verify that Zidren dependencies resolve to local paths. Third-party dependencies still need registry access or a populated Cargo cache.
 
 ## CLI binaries
 
