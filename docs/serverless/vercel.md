@@ -18,6 +18,14 @@ Vercel builds each connected push from source. The generated configuration insta
 
 The Git build requires a published CLI with the serverless adapter. For a development checkout ahead of the published CLI, use the local package below.
 
+### If the first deployment doesn't start
+
+If the **Deployments** tab is empty after you import the project and click **Deploy**, [start the first deployment manually](https://vercel.com/changelog/manually-create-deployments-by-commit-or-branch-in-the-dashboard).
+
+1. Open the project in Vercel and select **Deployments**.
+2. Open the **⋯** menu next to the **Deployments** heading and select **Create Deployment**.
+3. Enter your production branch name (usually `main`) and click **Create Deployment**.
+
 ## Publish a local package
 
 For a Vercel preview, run
