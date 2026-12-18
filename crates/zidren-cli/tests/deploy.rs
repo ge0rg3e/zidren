@@ -24,8 +24,14 @@ fn prebuilt_refreshes_assets_and_preserves_only_the_project_link() {
     deploy(root, &["--target", "vercel", "--init", "--prebuilt"], true);
     let workflow = root.join(".github/workflows/zidren-vercel.yml");
     let generated = fs::read_to_string(&workflow).unwrap();
-    assert!(generated.contains("ZIDREN_VERCEL_ENABLED"));
-    assert!(generated.contains("zidren-production"));
+    assert!(generated.contains("workflow_dispatch:"));
+    assert!(generated.contains("uses: zidren-lab/deploy-action@v1"));
+    for secret in ["VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"] {
+        assert!(generated.contains(&format!("secrets.{secret}")));
+    }
+    assert!(!generated.contains("push:"));
+    assert!(!generated.contains("contents: write"));
+    assert!(!generated.contains("git push"));
     let config: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("vercel.json")).unwrap()).unwrap();
     assert_eq!(config["git"]["deploymentEnabled"], false);

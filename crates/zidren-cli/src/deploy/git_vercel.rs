@@ -3,7 +3,7 @@ use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::{fs, io::Write, path::Path};
 
-/// Only the generated output branches should trigger the Vercel Git integration.
+/// A manual GitHub workflow publishes directly, so Git pushes must not build twice.
 pub(super) fn init(root: &Path) -> Result<()> {
     let exported = !root.join("zidren.toml").is_file();
     let config = root.join("vercel.json");
@@ -52,9 +52,7 @@ pub(super) fn init(root: &Path) -> Result<()> {
         fs::create_dir_all(path)?;
     }
     let workflow = root.join(".github/workflows/zidren-vercel.yml");
-    let contents =
-        include_str!("vercel-git.yml").replace("@CLI_VERSION@", env!("CARGO_PKG_VERSION"));
-    create_config(&workflow, &contents)?;
+    create_config(&workflow, include_str!("vercel-git.yml"))?;
     let write = || -> Result<()> {
         if exported {
             let mut next = tempfile::NamedTempFile::new_in(root)?;
@@ -70,7 +68,7 @@ pub(super) fn init(root: &Path) -> Result<()> {
         return Err(e);
     }
     println!(
-        "Prepared vercel.json and .github/workflows/zidren-vercel.yml. Set the GitHub Actions variable ZIDREN_VERCEL_ENABLED=true to enable builds. Track zidren-production in Vercel."
+        "Prepared a manual GitHub Actions workflow. Set VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID in GitHub Secrets, then run Deploy to Cloud."
     );
     Ok(())
 }
