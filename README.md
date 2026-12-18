@@ -39,7 +39,7 @@ On Windows x64, run this in PowerShell
 irm https://zidren.org/install.ps1 | iex
 ```
 
-If binaries are unavailable, use `cargo install zidren --locked`. Then start with the Studio template. It includes a task manager, user accounts, a JSON API and SQLite migrations.
+Start with the Studio template. It includes a task manager, user accounts, a JSON API and SQLite migrations.
 
 ```sh
 zidren --version

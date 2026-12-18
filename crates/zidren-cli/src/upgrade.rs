@@ -26,7 +26,7 @@ pub struct Options {
     /// Require this exact target version.
     #[arg(long)]
     version: Option<Version>,
-    /// Update the CLI from crates.io or an optional trusted repository checkout.
+    /// Update the CLI from GitHub Releases or an optional trusted repository checkout.
     #[arg(long, num_args = 0..=1, value_name = "CHECKOUT")]
     cli: Option<Option<PathBuf>>,
 }
@@ -43,18 +43,12 @@ fn replace(path: &Path, content: &str) -> Result<()> {
 }
 
 // Windows denies replacement of a running image. Keep the running image
-// as a backup and let Cargo replace an unlocked copy at the installed path.
+// as a backup and replace an unlocked copy at the installed path.
 #[cfg(windows)]
 fn prepare_self_update() -> Result<()> {
     use std::env;
     let exe = env::current_exe()?.canonicalize()?;
-    let Some(root) = env::var_os("CARGO_INSTALL_ROOT")
-        .or_else(|| env::var_os("CARGO_HOME"))
-        .map(PathBuf::from)
-        .or_else(|| env::home_dir().map(|home| home.join(".cargo")))
-    else {
-        return Ok(());
-    };
+    let root = install_root()?;
     if root.join("bin/zidren.exe").canonicalize().ok().as_ref() != Some(&exe) {
         return Ok(());
     }
@@ -75,37 +69,91 @@ fn prepare_self_update() -> Result<()> {
     Ok(())
 }
 
-fn registry_version(requested: Option<&Version>, dir: &Path) -> Result<Version> {
-    let package = requested.map_or_else(|| "zidren".to_owned(), |v| format!("zidren@{v}"));
-    // Run outside the project so Cargo cannot prefer a workspace member or lockfile.
-    let output = Command::new("cargo")
-        .current_dir(dir)
+fn download(url: &str) -> Result<Vec<u8>> {
+    let output = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" })
         .args([
-            "info",
-            "--registry",
-            "crates-io",
-            "--color",
-            "never",
-            &package,
+            "-q",
+            "-fsSL",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--retry",
+            "2",
+            "--max-time",
+            "120",
+            url,
         ])
         .output()
-        .context("Run cargo info with a recent Rust toolchain")?;
+        .context("Run curl to download the Zidren release")?;
     ensure!(
         output.status.success(),
-        "Could not resolve {package} on crates.io. {}",
-        String::from_utf8_lossy(&output.stderr).trim()
+        "Cannot download {url}: {}",
+        String::from_utf8_lossy(&output.stderr)
     );
-    let info = String::from_utf8(output.stdout)?;
-    let version = info
-        .lines()
-        .find_map(|line| line.strip_prefix("version: "))
-        .and_then(|line| line.split_whitespace().next())
-        .context("Missing version in cargo info output")?;
-    Ok(Version::parse(version)?)
+    Ok(output.stdout)
+}
+
+fn release_version() -> Result<Version> {
+    let data = download("https://api.github.com/repos/zidren-lab/zidren/releases/latest")?;
+    let release: serde_json::Value = serde_json::from_slice(&data)?;
+    let tag = release["tag_name"]
+        .as_str()
+        .and_then(|tag| tag.strip_prefix('v'))
+        .context("Missing version in GitHub release")?;
+    Ok(Version::parse(tag)?)
+}
+
+fn install_root() -> Result<PathBuf> {
+    std::env::var_os("CARGO_INSTALL_ROOT")
+        .or_else(|| std::env::var_os("CARGO_HOME"))
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|home| home.join(".cargo")))
+        .context("Cannot locate the Zidren installation directory")
+}
+
+fn install_release(
+    version: &Version,
+    root: &Path,
+    fetch: impl Fn(&str) -> Result<Vec<u8>>,
+) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let target = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => "x86_64-unknown-linux-musl",
+        ("linux", "aarch64") => "aarch64-unknown-linux-musl",
+        ("macos", "x86_64") => "x86_64-apple-darwin",
+        ("macos", "aarch64") => "aarch64-apple-darwin",
+        ("windows", "x86_64") => "x86_64-pc-windows-msvc.exe",
+        _ => anyhow::bail!("No Zidren release binary for this platform"),
+    };
+    let asset = format!("zidren-{target}");
+    let url = format!("https://github.com/zidren-lab/zidren/releases/download/v{version}/{asset}");
+    let checksum = String::from_utf8(fetch(&format!("{url}.sha256"))?)?;
+    let binary = fetch(&url)?;
+    ensure!(
+        !binary.is_empty() && checksum.trim() == format!("{:x}  {asset}", Sha256::digest(&binary)),
+        "Zidren checksum mismatch"
+    );
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin)?;
+    let dest = bin.join(format!("zidren{}", std::env::consts::EXE_SUFFIX));
+    let mut staged = tempfile::NamedTempFile::new_in(&bin)?;
+    staged.write_all(&binary)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        staged
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(0o755))?;
+    }
+    staged.as_file().sync_all()?;
+    #[cfg(windows)]
+    prepare_self_update()?;
+    staged.persist(dest)?;
+    Ok(())
 }
 
 fn update_cli(installed: &Version, checkout: Option<&Path>, options: &Options) -> Result<()> {
-    let scratch = tempfile::tempdir()?;
     let mut cargo = Command::new("cargo");
     cargo.args(["install", "--locked", "--force"]);
     let target = if let Some(checkout) = checkout {
@@ -128,12 +176,10 @@ fn update_cli(installed: &Version, checkout: Option<&Path>, options: &Options) -
         println!("Source checkout at {}", path.display());
         target
     } else {
-        let version = registry_version(options.version.as_ref(), scratch.path())?;
-        cargo
-            .current_dir(scratch.path())
-            .args(["--registry", "crates-io", "zidren", "--version"])
-            .arg(format!("={version}"));
-        version
+        match &options.version {
+            Some(version) => version.clone(),
+            None => release_version()?,
+        }
     };
     ensure!(
         &target >= installed,
@@ -153,12 +199,20 @@ fn update_cli(installed: &Version, checkout: Option<&Path>, options: &Options) -
         return Ok(());
     }
     if options.dry_run {
-        println!("Would rebuild and install CLI {target} with Cargo");
+        if checkout.is_some() {
+            println!("Would rebuild and install CLI {target} with Cargo");
+        } else {
+            println!("Would download and verify CLI {target} from GitHub Releases");
+        }
         return Ok(());
     }
-    #[cfg(windows)]
-    prepare_self_update()?;
-    ensure!(cargo.status()?.success(), "CLI installation failed");
+    if checkout.is_some() {
+        #[cfg(windows)]
+        prepare_self_update()?;
+        ensure!(cargo.status()?.success(), "CLI installation failed");
+    } else {
+        install_release(&target, &install_root()?, download)?;
+    }
     println!("Installed CLI {target}. Run zidren upgrade in each application.");
     Ok(())
 }
@@ -297,4 +351,37 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
         "Upgraded to {installed}. Use zidren upgrade --rollback to undo the configuration change."
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+
+    #[test]
+    fn release_installs_only_verified_bytes() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let version = Version::new(1, 2, 3);
+        let install = |payload: &[u8]| {
+            install_release(&version, root.path(), |url| {
+                assert!(url.starts_with(
+                    "https://github.com/zidren-lab/zidren/releases/download/v1.2.3/zidren-"
+                ));
+                if let Some(path) = url.strip_suffix(".sha256") {
+                    let name = path.rsplit('/').next().unwrap();
+                    Ok(format!("{:x}  {name}\n", Sha256::digest(b"verified")).into_bytes())
+                } else {
+                    Ok(payload.to_vec())
+                }
+            })
+        };
+        install(b"verified")?;
+        assert!(install(b"corrupted").is_err());
+        let installed = root
+            .path()
+            .join("bin")
+            .join(format!("zidren{}", std::env::consts::EXE_SUFFIX));
+        assert_eq!(fs::read(installed)?, b"verified");
+        Ok(())
+    }
 }

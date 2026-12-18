@@ -1,6 +1,6 @@
 # Rendering, navigation and application tools
 
-Use a CLI built from this checkout. From the repository root, run `cargo install --locked --path crates/zidren-cli`. The examples below use optional settings. Place top-level keys before any table headers in `zidren.toml`.
+Use a CLI built from this checkout. From the repository root, run `cargo build --locked -p zidren --bin zidren` and add `target/debug` to your PATH. The examples below use optional settings. Place top-level keys before any table headers in `zidren.toml`.
 
 ## Start a project and inspect a build
 

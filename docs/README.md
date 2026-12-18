@@ -36,7 +36,7 @@
 
 ## Installation
 
-Follow the [quickstart](../README.md#try-a-working-app) to install a prebuilt CLI. The installers verify SHA-256 and replace `zidren` in Cargo's bin directory. Set `ZIDREN_VERSION` to an exact version without the leading `v` to pin a release. Rerun the installer for binary updates. To build from source, run `cargo install zidren --locked` or `cargo install --locked --path crates/zidren-cli` from a local checkout.
+Follow the [quickstart](../README.md#try-a-working-app) to install a prebuilt CLI. The installers verify SHA-256 and replace `zidren` in Cargo's bin directory. Set `ZIDREN_VERSION` to an exact version without the leading `v` to pin a release. Rerun the installer for binary updates.
 
 ## Development server
 
@@ -52,11 +52,9 @@ Run `zidren upgrade --dry-run` inside the application to validate templates and 
 
 The last configuration backup lives in `.zidren/upgrade.toml`. Use `zidren upgrade --rollback` before editing the upgraded file. Rollback restores only the configuration. Database migrations and CLI installation are separate operations.
 
-Use `zidren upgrade --cli --check` to check crates.io for a newer CLI. Run `zidren upgrade --cli` to install it or `zidren upgrade --cli --version 0.3.0` to select a published version. The CLI refuses downgrades. Run `zidren upgrade` inside each project afterwards.
+Use `zidren upgrade --cli --check` to check GitHub Releases. Run `zidren upgrade --cli` to download and verify the binary for your platform. Use `--version X.Y.Z` to select a release. The CLI refuses downgrades.
 
-To compare the running CLI with a trusted source checkout use `zidren upgrade --cli /path/to/zidren --check`. Omit `--check` to rebuild and install the checkout with Cargo. This also supports unreleased changes with the same version. For an older CLI, follow the [installation instructions](../README.md#get-started).
-
-Maintainers can follow the [release guide](releases.md) to verify and publish packages.
+Maintainers can follow the [release guide](releases.md) to verify and publish CLI binaries.
 
 ### Upgrading from 0.2
 

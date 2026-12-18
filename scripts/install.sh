@@ -7,7 +7,7 @@ install_zidren() (
         Linux/aarch64|Linux/arm64) target=aarch64-unknown-linux-musl ;;
         Darwin/x86_64) target=x86_64-apple-darwin ;;
         Darwin/arm64) target=aarch64-apple-darwin ;;
-        *) echo "Unsupported platform. Use cargo install zidren --locked." >&2; exit 1 ;;
+        *) echo "No Zidren binary for this platform. See https://github.com/zidren-lab/zidren/releases" >&2; exit 1 ;;
     esac
     release=latest/download
     if [ -n "${ZIDREN_VERSION:-}" ]; then
