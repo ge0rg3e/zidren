@@ -1,6 +1,6 @@
 # Zidren ORM
 
-Use `ctx.orm` in Rust loaders, actions and JSON handlers. Zidren selects the driver at startup.
+Use `ctx.orm` in Rust loaders, actions and JSON handlers. Zidren selects the driver at startup. SeaORM builds and executes model queries and transactions on the existing SQLx pool. Models keep their `sqlx::FromRow` derive and `Model` implementation. Existing SQL migrations and their checksums stay unchanged.
 
 ## Try it locally
 

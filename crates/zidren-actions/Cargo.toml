@@ -9,7 +9,7 @@ repository.workspace = true
 [features]
 websocket = ["axum/ws"]
 default = ["database"]
-database = ["dep:image", "dep:rusty-s3", "dep:rusqlite", "dep:sqlx", "dep:url", "dep:argon2", "dep:data-encoding", "dep:ring", "dep:subtle", "dep:qrcode", "dep:webauthn-rs", "dep:base64", "dep:reqwest"]
+database = ["dep:sea-orm", "dep:image", "dep:rusty-s3", "dep:rusqlite", "dep:sqlx", "dep:url", "dep:argon2", "dep:data-encoding", "dep:ring", "dep:subtle", "dep:qrcode", "dep:webauthn-rs", "dep:base64", "dep:reqwest"]
 redis = ["dep:redis", "dep:rustls"]
 
 [dependencies]
@@ -28,6 +28,7 @@ futures-util = {version = "0.3", default-features = false}
 image = { optional = true, version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "avif"] }
 rusty-s3 = { optional = true, version = "0.12", default-features = false, features = ["rustcrypto"] }
 rusqlite = { optional = true, version = "0.37", features = ["bundled"]}
+sea-orm = { optional = true, version = "2.0.4", default-features = false, features = ["sqlx-all", "runtime-tokio"] }
 sqlx = { optional = true, version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "mysql", "sqlite-bundled", "derive", "migrate"] }
 url = { optional = true, version = "2" }
 sha2 = "0.10"
