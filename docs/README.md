@@ -48,7 +48,7 @@ For syntax highlighting, completion and compiler diagnostics as you type, [set u
 
 ## Upgrade a project
 
-Run `zidren upgrade --dry-run` inside the application to validate templates and Rust handlers and preview the changes. Run `zidren upgrade` to update `zidren_version` in `zidren.toml`. In CI, `zidren upgrade --check` exits nonzero for invalid projects or pending migrations. `--version 0.4.8` requires that exact CLI. New applications record the version automatically.
+Run `zidren upgrade --dry-run` inside the application to validate templates and Rust handlers and preview the changes. Run `zidren upgrade` to update `zidren_version` in `zidren.toml`. In CI, `zidren upgrade --check` exits nonzero for invalid projects or pending migrations. `--version 0.5.0` requires that exact CLI. New applications record the version automatically.
 
 The last configuration backup lives in `.zidren/upgrade.toml`. Use `zidren upgrade --rollback` before editing the upgraded file. Rollback restores only the configuration. Database migrations and CLI installation are separate operations.
 

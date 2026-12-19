@@ -49,7 +49,7 @@ postgresql://ROLE:PASSWORD@DIRECT_HOST/DATABASE?sslmode=verify-full
 postgresql://ROLE:PASSWORD@POOLED_HOST/DATABASE?sslmode=verify-full
 ```
 
-**Check the connection options.** SQLx 0.9.1 cannot negotiate SCRAM-SHA-256-PLUS. Zidren rejects `channel_binding=require`. The URLs above verify the certificate and hostname but do not enforce channel binding. Use them only when your policy permits this. The published 0.4.8 CLI rejects the `channel_binding` parameter in any form. In this checkout, `prefer` and `disable` both permit connections without channel binding.
+**Check the connection options.** SQLx 0.9.1 cannot negotiate SCRAM-SHA-256-PLUS. Zidren rejects `channel_binding=require`. The URLs above verify the certificate and hostname but do not enforce channel binding. Use them only when your policy permits this. The published 0.4.8 CLI rejects the `channel_binding` parameter in any form. In Zidren 0.5.0, `prefer` and `disable` both permit connections without channel binding.
 
 ## Unified storage
 
