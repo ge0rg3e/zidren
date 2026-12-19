@@ -563,6 +563,10 @@ default-features=false
 features=["png","jpeg","webp","avif"]
 [dependencies.sha2]
 version="0.10"
+[dependencies.cssparser]
+version="0.37"
+[dependencies.tempfile]
+version="3"
 "#,
         );
     }
@@ -790,6 +794,8 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
         )?;
         write(&dir.join("src/images.rs"), include_str!("images.rs"))?;
         src.push_str("mod images;\n");
+        write(&dir.join("src/tailwind.rs"), include_str!("tailwind.rs"))?;
+        src.push_str("mod tailwind;\n");
         write(&dir.join("src/project.rs"), include_str!("project.rs"))?;
         src.push_str("#[allow(dead_code)] mod project;\n");
     } else {
