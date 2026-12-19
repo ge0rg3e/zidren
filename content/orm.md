@@ -2,6 +2,8 @@
 
 Use `ctx.orm` in Rust loaders, actions and JSON handlers. Zidren selects the driver at startup.
 
+**Version note.** The 0.4.8 release uses SQLx directly for model queries. The framework's main branch now runs model queries and transactions through SeaORM on the same SQLx pool. Keep your `Model` implementation, `#[derive(sqlx::FromRow)]` and existing SQL migrations. You can continue to call `ctx.orm.model::<Book>()` without defining SeaORM entities.
+
 ## Try it locally
 
 Run the books API from the framework checkout.
@@ -23,33 +25,33 @@ Set one `ZIDREN_DATABASE_URL` in server secrets. Percent-encode special characte
 | MySQL | `mysql://app:PASSWORD@db.example.com:3306/books` |
 | MariaDB | `mariadb://app:PASSWORD@db.example.com:3306/books` |
 
-Use the same URL for checks, migrations and serving.
+Use the same database and branch for migrations and serving. If your secret manager supplies a direct connection URL in `BOOKS_DATABASE_URL`, run the following in a shell with access to that secret.
 
 ```sh
-set -a
-ZIDREN_DATABASE_URL="$BOOKS_DATABASE_URL"
-set +a
-
+export ZIDREN_DATABASE_URL="$BOOKS_DATABASE_URL"
 zidren db check
 zidren db migrate
 zidren dev
 ```
 
-`zidren db check` tests connectivity. Changing the URL leaves existing records in place. A failed connection stops startup. Each process allows eight connections with a ten-second acquisition timeout.
+`zidren db check` tests connectivity. Run `zidren db migrate` to apply the schema. Changing the URL leaves existing records in the original database.
 
-Remote TLS verifies hostnames and certificates. For private CAs, URL-encode the server path in `sslrootcert` (PostgreSQL) or `ssl-ca` (MySQL). Plaintext requires `sslmode=disable` on loopback.
+Each Zidren ORM pool allows up to eight connections with a ten-second acquisition timeout. Each warm serverless instance can have its own pool. Include any extra pools your application creates when calculating your connection budget.
+
+Remote connections verify the TLS certificate and hostname. For a private certificate authority, URL-encode the path to its certificate on the server in `sslrootcert` for PostgreSQL or `ssl-ca` for MySQL. Plaintext requires an explicit `sslmode=disable` on loopback.
 
 ## PostgreSQL on Neon
 
-Use the [direct host](https://neon.com/docs/connect/connection-pooling) for the application’s database and branch during schema setup.
+1. Choose a [Neon region](https://neon.com/docs/introduction/regions) near the server running your Rust code. For a [Vercel function in Frankfurt](https://vercel.com/docs/regions) (`fra1`), choose AWS Europe (Frankfurt). Moving existing data to another region requires a new Neon project and a data migration.
+2. Select the database and branch in Neon. Use the **direct** URL for schema migrations. Set `ZIDREN_AUTH_STORAGE=orm` before migrating if the same database will store accounts and sessions.
+3. For application traffic, use the direct endpoint or the [pooled endpoint](https://neon.com/docs/connect/connection-pooling) for that same branch. The pooled hostname includes `-pooler`. Both work with Zidren's own connection pool. Use a direct endpoint for operations that require session affinity.
 
 ```text
 postgresql://ROLE:PASSWORD@DIRECT_HOST/DATABASE?sslmode=verify-full
+postgresql://ROLE:PASSWORD@POOLED_HOST/DATABASE?sslmode=verify-full
 ```
 
-Zidren rejects `channel_binding=require`. Use `sslmode=verify-full` only if your policy allows connections without channel binding.
-
-For native apps with remote accounts, set `ZIDREN_AUTH_STORAGE=orm`. Run `zidren db check`, then `zidren db migrate` to create tables. Budget a pool per warm serverless instance.
+**Check the connection options.** SQLx 0.9.1 cannot negotiate SCRAM-SHA-256-PLUS. Zidren rejects `channel_binding=require`. The URLs above verify the certificate and hostname but do not enforce channel binding. Use them only when your policy permits this. Zidren 0.4.8 rejects the `channel_binding` parameter in any form.
 
 ## Local SQLite storage
 
@@ -63,7 +65,7 @@ SQLite is the default when `ZIDREN_DATABASE_URL` is absent. [Choose a local file
 | Only `ZIDREN_DATABASE_URL` set | Remote | SQLite |
 | Remote URL and `ZIDREN_AUTH_STORAGE=orm` | Remote | Same remote database |
 
-To try the third option, open `examples/auth` with a fresh PostgreSQL, MySQL or MariaDB database. Use the same environment for migrations and serving.
+To try the third option, open `examples/auth` with a fresh PostgreSQL, MySQL or MariaDB database. Keep the same storage mode, database and branch for migrations and serving.
 
 ```sh
 set -a
@@ -80,11 +82,13 @@ In this mode, the server stores passwords as hashes, sessions, one-time challeng
 
 Use `ctx.orm` for application data and `database/orm` for SQL. The server rejects local application migrations in unified mode. The `ctx.db` handle is a read-only in-memory connection for parameter conversion in this mode. Applications using SQLite directly, including Studio, should keep the default storage until their queries and migrations are ported. Set `ZIDREN_AUTH_STORAGE=sqlite` or unset it to keep local identities at `ZIDREN_DB` or `.zidren/app.sqlite3`. Remove both variables for SQLite everywhere.
 
-**Existing accounts** need a separate data migration. Changing modes creates tables without copying data. Back up the old store, preserve user IDs and verify account ownership before connecting an existing application database. Reusing an ID for a different account could expose private records.
+**Existing accounts** need a separate data migration. Running migrations in a new database creates tables without copying data. Back up the old store, preserve user IDs and verify account ownership before connecting an existing application database. Reusing an ID for a different account could expose private records.
 
 ## Session reads and transactions
 
-With remote identity storage, Zidren runs a standalone identity lookup directly through the pool. Resuming a valid session uses one SQL statement. Creating a session, fetching account details and running application queries can require additional statements. Explicit transactions keep their own connection. PostgreSQL read transactions use a read-only, repeatable-read snapshot.
+Resuming a valid session uses one SQL lookup. Loading the signed-in user's account details can add another query. Explicit transactions keep their own connection. PostgreSQL read-only identity transactions use a repeatable-read snapshot.
+
+On the framework's main branch, PostgreSQL creates an anonymous session and removes expired sessions in one statement. Remote pools skip the extra connection check on acquisition when the connection has been idle for less than five seconds. Native JSON writes with a missing CSRF header fail before session loading. A matching header still requires a valid session.
 
 ## Create the books table
 
@@ -210,6 +214,6 @@ Errors roll back the transaction. Use `tx.model` throughout. `ctx.orm` takes a s
 
 `zidren make migration create_books --orm` creates SQL in `database/orm/`. Keep portable SQL there and driver-specific files in `postgres/`, `mysql/`, `mariadb/` or `sqlite/`. Shared and selected files run in numeric order. Use unique positive numbers and add new migrations for changes.
 
-Development applies SQLite migrations automatically. Run `zidren db migrate` for remote databases. Identity tables come first. `database/migrations/` always targets local SQLite.
+Development applies SQLite migrations automatically. Run `zidren db migrate` for remote databases. With unified storage, Zidren creates identity tables first and rejects migrations under `database/migrations/`. Put shared SQL in `database/orm/`.
 
 Standalone builds embed SQL. Run the executable with `db-check`, then `migrate`, then without arguments.
