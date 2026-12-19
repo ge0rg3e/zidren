@@ -48,7 +48,7 @@ Search by feature, file or command with **Ctrl K** or **Command K**.
 - [Payments](/docs/payments.md) · [Stripe](/docs/payments/stripe.md)
 - [Request context](/docs/context.md)
 - [Local SQLite](/docs/database.md)
-- [Zidren ORM](/docs/orm.md) · [remote PostgreSQL, MySQL and MariaDB](/docs/orm.md#remote-postgresql-mysql-and-mariadb)
+- [ORM](/docs/orm.md) · [remote PostgreSQL, MySQL and MariaDB](/docs/orm.md#remote-postgresql-mysql-and-mariadb)
 - [Database seeding](/docs/orm.md#seed-test-data)
 - [Pagination](/docs/orm.md#sort-and-paginate) · [relations and transactions](/docs/orm.md#relations-aggregates-and-transactions) · [unified identity storage](/docs/orm.md#unified-storage)
 - [Authentication](/docs/authentication.md) · [email and password](/docs/authentication/email-password.md) · [custom issuers](/docs/authentication/oidc.md)

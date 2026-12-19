@@ -18,7 +18,7 @@ Zidren sends the CSRF token in the `x-zidren-csrf` response header on a successf
 
 ## Query a model
 
-Create the table and model from [Zidren ORM](/docs/orm.md). Save this handler in `app/routes/api/books/api.rs`. Restart the dev server and visit `/api/books?available=true`.
+Create the table and model from the [ORM guide](/docs/orm.md). Save this handler in `app/routes/api/books/api.rs`. Restart the dev server and visit `/api/books?available=true`.
 
 ```rust
 use crate::app::Book;

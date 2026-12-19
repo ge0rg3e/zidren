@@ -24,7 +24,7 @@
 - [Middleware](/docs/middleware.md)
 - [Rust Context](/docs/context.md)
 - [SQLite and migrations](/docs/database.md)
-- [Zidren ORM](/docs/orm.md)
+- [ORM](/docs/orm.md)
 - [Cache and server state](/docs/cache.md)
 - [Mail and email templates](/docs/mail.md)
 - [Background jobs](/docs/jobs.md)

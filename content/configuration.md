@@ -73,4 +73,4 @@ ZIDREN_DB="./database/app.sqlite3" \
 zidren dev
 ```
 
-For deployment, use an absolute path on persistent storage. The ORM uses a separate pool even when it points to the same file. See [SQLite and migrations](/docs/database.md) for direct SQL and [Zidren ORM](/docs/orm.md) for typed models.
+For deployment, use an absolute path on persistent storage. The ORM uses a separate pool even when it points to the same file. See [SQLite and migrations](/docs/database.md) for direct SQL and the [ORM](/docs/orm.md) for typed models.

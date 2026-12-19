@@ -92,7 +92,7 @@ Search by feature, file or command with **Ctrl K** or **Command K**.
 - [Payments](/docs/payments.md) · [Stripe](/docs/payments/stripe.md)
 - [Request context](/docs/context.md)
 - [Local SQLite](/docs/database.md)
-- [Zidren ORM](/docs/orm.md) · [remote PostgreSQL, MySQL and MariaDB](/docs/orm.md#remote-postgresql-mysql-and-mariadb)
+- [ORM](/docs/orm.md) · [remote PostgreSQL, MySQL and MariaDB](/docs/orm.md#remote-postgresql-mysql-and-mariadb)
 - [Database seeding](/docs/orm.md#seed-test-data)
 - [Pagination](/docs/orm.md#sort-and-paginate) · [relations and transactions](/docs/orm.md#relations-aggregates-and-transactions) · [unified identity storage](/docs/orm.md#unified-storage)
 - [Authentication](/docs/authentication.md) · [email and password](/docs/authentication/email-password.md) · [custom issuers](/docs/authentication/oidc.md)
@@ -320,7 +320,7 @@ ZIDREN_DB="./database/app.sqlite3" \
 zidren dev
 ```
 
-For deployment, use an absolute path on persistent storage. The ORM uses a separate pool even when it points to the same file. See [SQLite and migrations](/docs/database.md) for direct SQL and [Zidren ORM](/docs/orm.md) for typed models.
+For deployment, use an absolute path on persistent storage. The ORM uses a separate pool even when it points to the same file. See [SQLite and migrations](/docs/database.md) for direct SQL and the [ORM](/docs/orm.md) for typed models.
 
 # Development
 
@@ -1958,7 +1958,7 @@ Zidren sends the CSRF token in the `x-zidren-csrf` response header on a successf
 
 ## Query a model
 
-Create the table and model from [Zidren ORM](/docs/orm.md). Save this handler in `app/routes/api/books/api.rs`. Restart the dev server and visit `/api/books?available=true`.
+Create the table and model from the [ORM guide](/docs/orm.md). Save this handler in `app/routes/api/books/api.rs`. Restart the dev server and visit `/api/books?available=true`.
 
 ```rust
 use crate::app::Book;
@@ -2326,7 +2326,7 @@ Declare shared models, input structs and helpers in `app/lib.rs`. Expose the ite
 
 # SQLite and migrations
 
-Use `ctx.db` for direct SQLite access. For portable Rust models or remote PostgreSQL, MySQL and MariaDB, see [Zidren ORM](/docs/orm.md).
+Use `ctx.db` for direct SQLite access. For portable Rust models or remote PostgreSQL, MySQL and MariaDB, see the [ORM](/docs/orm.md).
 
 ## Choose a SQLite file
 
@@ -2383,11 +2383,9 @@ pub fn load(ctx: &Context) -> Result<Data> {
 
 Render `{data.count}` in the adjacent page. See [handlers and forms](/docs/handlers.md) for a complete write example.
 
-# Zidren ORM
+# ORM
 
 Use `ctx.orm` in Rust loaders, actions and JSON handlers. Zidren selects the driver at startup.
-
-**Version note.** The 0.4.8 release uses SQLx directly for model queries. The framework's main branch now runs model queries and transactions through SeaORM on the same SQLx pool. Keep your `Model` implementation, `#[derive(sqlx::FromRow)]` and existing SQL migrations. You can continue to call `ctx.orm.model::<Book>()` without defining SeaORM entities.
 
 ## Try it locally
 
@@ -2421,7 +2419,7 @@ zidren dev
 
 `zidren db check` tests connectivity. Run `zidren db migrate` to apply the schema. Changing the URL leaves existing records in the original database.
 
-Each Zidren ORM pool allows up to eight connections with a ten-second acquisition timeout. Each warm serverless instance can have its own pool. Include any extra pools your application creates when calculating your connection budget.
+Each ORM pool allows up to eight connections with a ten-second acquisition timeout. Each warm serverless instance can have its own pool. Include any extra pools your application creates when calculating your connection budget.
 
 Remote connections verify the TLS certificate and hostname. For a private certificate authority, URL-encode the path to its certificate on the server in `sslrootcert` for PostgreSQL or `ssl-ca` for MySQL. Plaintext requires an explicit `sslmode=disable` on loopback.
 

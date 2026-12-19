@@ -1,6 +1,6 @@
 # SQLite and migrations
 
-Use `ctx.db` for direct SQLite access. For portable Rust models or remote PostgreSQL, MySQL and MariaDB, see [Zidren ORM](/docs/orm.md).
+Use `ctx.db` for direct SQLite access. For portable Rust models or remote PostgreSQL, MySQL and MariaDB, see the [ORM](/docs/orm.md).
 
 ## Choose a SQLite file
 
