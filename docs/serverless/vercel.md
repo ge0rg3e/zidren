@@ -32,6 +32,12 @@ To find both IDs, run `npx vercel link` and open `.vercel/project.json`.
 
 **No deployment after a push?** This workflow starts manually.
 
+### Apply new environment variables
+
+Set runtime variables in Vercel for the intended environment. After saving, run **Deploy to Cloud** again with the same branch and target. This creates a fresh deployment even if the Rust executable comes from the build cache. The dashboard can refuse **Redeploy** for prebuilt output.
+
+Keep database URLs and OAuth credentials in the server environment. The three GitHub secrets above authorize the deployment. They do not initialize your database.
+
 ## What gets built
 
 The runner downloads the pinned Zidren CLI, generates the UI and compiles Rust when needed. Vercel receives only `.vercel/output`. See [serverless limits](README.md#what-changes-on-serverless).
@@ -63,7 +69,7 @@ For your own `Cargo.toml` and `api/index.rs`, set `custom-backend: 'true'` under
 
 ### Database and GitHub sign-in
 
-Configure [database access](../orm.md#unified-storage) and [GitHub OAuth](../auth.md) separately for preview and production. Apply the schema, match `ZIDREN_AUTH_URL` to the public origin and redeploy after changing variables.
+Configure [database access](../orm.md#unified-storage) and [GitHub OAuth](../auth.md) separately for preview and production. Set `ZIDREN_AUTH_URL` to the public origin. For a custom backend using Zidren remote accounts, set `ZIDREN_DATABASE_URL` and `ZIDREN_AUTH_STORAGE=orm`. Run the backend's migration command against the target database before deploying. See [PostgreSQL on Neon](../orm.md#postgresql-on-neon) for direct and pooled URLs. The default generated adapter is stateless. Setting a database URL alone does not add native sessions or ORM support.
 
 ## API latency and caching
 
