@@ -669,16 +669,7 @@ impl App {
         headers: &HeaderMap,
         write: bool,
     ) -> Result<Context> {
-        let name = cookie_name(self.secure);
-        let token = headers
-            .get(header::COOKIE)
-            .and_then(|h| h.to_str().ok())
-            .and_then(|h| {
-                h.split(';')
-                    .filter_map(|s| s.trim().split_once('='))
-                    .find(|(k, _)| *k == name)
-            })
-            .map(|(_, v)| v);
+        let token = session_cookie(headers, self.secure);
         if write
             && (token.is_none()
                 || headers
@@ -706,6 +697,19 @@ impl App {
         ctx.factor_key = self.factor_key.clone();
         Ok(ctx)
     }
+}
+
+#[cfg(feature = "database")]
+fn session_cookie(headers: &HeaderMap, secure: bool) -> Option<&str> {
+    let name = cookie_name(secure);
+    headers
+        .get(header::COOKIE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .filter_map(|s| s.trim().split_once('='))
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| v)
 }
 
 #[cfg(feature = "database")]

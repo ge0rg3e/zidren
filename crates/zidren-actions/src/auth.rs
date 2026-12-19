@@ -33,6 +33,10 @@ pub(super) fn random_token() -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
+pub(super) fn csrf_for(token: &str) -> String {
+    digest(&format!("csrf:{token}"))
+}
+
 impl Context {
     /// Access the configured Stripe billing client for this authenticated request.
     pub fn stripe(&self) -> crate::stripe::Stripe<'_> {
@@ -149,7 +153,7 @@ impl Context {
         Ok(())
     }
     pub(super) fn csrf(&self) -> String {
-        digest(&format!("csrf:{}", self.token))
+        csrf_for(&self.token)
     }
     pub fn require_user(&self) -> Result<&User> {
         self.user.as_ref().ok_or(Error::Forbidden)

@@ -166,14 +166,25 @@ impl Api {
             );
         }
         let run = || {
-            let ctx = start(verb != "GET")?;
-            if verb != "GET"
-                && !headers
-                    .get("x-zidren-csrf")
-                    .is_some_and(|v| v == ctx.csrf().as_str())
-            {
-                return Err(Error::Forbidden);
-            }
+            let ctx = if verb == "GET" {
+                start(false)?
+            } else {
+                let csrf = headers.get("x-zidren-csrf").ok_or(Error::Forbidden)?;
+                // Reject mismatches before opening storage. The actual session
+                // still has to exist and pass the normal expiry and origin checks.
+                #[cfg(feature = "database")]
+                {
+                    let token = session_cookie(headers, secure).ok_or(Error::Forbidden)?;
+                    if csrf != auth::csrf_for(token).as_str() {
+                        return Err(Error::Forbidden);
+                    }
+                }
+                let ctx = start(true)?;
+                if csrf != ctx.csrf().as_str() {
+                    return Err(Error::Forbidden);
+                }
+                ctx
+            };
             let data = handler(&ctx, body)?;
             Ok((ctx, data))
         };
@@ -253,4 +264,43 @@ fn encoded_response(status: StatusCode, data: String) -> Response {
         data,
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_csrf_never_opens_storage() {
+        let api = Api::default().delete(|_| unreachable!());
+        let res = api.respond(&Method::DELETE, &HeaderMap::new(), &[], true, |_| {
+            panic!("unexpected context")
+        });
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[cfg(feature = "database")]
+    #[test]
+    fn csrf_precheck_does_not_authorize_an_expired_session() {
+        let api = Api::default().delete(|_| unreachable!());
+        let mut headers = HeaderMap::new();
+        let token = "a".repeat(64);
+        headers.insert(
+            header::COOKIE,
+            format!("__Host-zidren={token}").parse().unwrap(),
+        );
+        headers.insert("x-zidren-csrf", auth::csrf_for("wrong").parse().unwrap());
+        let res = api.respond(&Method::DELETE, &headers, &[], true, |_| {
+            panic!("unexpected context")
+        });
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+        headers.insert("x-zidren-csrf", auth::csrf_for(&token).parse().unwrap());
+        let mut checked = false;
+        let res = api.respond(&Method::DELETE, &headers, &[], true, |write| {
+            checked = write;
+            Err(Error::Forbidden)
+        });
+        assert!(checked);
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    }
 }
