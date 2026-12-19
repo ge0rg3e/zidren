@@ -179,7 +179,7 @@ pub fn generate(root: &Path) -> Result<(), String> {
     }
 
     let manual = format!(
-        "# Zidren 0.3.0\n\n{}",
+        "# Zidren documentation\n\n{}",
         pages
             .iter()
             .map(|page| page.md.as_str())
@@ -190,7 +190,7 @@ pub fn generate(root: &Path) -> Result<(), String> {
         save(root, &format!("public/{}", name), &manual)?;
     }
     let mut llms = String::from(
-        "# Zidren 0.3.0\n\n> Full-stack Rust framework with server, client and hybrid rendering, JSON APIs and a multi-database ORM. Resolve links from the site root.\n\n- [Complete manual](/docs.md)\n",
+        "# Zidren documentation\n\n> Full-stack Rust framework with server, client and hybrid rendering, JSON APIs and a multi-database ORM. Resolve links from the site root.\n\n- [Complete manual](/docs.md)\n",
     );
     for page in &pages {
         llms.push_str(&format!("- [{}]({})\n", page.title, page.raw));

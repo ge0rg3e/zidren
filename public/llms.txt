@@ -1,4 +1,4 @@
-# Zidren 0.3.0
+# Zidren documentation
 
 > Full-stack Rust framework with server, client and hybrid rendering, JSON APIs and a multi-database ORM. Resolve links from the site root.
 

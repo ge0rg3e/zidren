@@ -1,4 +1,4 @@
-# Zidren 0.3.0
+# Zidren documentation
 
 # Introduction
 
