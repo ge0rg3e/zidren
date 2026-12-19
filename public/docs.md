@@ -644,7 +644,7 @@ Use a `[locale]` directory to serve the same page in multiple languages. Create 
 
 **app/routes/[locale]/books/page.zidren**
 
-```html
+```zidren
 <h1>{t("shop.title")}</h1>
 <nav>
   <a href="/en/books" lang="en">English</a>
@@ -845,7 +845,7 @@ In VS Code, use `zbind` to insert a mutable prop.
 
 Wrap a component in `{#boundary}` to keep the page usable if rendering fails.
 
-```html
+```zidren
 {#boundary}
   <Recommendations items={data.items} />
 {:catch}
@@ -861,7 +861,7 @@ Keep fallback content public and independent of failing data. Interactive pages 
 
 Save `app/images/Cover.jpg` to create `<Cover />`. Use a unique PascalCase name.
 
-```html
+```zidren
 <Cover alt="Books on a library shelf" sizes="(max-width: 700px) 100vw, 50vw" />
 ```
 
@@ -5865,7 +5865,7 @@ A missing cache also triggers compilation. Look for `Reused cached Rust function
 
 Save this in `app/routes/user/[id]/page.zidren`.
 
-```html
+```zidren
 <h1>User {params.id}</h1>
 <p>Selected tab: {query.tab}</p>
 ```

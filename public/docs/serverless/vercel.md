@@ -56,7 +56,7 @@ A missing cache also triggers compilation. Look for `Reused cached Rust function
 
 Save this in `app/routes/user/[id]/page.zidren`.
 
-```html
+```zidren
 <h1>User {params.id}</h1>
 <p>Selected tab: {query.tab}</p>
 ```

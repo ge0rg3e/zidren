@@ -71,7 +71,7 @@ Use a `[locale]` directory to serve the same page in multiple languages. Create 
 
 **app/routes/[locale]/books/page.zidren**
 
-```html
+```zidren
 <h1>{t("shop.title")}</h1>
 <nav>
   <a href="/en/books" lang="en">English</a>

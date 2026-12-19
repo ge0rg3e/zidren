@@ -134,7 +134,7 @@ In VS Code, use `zbind` to insert a mutable prop.
 
 Wrap a component in `{#boundary}` to keep the page usable if rendering fails.
 
-```html
+```zidren
 {#boundary}
   <Recommendations items={data.items} />
 {:catch}
@@ -150,7 +150,7 @@ Keep fallback content public and independent of failing data. Interactive pages 
 
 Save `app/images/Cover.jpg` to create `<Cover />`. Use a unique PascalCase name.
 
-```html
+```zidren
 <Cover alt="Books on a library shelf" sizes="(max-width: 700px) 100vw, 50vw" />
 ```
 
