@@ -62,7 +62,7 @@ Run `zidren deploy` in your project to prepare a native release in `dist/`. Use 
 
 ## A first component
 
-```svelte
+```zidren
 <script>
   let mut seats = 3
   let total = derived(seats * 8)

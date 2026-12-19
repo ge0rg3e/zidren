@@ -6,7 +6,7 @@ Use the built-in `auth` binding in a page, layout or component. Zidren includes 
 
 Place this in `app/routes/page.zidren`. No imports, packages or `server.rs` are required. Run the [accounts demo](../examples/auth) to try it with registration and social buttons.
 
-```svelte
+```zidren
 {#if auth.signed_in}
   <p>{auth.session.user.email}</p>
   <form action={auth.sign_out}><button>Sign out</button></form>
@@ -124,7 +124,7 @@ Create `app/routes/sessions/page.zidren`. Test with two browser profiles. Tabs s
 
 See the [accounts demo](../examples/auth/app/routes/sessions/page.zidren).
 
-```svelte
+```zidren
 {#if auth.signed_in}
   {#each auth.sessions as session (session.id)}
     <article>
@@ -171,7 +171,7 @@ Run the new executable's `migrate` command before serving an existing production
 
 The [accounts demo](../examples/auth/app/routes/password/page.zidren) shows a change form only when the user is signed in and `auth.session.has_password` is true. Guest and social-only accounts cannot set a password this way.
 
-```svelte
+```zidren
 <form action={auth.change_password}>
   <label>Current password <input type="password" name="current_password" autocomplete="current-password" required /></label>
   <label>New password <input type="password" name="new_password" autocomplete="new-password" required /></label>

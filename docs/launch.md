@@ -12,7 +12,7 @@ Compare the [client](../examples/launch/app/routes/http/page.zidren) with the [R
 
 In a reactive loop, use the item itself or a direct field such as `(member.id)` as the key. Each key must be a unique string or safe integer. The [release checklist](../examples/playground/app/routes/list/page.zidren) uses unique task names. Reversing the list moves the existing rows, including their checkbox state.
 
-```svelte
+```zidren
 <script>
   let mut tasks = ["Design", "Engineering"]
   let mut title = ""
@@ -37,7 +37,7 @@ Omit the key for positional updates. The index is zero-based. Use a new array as
 
 ## Share state and run effects
 
-```svelte
+```zidren
 <script>
   let mut seats = store("seats", 3)
   let mut currency = context("currency", "USD")
@@ -101,7 +101,7 @@ pub fn call(_: &Context, seats: i64) -> Result<Estimate> {
 }
 ```
 
-```svelte
+```zidren
 <script>
   let mut seats = 3
   let plans = resource("/api/estimate", 60)

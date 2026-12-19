@@ -2,7 +2,7 @@
 
 Create `app/routes/people/[name]/page.zidren` and visit `/people/Ada`.
 
-```svelte
+```zidren
 <script>
   let name = params.name
   let languages = ["Rust", "Zidren"]
@@ -106,7 +106,7 @@ Delegate events to `document`. Run setup on load and register `document.addEvent
 
 Save this component as `app/components/Notice.zidren`.
 
-```svelte
+```zidren
 <script>
   prop title
 </script>
@@ -123,7 +123,7 @@ Save this component as `app/components/Notice.zidren`.
 
 Use it from any page or component. Component names come from PascalCase filenames and must be unique. Pass each required prop exactly once. A slot receives the rendered child content in the caller's scope.
 
-```svelte
+```zidren
 <Notice title="Project created">Open your first page.</Notice>
 ```
 
@@ -278,7 +278,7 @@ Use `url(/inter.woff2)` for `public/` assets. Relative URLs resolve against the 
 
 ## Client state
 
-```svelte
+```zidren
 <script>
   let mut count = 0
   let doubled = derived(count * 2)
@@ -499,7 +499,7 @@ On full loads, Zidren preloads the first local WOFF2 font referenced by a root-r
 
 Client navigation is enabled by default on hybrid and client pages. Use regular links in a component. Add `data-reload` when a link should load a new document.
 
-```svelte
+```zidren
 <a href="/projects/42">Open project</a>
 <a href="/projects/42" data-reload>Open with a full page load</a>
 ```
@@ -518,7 +518,7 @@ This leaves reactive bindings and enhanced POST actions enabled. Remove the sett
 
 Keep a shared stylesheet as a top-level `<link rel="stylesheet" href="/site.css" />` in the root layout. Matching static links stay connected during navigation. Use a unique `data-scroll-key` on a scrolling region such as a sidebar to retain its offset when the destination includes the same region.
 
-```svelte
+```zidren
 <nav data-scroll-key="topics"><a href="/guide">Guide</a></nav>
 <a href="?status=open" data-preserve-scroll>Open issues</a>
 ```
@@ -570,7 +570,7 @@ Wrap a directory name in parentheses to organize pages without adding a URL segm
 
 Wrap a component or a group of siblings in a boundary to keep the rest of the page usable when rendering fails.
 
-```html
+```zidren
 {#boundary}
   <Recommendations items={data.items} />
 {:catch}
@@ -584,7 +584,7 @@ The renderer discards partial output and bindings on failure. A failing catch bl
 
 Create `app/locales/en.toml` with `hello = "Hello"` and `app/locales/ro.toml` with `hello = "Salut"`. In `app/routes/[locale]/page.zidren`, write
 
-```html
+```zidren
 <h1>{t("hello")}</h1>
 <a href="/en">English</a>
 <a href="/ro">Română</a>
@@ -598,7 +598,7 @@ Pages without a locale parameter use `en` when available, otherwise the first lo
 
 Place a still image named `Cover.jpg` in `app/images` and use it like a component.
 
-```html
+```zidren
 <Cover alt="View from the ridge" sizes="(max-width: 700px) 100vw, 50vw" />
 ```
 

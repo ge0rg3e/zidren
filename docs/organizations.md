@@ -14,7 +14,7 @@ A permanent account can create an organization and becomes its owner. Creating, 
 
 **Client**
 
-```svelte
+```zidren
 {#if auth.signed_in && !auth.session.guest}
   <form action={auth.create_organization}>
     <label>Organization name <input name="name" maxlength="80" required /></label>
@@ -146,7 +146,7 @@ Choose **Add to team** for existing members. Removing an organization member cle
 
 **Client**
 
-```svelte
+```zidren
 {#if auth.has_organization}
   {#each auth.organization.teams as team (team.id)}
     <h3>{team.name}</h3>
@@ -177,7 +177,7 @@ Owners can rename the organization. Owners and admins can rename teams. Use 1–
 
 **Client**
 
-```svelte
+```zidren
 {#if auth.has_organization && auth.organization.role == "owner"}
   <form action={auth.rename_organization}>
     <input type="hidden" name="organization_id" value={auth.organization.id} />
@@ -229,7 +229,7 @@ The offer expires 15 minutes after the request. Cancellation, recipient removal 
 
 **Client**
 
-```svelte
+```zidren
 {#if auth.has_organization && auth.organization.role == "admin"}
   {#if auth.organization.transfer.status == "offered"}
     <form action={auth.accept_ownership_transfer}>
@@ -273,7 +273,7 @@ Owners and admins can filter the latest 100 events by category, actor email or t
 
 **Client**
 
-```svelte
+```zidren
 {#each auth.organization_audit_log as event (event.id)}
   <article>
     <strong>{event.action}</strong>

@@ -51,7 +51,7 @@ pub fn action(ctx: &mut Context, name: &str, form: &Form) -> Result<()> {
 
 In the neighboring `page.zidren` file, display the loader output and submit the action.
 
-```svelte
+```zidren
 <form action={actions.add}>
   <label>Note <input name="body" maxlength="200" required /></label>
   <button>Add</button>

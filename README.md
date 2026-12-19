@@ -77,7 +77,7 @@ The Studio demo runs locally with SQLite. To use external services such as Strip
 
 Zidren exposes the current session and built-in actions through `auth`. This form signs in an existing user and displays their email.
 
-```svelte
+```zidren
 {#if auth.signed_in}
   <p>{auth.session.user.email}</p>
   <form action={auth.sign_out}><button>Sign out</button></form>
