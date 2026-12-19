@@ -233,6 +233,10 @@ pub fn load(root: &Path) -> Result<Site> {
     let global = root.join("app/global.css");
     if global.try_exists()? {
         site.styles = fs::read_to_string(&global).context("Cannot read app/global.css")?;
+        if crate::tailwind::enabled(&site.styles) {
+            site.styles = crate::tailwind::compile(&root.join("app"))
+                .context("Cannot compile Tailwind CSS in app/global.css")?;
+        }
         ensure!(
             !site.styles.to_ascii_lowercase().contains("</style"),
             "Unsafe closing style tag in app/global.css"
@@ -867,7 +871,7 @@ fn watch(root: PathBuf, state: LiveSite) -> Result<notify::RecommendedWatcher> {
                 if !event.kind.is_access()
                     && event.paths.iter().any(|p| {
                         p.ends_with("zidren.toml")
-                            || p.ends_with("app/global.css")
+                            || p.extension().is_some_and(|s| s == "css")
                             || p.starts_with(root_locales.as_path())
                             || p.starts_with(&images)
                             || p.ends_with("page.md")

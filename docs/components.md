@@ -272,9 +272,31 @@ A `:global(...)` selector can affect the whole document while its template is in
 
 ## Inline global CSS
 
-Put shared CSS or compiled Tailwind in `app/global.css`. Zidren inlines it before scoped rules. Remove duplicate stylesheet links.
+Put shared CSS in `app/global.css`. Zidren inlines it before scoped rules. Remove duplicate stylesheet links.
 
-Use `url(/inter.woff2)` for `public/` assets. Relative URLs resolve against the page. Compile Tailwind first. Zidren minifies production CSS.
+Use `url(/inter.woff2)` for `public/` assets. Relative URLs resolve against the page. Zidren minifies production CSS.
+
+## Tailwind CSS
+
+Add this import at the top of `app/global.css` to enable Tailwind CSS.
+
+```css
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #123456;
+}
+```
+
+Use complete class names in pages, layouts and components under `app/`.
+
+```zidren
+<h1 class="text-brand text-2xl md:text-4xl">Welcome</h1>
+```
+
+Run `zidren dev` or `zidren build` as usual. Zidren runs the official standalone Tailwind CSS v4.3.5 compiler locally and includes the generated CSS before scoped styles. No Node.js, npm, browser script or CDN is required. Tailwind scans from `app/`. Use `@source` for additional source paths. Restart the dev server after editing files outside the watched directories.
+
+The first Tailwind build uses `curl` to download the compiler from GitHub Releases. Zidren checks its SHA-256 digest before execution. Subsequent builds work offline with the cached binary in `%LOCALAPPDATA%\zidren\tailwindcss\v4.3.5` on Windows or `$XDG_CACHE_HOME/zidren/tailwindcss/v4.3.5` (default `~/.cache/zidren/tailwindcss/v4.3.5`) on Linux and macOS. Projects without a Tailwind import skip this step.
 
 ## Client state
 

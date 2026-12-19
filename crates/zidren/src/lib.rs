@@ -6,6 +6,7 @@ mod optimize;
 mod project;
 mod serverless;
 mod ssg;
+mod tailwind;
 pub use build::{
     Mode, backend, browser_test, build, export, has_backend, release, state_driver, test,
     uses_database,

@@ -807,3 +807,40 @@ fn browser_discovery_filters_without_starting_chromium() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "home");
     assert!(!run(root, &["test", "--browser", "other"]).status.success());
 }
+
+#[test]
+#[ignore = "downloads the official standalone Tailwind CSS compiler on first use"]
+fn static_build_compiles_tailwind_from_zidren_sources() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(root, "zidren.toml", "name='Test'");
+    write(
+        root,
+        "app/global.css",
+        r#"@import "tailwindcss";
+@theme { --color-brand: #123456; }"#,
+    );
+    write(
+        root,
+        "app/routes/page.zidren",
+        r#"<h1 class="text-brand md:flex">Hello</h1>"#,
+    );
+    let output = run(root, &["build", "--static"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let html = fs::read_to_string(root.join("dist/static/index.html")).unwrap();
+    assert!(html.contains(".text-brand{"));
+    assert!(html.contains(r#".md\:flex"#));
+    assert!(!html.contains("@import"));
+    write(
+        root,
+        "app/global.css",
+        "@import 'tailwindcss'; a { @apply unknown-utility; }",
+    );
+    let output = run(root, &["build", "--static"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown-utility"));
+}
