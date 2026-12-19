@@ -48,6 +48,7 @@ fn remote_url(raw: &str) -> Result<(Url, bool)> {
         return Err(invalid());
     }
     let mut plain = false;
+    let mut binding_seen = false;
     for (key, value) in url.query_pairs() {
         match key.as_ref() {
             "ssl-mode" | "sslmode" => match value.to_ascii_lowercase().as_str() {
@@ -57,6 +58,21 @@ fn remote_url(raw: &str) -> Result<(Url, bool)> {
                 "require" | "required" | "verify-full" | "verify_identity" => {}
                 _ => return Err(fail("Remote connections require verified TLS.")),
             },
+            "channel_binding" if matches!(url.scheme(), "postgres" | "postgresql") => {
+                if binding_seen {
+                    return Err(fail("Duplicate PostgreSQL channel_binding option."));
+                }
+                binding_seen = true;
+                match value.as_ref() {
+                    "prefer" | "disable" => {}
+                    "require" => {
+                        return Err(fail(
+                            "PostgreSQL channel_binding=require needs SCRAM-SHA-256-PLUS, which the current SQLx driver cannot negotiate. Connection refused.",
+                        ));
+                    }
+                    _ => return Err(fail("Invalid PostgreSQL channel_binding option.")),
+                }
+            }
             "sslrootcert"
             | "ssl-root-cert"
             | "ssl-ca"
@@ -143,7 +159,7 @@ impl Orm {
         let options: Vec<_> = url
             .query_pairs()
             .into_owned()
-            .filter(|(k, _)| k != "sslmode" && k != "ssl-mode")
+            .filter(|(k, _)| !matches!(k.as_str(), "sslmode" | "ssl-mode" | "channel_binding"))
             .collect();
         url.query_pairs_mut().clear().extend_pairs(options);
         Ok(Self(
@@ -751,6 +767,26 @@ mod tests {
         ] {
             assert!(!remote_url(url).unwrap_err().to_string().contains("secret"));
         }
+    }
+
+    #[test]
+    fn postgres_channel_binding_never_downgrades_required_authentication() {
+        let base = "postgresql://app:secret@db.example.org/test?sslmode=require";
+        for mode in ["prefer", "disable"] {
+            let (_, plain) = remote_url(&format!("{base}&channel_binding={mode}")).unwrap();
+            assert!(!plain);
+        }
+        for mode in ["require", "%72equire", "require&channel_binding=disable"] {
+            let err = remote_url(&format!("{base}&channel_binding={mode}"))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("SCRAM-SHA-256-PLUS"));
+            assert!(!err.contains("secret"));
+        }
+        for mode in ["", "invalid", "prefer&channel_binding=require"] {
+            assert!(remote_url(&format!("{base}&channel_binding={mode}")).is_err());
+        }
+        assert!(remote_url("mysql://localhost/test?channel_binding=prefer").is_err());
     }
 
     async fn exercise(orm: Orm) {

@@ -47,7 +47,7 @@ Use the direct host from the Neon connection dialog for schema setup. Choose the
 postgresql://ROLE:PASSWORD@DIRECT_HOST/DATABASE?sslmode=verify-full
 ```
 
-Zidren 0.4.8 validates URL parameters before connecting. A URL containing `channel_binding=require` fails with `Unsupported ZIDREN_DATABASE_URL option`. Changing the hostname alone leaves that option in place. The example uses TLS certificate and hostname verification. It does not enforce channel binding. If your database policy requires channel binding, this driver configuration is incompatible.
+The PostgreSQL driver (SQLx 0.9.1) cannot negotiate SCRAM-SHA-256-PLUS. Zidren rejects `channel_binding=require` before connecting. Both `channel_binding=prefer` and `channel_binding=disable` allow a connection without channel binding. Remote connections still verify the TLS certificate and hostname. If channel binding is mandatory, use a driver that supports it. Changing the server region does not change this requirement.
 
 For a native application with remote accounts, set `ZIDREN_AUTH_STORAGE=orm` alongside the database URL. Run `zidren db check` to test connectivity and `zidren db migrate` to apply the schema. A successful connection alone does not create identity tables. In a serverless environment each warm instance can open its own pool. Check the database connection budget before increasing concurrency.
 
