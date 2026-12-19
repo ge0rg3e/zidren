@@ -15,7 +15,7 @@
 - [Stripe payments, trials, organization billing and plan limits](payments.md)
 - [Built-in authentication, social providers and Rust server API](auth.md)
 - [Organizations, roles, email invitations and teams](organizations.md)
-- [Zidren ORM and remote databases](orm.md)
+- [ORM and remote databases](orm.md)
 - [Brand assets](../brand/)
 
 ## Deploy

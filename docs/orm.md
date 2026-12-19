@@ -1,8 +1,6 @@
-# Zidren ORM
+# ORM
 
 Use `ctx.orm` in Rust loaders, actions and JSON handlers. Zidren selects the driver at startup.
-
-**Version note.** The 0.4.8 release uses SQLx directly for model queries. The framework's main branch now runs model queries and transactions through SeaORM on the same SQLx pool. Keep your `Model` implementation, `#[derive(sqlx::FromRow)]` and existing SQL migrations. You can continue to call `ctx.orm.model::<Book>()` without defining SeaORM entities.
 
 ## Try it locally
 
@@ -36,7 +34,7 @@ zidren dev
 
 `zidren db check` tests connectivity. Run `zidren db migrate` to apply the schema. Changing the URL leaves existing records in the original database.
 
-Each Zidren ORM pool allows up to eight connections with a ten-second acquisition timeout. Each warm serverless instance can have its own pool. Include any extra pools your application creates when calculating your connection budget.
+Each ORM pool allows up to eight connections with a ten-second acquisition timeout. Each warm serverless instance can have its own pool. Include any extra pools your application creates when calculating your connection budget.
 
 Remote connections verify the TLS certificate and hostname. For a private certificate authority, URL-encode the path to its certificate on the server in `sslrootcert` for PostgreSQL or `ssl-ca` for MySQL. Plaintext requires an explicit `sslmode=disable` on loopback.
 
