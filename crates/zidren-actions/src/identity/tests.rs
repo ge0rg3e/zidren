@@ -27,6 +27,20 @@ async fn remote_identity() {
         let user = format!("a{}@example.invalid", &id[..16]);
         let member = format!("b{}@example.invalid", &id[..16]);
         let password = "original passphrase";
+        let anon = start(None);
+        assert!(anon.changed && anon.user.is_none());
+        let resumed = start(Some(&anon.token));
+        assert!(!resumed.changed && resumed.user.is_none());
+        assert_eq!(resumed.token, anon.token);
+        let hash = crate::digest(&anon.token);
+        anon.identity().execute("UPDATE zidren_sessions SET expires=0 WHERE token_hash=?1", [&hash]).unwrap();
+        let replacement = start(Some(&anon.token));
+        assert!(replacement.changed && replacement.user.is_none());
+        assert_ne!(replacement.token, anon.token);
+        let expired: i64 = replacement.identity().query_row(
+            "SELECT count(*) FROM zidren_sessions WHERE token_hash=?1", [&hash], |r| r.get(0)
+        ).unwrap();
+        assert_eq!(expired, 0);
         let mut a = start(None);
         let mut b = start(None);
         a.register(&user, password).unwrap();

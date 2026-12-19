@@ -106,6 +106,13 @@ impl Context {
                 return Ok(());
             }
         }
+        if let Some(remote) = &ctx.remote
+            && let Some(token) = remote.create_anonymous()?
+        {
+            ctx.token = token;
+            ctx.changed = true;
+            return Ok(());
+        }
         ctx.rotate(None)
     }
     /// Enabled sign-in choices, safe to serialize into the page.

@@ -13,6 +13,40 @@ fn failed(e: sqlx::Error) -> Error {
     Error::ToSqlConversionFailure(Box::new(e))
 }
 
+impl super::Remote {
+    /// Only for a fresh anonymous session. Login, logout and rotation must
+    /// invalidate the previous token inside their existing transaction.
+    pub(crate) fn create_anonymous(&self) -> Result<Option<String>> {
+        let Pool::Postgres(pool) = &self.pool else {
+            return Ok(None);
+        };
+        let token = crate::auth::random_token();
+        // Keep the identity writer lock, expiry cleanup and insert atomic in
+        // one PostgreSQL statement. No token is issued if the guard is absent.
+        let result = Handle::current()
+            .block_on(
+                sqlx::query(
+                    "WITH locked AS (
+                    SELECT id FROM zidren_identity_guard WHERE id=1 FOR UPDATE
+                 ), expired AS (
+                    DELETE FROM zidren_sessions USING locked
+                    WHERE expires <= floor(extract(epoch from clock_timestamp()))::bigint
+                 )
+                 INSERT INTO zidren_sessions(token_hash, user_id, expires)
+                 SELECT $1, NULL, floor(extract(epoch from clock_timestamp()))::bigint + 3600
+                 FROM locked",
+                )
+                .bind(crate::digest(&token))
+                .execute(pool),
+            )
+            .map_err(failed)?;
+        if result.rows_affected() != 1 {
+            return Err(Error::QueryReturnedNoRows);
+        }
+        Ok(Some(token))
+    }
+}
+
 fn build<DB: sqlx::Database>(sql: &str, args: &[Value]) -> Result<QueryBuilder<DB>>
 where
     String: sqlx::Type<DB> + sqlx::Encode<'static, DB>,

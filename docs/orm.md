@@ -80,7 +80,7 @@ Use `ctx.orm` for application data and `database/orm` for SQL. The server reject
 
 ## Session reads and transactions
 
-With remote identity storage, Zidren runs a standalone identity lookup directly through the pool. Resuming a valid session uses one SQL statement. Creating a session, fetching account details and running application queries can require additional statements. Explicit transactions keep their own connection. PostgreSQL read transactions use a read-only, repeatable-read snapshot.
+With remote identity storage, Zidren runs a standalone identity lookup directly through the pool. Resuming a valid session uses one SQL statement. PostgreSQL creates a new anonymous session and cleans up expired sessions in one statement. Sign-in, sign-out and token rotation retain their transactional checks. Remote pools check connections again on acquisition after five seconds of inactivity. Explicit transactions keep their own connection. PostgreSQL read transactions use a read-only, repeatable-read snapshot.
 
 ## Define a model
 

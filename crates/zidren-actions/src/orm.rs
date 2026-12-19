@@ -83,6 +83,22 @@ fn pool<DB: sqlx::Database>() -> PoolOptions<DB> {
         .acquire_timeout(Duration::from_secs(10))
 }
 
+fn remote_pool<DB: sqlx::Database>() -> PoolOptions<DB> {
+    use sqlx::Connection;
+    // SQLx pings on release. Avoid repeating that round trip immediately
+    // when the next request reuses the connection.
+    pool::<DB>()
+        .test_before_acquire(false)
+        .before_acquire(|conn, meta| {
+            Box::pin(async move {
+                if meta.idle_for >= Duration::from_secs(5) {
+                    conn.ping().await?;
+                }
+                Ok(true)
+            })
+        })
+}
+
 impl Orm {
     /// Keep SQL models and identity storage while routing cache and jobs elsewhere.
     pub fn with_state(mut self, state: crate::State) -> Self {
@@ -142,7 +158,7 @@ impl Orm {
                         } else {
                             PgSslMode::VerifyFull
                         });
-                    Pool::Postgres(pool().connect_with(opts).await.map_err(failed)?)
+                    Pool::Postgres(remote_pool().connect_with(opts).await.map_err(failed)?)
                 }
                 _ => {
                     let maria = url.scheme() == "mariadb";
@@ -157,7 +173,7 @@ impl Orm {
                         } else {
                             MySqlSslMode::VerifyIdentity
                         });
-                    let pool = pool().connect_with(opts).await.map_err(failed)?;
+                    let pool = remote_pool().connect_with(opts).await.map_err(failed)?;
                     if maria {
                         Pool::MariaDb(pool)
                     } else {
