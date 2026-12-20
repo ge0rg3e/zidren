@@ -1,10 +1,13 @@
-## Neon and built-in email auth
+## Cloudflare dynamic pages and portable authentication
 
-- Use `ctx.sql()` for parameterized Neon queries in async Rust HTTP handlers across local development, Docker, Vercel and Cloudflare Workers.
-- Add email registration, sign-in and sign-out with Zidren forms. Zidren detects the actions and generates the matching HTTP endpoints automatically.
-- Protect private API data with `ctx.require_user().await?`. Sessions expire after seven days. Password-only login is blocked for accounts with two-factor authentication enabled.
-- Try [Pinboard](https://github.com/zidren-lab/zidren/tree/v0.5.2/examples/cloudflare-neon), a Tailwind example with private notes and dynamic API routes.
+- Render dynamic Zidren pages on Cloudflare Workers at request time with route parameters and query values.
+- Keep prerendered pages as the fast path while supporting new dynamic URLs without a rebuild.
+- Share page rendering between native servers, Vercel functions and Cloudflare WebAssembly Workers.
+- Add built-in email registration, sign-in, sign-out and Neon-backed sessions across deployment targets.
+- Add private Neon-backed API examples and Cloudflare integration tests.
 
 ### Setup
 
-Set `ZIDREN_DATABASE_URL` at runtime. For HTTP authentication, run `zidren db auth-schema` and apply the printed SQL to Neon. Keep private data behind authenticated APIs because prerendered HTML is public. See the [auth guide](https://github.com/zidren-lab/zidren/blob/v0.5.2/docs/auth.md#email-auth-on-http-routes).
+Set ZIDREN_DATABASE_URL in the runtime environment for database-backed handlers and authentication. Run zidren db auth-schema and apply the generated SQL before using email authentication. Rendered HTML is public, so protect private data in API handlers with ctx.require_user().await?.
+
+See the Cloudflare deployment guide and serverless overview in the Zidren documentation.
