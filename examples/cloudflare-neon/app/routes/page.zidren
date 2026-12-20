@@ -1,3 +1,13 @@
-<h1>Zidren + Neon</h1>
-<p>Try a public board backed by PostgreSQL and Rust API routes.</p>
-<a href="/dashboard/">Open the board</a>
+<main class="my-auto grid items-center gap-10 py-12 md:grid-cols-2 md:py-12">
+  <div>
+    <p class="eyebrow">Public workspace</p>
+    <h1 class="mt-5 text-5xl leading-none font-bold tracking-tighter md:text-6xl lg:text-7xl">
+      A shared board<br />for <em class="font-serif font-normal">small ideas.</em>
+    </h1>
+    <p class="mt-6 max-w-sm text-lg leading-relaxed text-muted">Leave a note, share an idea, or see what others have posted. No account needed.</p>
+    <a class="primary mt-8" href="/dashboard/">Open the board <span aria-hidden="true">→</span></a>
+  </div>
+  <div class="dots rounded-3xl border border-line bg-emerald-50/40">
+    <img class="w-full" src="/board.svg" width="480" height="400" alt="Three pinned notes with a hand-drawn smile" />
+  </div>
+</main>

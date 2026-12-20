@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #faf9f4;
+  --color-ink: #193d39;
+  --color-muted: #526a65;
+  --color-line: #d7dfd8;
+  --color-poppy: #e45332;
+  --font-sans: "Inter", "Segoe UI", Arial, sans-serif;
+}
+
+@layer base {
+  body { @apply bg-paper text-ink antialiased; }
+  button:enabled { cursor: pointer; }
+  :focus-visible { outline: 3px solid #ca492b; outline-offset: 4px; }
+}
+
+@layer components {
+  .primary { @apply inline-flex items-center justify-center gap-3 rounded-xl bg-ink px-6 py-3.5 font-semibold text-white transition-colors hover:bg-teal-800 disabled:opacity-60; }
+  .eyebrow { @apply font-mono text-xs font-bold uppercase tracking-widest text-muted; }
+  .dots { background-image: radial-gradient(#bdcfc5 1px, transparent 1px); background-size: 18px 18px; }
+}
+
+.note { background: #fff0b6; }
+.note:nth-child(3n+2) { background: #d3efdf; }
+.note:nth-child(3n) { background: #ffd9ca; }
