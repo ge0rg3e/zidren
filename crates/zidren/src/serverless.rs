@@ -15,6 +15,10 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
         .filter(|p| p.ends_with("api.rs"))
         .collect();
     let javascript = root.join("app/serverless.mjs").try_exists()?;
+    ensure!(
+        !cloudflare || !javascript,
+        "Cloudflare deployment is framework-managed. Remove app/serverless.mjs and define API routes under app/routes/api"
+    );
     let fallback = !cloudflare && !javascript;
     let site = crate::ssg::export_pages(root, public, !handlers.is_empty(), fallback)?;
     let dynamic = fallback && site.routes.iter().any(|route| route.contains('['));
