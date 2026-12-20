@@ -5795,24 +5795,24 @@ The Vercel workflow can [reuse a Rust executable](/docs/serverless/vercel.md#whe
 
 ## What changes on serverless
 
-With Zidren 0.5.2, both providers resolve new API parameters at request time. For example, `/api/user/42` works as soon as the record exists. Whether `/user/42` needs a new build depends on the provider.
+Both providers handle new API URLs like `/api/user/42` immediately. For a page like `/user/42`, the provider determines when Zidren renders the HTML.
 
-| Feature | [Vercel](/docs/serverless/vercel.md) | [Cloudflare Workers](/docs/serverless/cloudflare.md) |
+| Feature | [Vercel](/docs/serverless/vercel.md) | [Cloudflare](/docs/serverless/cloudflare.md) |
 | --- | --- | --- |
-| Dynamic pages | The Rust function renders new IDs on demand. Prerendered URLs take priority. | Publish each URL through a rendered link or [static.paths](/docs/deployment/static.md#dynamic-paths). |
-| Page query values | Pages rendered on demand can read the request query. Prerendered HTML is shared. | Pages are prerendered. Read request queries in an API handler. |
-| Rust APIs | The function runs a native Rust executable. | The Worker runs Rust compiled to WebAssembly. |
+| Pages | Static or on demand | Static |
+| New page IDs | Render on request | Rebuild to publish |
+| Query values | Dynamic pages and APIs | APIs only |
+| Rust APIs | Native executable | WebAssembly |
+
+Vercel serves prerendered pages first. On Cloudflare, include each page URL in a rendered link or [static.paths](/docs/deployment/static.md#dynamic-paths).
 
 ### Supported on both providers
 
-| Feature | Behavior |
-| --- | --- |
-| Pages | Layouts, components, Markdown, translations and SEO work. Publish a new build to update them. |
-| Browser interactivity | State, events and API calls work. Links load full pages. |
-| [JSON APIs](/docs/api.md) | Read `ctx.params` and `ctx.query` in sync or async handlers. Use `get`, `post`, `put`, `patch`, `delete` or a typed `call` through `server()`. Zidren’s browser client handles CSRF for writes. |
-| [Neon SQL](/docs/serverless/cloudflare.md#connect-neon) | Set `ZIDREN_DATABASE_URL` at runtime. Use `ctx.sql()` with bound parameters in async `HttpContext` handlers. Apply the schema separately. |
-| [Email authentication](/docs/authentication.md#email-auth-on-serverless) | Zidren generates endpoints for the sign-up, sign-in and sign-out forms you use. Check the session with `GET /api/auth/session`. |
-| Private data | Rendered HTML is public. Call `ctx.require_user().await?` in each private handler and filter records by the returned user ID. |
+- **Pages and UI.** Layouts, components, Markdown, translations and SEO work on both. State and events run in the browser. Links load full pages.
+- **[JSON APIs](/docs/api.md).** Read `ctx.params` and `ctx.query` in sync or async handlers. Zidren’s browser client handles CSRF for writes.
+- **[Neon SQL](/docs/serverless/cloudflare.md#connect-neon).** Set `ZIDREN_DATABASE_URL` at runtime and apply your schema separately. Use `ctx.sql()` in async `HttpContext` handlers.
+- **[Email auth](/docs/authentication.md#email-auth-on-serverless).** Zidren generates routes for sign-up, sign-in and sign-out forms. Check the session with `GET /api/auth/session`.
+- **Private data.** Rendered HTML is public. Call `ctx.require_user().await?` and filter records by the returned user ID in each private handler.
 
 ### Native server features
 
