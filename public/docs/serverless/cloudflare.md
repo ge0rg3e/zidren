@@ -22,7 +22,7 @@ jobs:
       - uses: zidren-lab/deploy-action@c98ae45bef8248e205a2ea9cc5bf71574788cd0b
         with:
           platform: cloudflare
-          zidren-version: '0.5.2'
+          zidren-version: '0.5.3'
           cloudflare-worker-name: my-zidren-app
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -65,7 +65,7 @@ Zidren prerenders public pages. Each fresh runner recompiles the WebAssembly Wor
 
 ## Dynamic pages
 
-**Available in source builds.** The 0.5.2 workflow above requires concrete page URLs at build time. To try on-demand rendering before the next release, build the CLI from the updated framework checkout and [deploy from your terminal](/docs/cli.md#serverless-deployment).
+**Available in Zidren 0.5.3 and later.** The workflow above supports on-demand rendering for dynamic pages. `static.paths` is optional and only controls which URLs are prerendered ahead of time. Cloudflare serves those static files first and renders other dynamic URLs in the Worker.
 
 Save this in `app/routes/user/[id]/page.zidren`.
 
@@ -102,4 +102,4 @@ In private async handlers, use `let user = ctx.require_user().await?;` and pass 
 
 ## API latency and caching
 
-Cloudflare serves prerendered assets directly. Each Neon query adds a network request. Measure API latency with the deployed Worker and keep session data, private responses and CSRF tokens out of shared caches.
+Cloudflare serves prerendered assets directly and renders dynamic pages in the Worker. Each Neon query adds a network request. Measure API latency with the deployed Worker and keep session data, private responses and CSRF tokens out of shared caches. The Workers Free plan currently includes 100,000 requests per day and 10 ms CPU time per request. Neon Free currently includes 100 CU-hours per project each month, 1 GB of database storage per project and 5 GB of egress per project. Check provider limits before using the demo for production traffic.

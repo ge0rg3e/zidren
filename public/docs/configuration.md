@@ -23,7 +23,7 @@ render = "hybrid"
 | `[islands]` | Optional | [Defer interactive components](/docs/components.md#islands-and-deferred-javascript) on server pages |
 | `[plugins]` | Optional | Register [commands and build hooks](/docs/cli.md#command-plugins) |
 | `[seo]` | Optional | Set `site_url` and configure [social previews, the sitemap and robots.txt](/docs/seo.md) |
-| `static.paths` | `[]` | Concrete URLs to [prerender](/docs/deployment/static.md#dynamic-paths). The [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) can render other values on demand |
+| `static.paths` | `[]` | Concrete URLs to [prerender](/docs/deployment/static.md#dynamic-paths). The [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) and [Cloudflare Workers](/docs/serverless/cloudflare.md#dynamic-pages) can render other values on demand |
 | `navigation` | `true` | Set to `false` to use native links and GET forms throughout the project |
 
 See [navigation](/docs/navigation.md) for per-link and per-form overrides. A page may override [rendering](/docs/pages.md#rendering-modes) with `<zidren:options render="server" />`. That page uses native links and forms. Change the development address with `zidren dev --host 127.0.0.1 --port 3100`.

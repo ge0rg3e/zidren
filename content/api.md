@@ -14,7 +14,7 @@ For Stripe callbacks, use a [signed webhook handler](/docs/payments/stripe.md#si
 
 A native HTTP-only application can use `HttpContext` without a database. In a database build, `HttpContext` aliases `Context`. Both types use the same session handling in that build. See [automatic state selection](/docs/cache.md#automatic-selection).
 
-Zidren sends the CSRF token in the `x-zidren-csrf` response header on a successful native JSON GET. A same-origin client can use that token for writes in the same session. Obtain a fresh token after a sign-in or sign-out. Keep session responses private. The [generated Vercel adapter](/docs/serverless.md#rust-api) uses a separate stateless request context.
+Zidren sends the CSRF token in the `x-zidren-csrf` response header on a successful native JSON GET. A same-origin client can use that token for writes in the same session. Obtain a fresh token after a sign-in or sign-out. Keep session responses private. The [generated Vercel adapter](/docs/serverless.md#rust-api) and [Cloudflare adapter](/docs/serverless/cloudflare.md#dynamic-api-routes) use a separate stateless request context.
 
 ## Query a model
 

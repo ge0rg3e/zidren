@@ -28,7 +28,7 @@ See [JSON API routes](/docs/api.md) to serve JSON from a route without a page. A
 
 ## Dynamic routes on serverless
 
-For `people/[name]/page.zidren`, the [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) passes the decoded segment to `params.name`. A new name can be served without a redeploy. A matching static file takes priority in prebuilt output. Static hosting needs concrete page URLs at build time.
+For `people/[name]/page.zidren`, the [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) and [Cloudflare Workers](/docs/serverless/cloudflare.md#dynamic-pages) pass the decoded segment to `params.name`. A new name can be served without a redeploy. A matching static file takes priority in prebuilt output. Static hosting needs concrete page URLs at build time.
 
 The generated serverless adapters accept [Rust JSON endpoints](/docs/serverless.md#rust-api) under `app/routes/api/`. Choose a [native server](/docs/deployment/native.md) for adjacent `server.rs` loaders, middleware or protected pages.
 

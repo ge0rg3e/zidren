@@ -13,7 +13,7 @@ Open [the guide](http://127.0.0.1:8080/guide/start/). Zidren writes the homepage
 
 ## Dynamic paths
 
-If new parameter values must work immediately after deployment, use [Vercel dynamic pages](/docs/serverless/vercel.md#dynamic-pages) or a native server. Static hosting serves only the generated files.
+If new parameter values must work immediately after deployment, use [Vercel](/docs/serverless/vercel.md#dynamic-pages), [Cloudflare Workers](/docs/serverless/cloudflare.md#dynamic-pages) or a native server. Static hosting serves only the generated files.
 
 Zidren follows root-relative links from layouts, Markdown and loops once per path. Queries, fragments and external links are ignored. Builds fail beyond 10,000 discovered pages or 64 levels.
 

@@ -142,7 +142,7 @@ zidren upgrade --cli
 
 A nonzero check means an update is available or the check failed. The updater uses `curl`, verifies SHA-256, skips matching versions and refuses downgrades.
 
-Pin with `zidren upgrade --cli --version 0.5.2`. Install paths in priority order are `$CARGO_INSTALL_ROOT/bin`, `$CARGO_HOME/bin` and `~/.cargo/bin`.
+Pin with `zidren upgrade --cli --version 0.5.3`. Install paths in priority order are `$CARGO_INSTALL_ROOT/bin`, `$CARGO_HOME/bin` and `~/.cargo/bin`.
 
 ## Verify the installation
 
@@ -270,7 +270,7 @@ render = "hybrid"
 | `[islands]` | Optional | [Defer interactive components](/docs/components.md#islands-and-deferred-javascript) on server pages |
 | `[plugins]` | Optional | Register [commands and build hooks](/docs/cli.md#command-plugins) |
 | `[seo]` | Optional | Set `site_url` and configure [social previews, the sitemap and robots.txt](/docs/seo.md) |
-| `static.paths` | `[]` | Concrete URLs to [prerender](/docs/deployment/static.md#dynamic-paths). The [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) can render other values on demand |
+| `static.paths` | `[]` | Concrete URLs to [prerender](/docs/deployment/static.md#dynamic-paths). The [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) and [Cloudflare Workers](/docs/serverless/cloudflare.md#dynamic-pages) can render other values on demand |
 | `navigation` | `true` | Set to `false` to use native links and GET forms throughout the project |
 
 See [navigation](/docs/navigation.md) for per-link and per-form overrides. A page may override [rendering](/docs/pages.md#rendering-modes) with `<zidren:options render="server" />`. That page uses native links and forms. Change the development address with `zidren dev --host 127.0.0.1 --port 3100`.
@@ -601,7 +601,7 @@ See [JSON API routes](/docs/api.md) to serve JSON from a route without a page. A
 
 ## Dynamic routes on serverless
 
-For `people/[name]/page.zidren`, the [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) passes the decoded segment to `params.name`. A new name can be served without a redeploy. A matching static file takes priority in prebuilt output. Static hosting needs concrete page URLs at build time.
+For `people/[name]/page.zidren`, the [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) and [Cloudflare Workers](/docs/serverless/cloudflare.md#dynamic-pages) pass the decoded segment to `params.name`. A new name can be served without a redeploy. A matching static file takes priority in prebuilt output. Static hosting needs concrete page URLs at build time.
 
 The generated serverless adapters accept [Rust JSON endpoints](/docs/serverless.md#rust-api) under `app/routes/api/`. Choose a [native server](/docs/deployment/native.md) for adjacent `server.rs` loaders, middleware or protected pages.
 
@@ -1954,7 +1954,7 @@ For Stripe callbacks, use a [signed webhook handler](/docs/payments/stripe.md#si
 
 A native HTTP-only application can use `HttpContext` without a database. In a database build, `HttpContext` aliases `Context`. Both types use the same session handling in that build. See [automatic state selection](/docs/cache.md#automatic-selection).
 
-Zidren sends the CSRF token in the `x-zidren-csrf` response header on a successful native JSON GET. A same-origin client can use that token for writes in the same session. Obtain a fresh token after a sign-in or sign-out. Keep session responses private. The [generated Vercel adapter](/docs/serverless.md#rust-api) uses a separate stateless request context.
+Zidren sends the CSRF token in the `x-zidren-csrf` response header on a successful native JSON GET. A same-origin client can use that token for writes in the same session. Obtain a fresh token after a sign-in or sign-out. Keep session responses private. The [generated Vercel adapter](/docs/serverless.md#rust-api) and [Cloudflare adapter](/docs/serverless/cloudflare.md#dynamic-api-routes) use a separate stateless request context.
 
 ## Query a model
 
@@ -2436,7 +2436,7 @@ postgresql://ROLE:PASSWORD@DIRECT_HOST/DATABASE?sslmode=verify-full
 postgresql://ROLE:PASSWORD@POOLED_HOST/DATABASE?sslmode=verify-full
 ```
 
-**Check the connection options.** SQLx 0.9.1 cannot negotiate SCRAM-SHA-256-PLUS. Zidren rejects `channel_binding=require`. The URLs above verify the certificate and hostname but do not enforce channel binding. Use them only when your policy permits this. Zidren 0.4.8 rejects the `channel_binding` parameter in any form.
+**Check the connection options.** SQLx 0.9.1 cannot negotiate SCRAM-SHA-256-PLUS. Zidren rejects `channel_binding=require`. The URLs above verify the certificate and hostname but do not enforce channel binding. Use them only when your policy permits this. Zidren 0.5.3 rejects the `channel_binding` parameter in any form.
 
 ## Local SQLite storage
 
@@ -3137,7 +3137,7 @@ Use `auth` directly in a page, layout or component. Zidren supplies the session,
 
 ## Email auth on serverless
 
-Zidren 0.5.2 detects email forms on [Cloudflare Workers](/docs/serverless/cloudflare.md) and [Vercel](/docs/serverless/vercel.md). Apps with async `HttpContext` routes can use the same code locally and in Docker.
+Zidren 0.5.3 detects email forms on [Cloudflare Workers](/docs/serverless/cloudflare.md) and [Vercel](/docs/serverless/vercel.md). Apps with async `HttpContext` routes can use the same code locally and in Docker.
 
 1. Run `zidren db auth-schema`. This prints SQL. Apply the output in the Neon SQL Editor as the schema owner.
 2. Set `ZIDREN_DATABASE_URL` in the runtime environment. Give the app role access to the identity tables used by the app.
@@ -5752,7 +5752,7 @@ Open [the guide](http://127.0.0.1:8080/guide/start/). Zidren writes the homepage
 
 ## Dynamic paths
 
-If new parameter values must work immediately after deployment, use [Vercel dynamic pages](/docs/serverless/vercel.md#dynamic-pages) or a native server. Static hosting serves only the generated files.
+If new parameter values must work immediately after deployment, use [Vercel](/docs/serverless/vercel.md#dynamic-pages), [Cloudflare Workers](/docs/serverless/cloudflare.md#dynamic-pages) or a native server. Static hosting serves only the generated files.
 
 Zidren follows root-relative links from layouts, Markdown and loops once per path. Queries, fragments and external links are ignored. Builds fail beyond 10,000 discovered pages or 64 levels.
 
@@ -5864,7 +5864,7 @@ jobs:
       - uses: zidren-lab/deploy-action@c98ae45bef8248e205a2ea9cc5bf71574788cd0b
         with:
           platform: vercel
-          zidren-version: '0.5.2'
+          zidren-version: '0.5.3'
           target: ${{ inputs.target || 'preview' }}
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
           vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
@@ -5960,7 +5960,7 @@ jobs:
       - uses: zidren-lab/deploy-action@c98ae45bef8248e205a2ea9cc5bf71574788cd0b
         with:
           platform: cloudflare
-          zidren-version: '0.5.2'
+          zidren-version: '0.5.3'
           cloudflare-worker-name: my-zidren-app
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -6003,7 +6003,7 @@ Zidren prerenders public pages. Each fresh runner recompiles the WebAssembly Wor
 
 ## Dynamic pages
 
-**Available in source builds.** The 0.5.2 workflow above requires concrete page URLs at build time. To try on-demand rendering before the next release, build the CLI from the updated framework checkout and [deploy from your terminal](/docs/cli.md#serverless-deployment).
+**Available in Zidren 0.5.3 and later.** The workflow above supports on-demand rendering for dynamic pages. `static.paths` is optional and only controls which URLs are prerendered ahead of time. Cloudflare serves those static files first and renders other dynamic URLs in the Worker.
 
 Save this in `app/routes/user/[id]/page.zidren`.
 
@@ -6040,7 +6040,7 @@ In private async handlers, use `let user = ctx.require_user().await?;` and pass 
 
 ## API latency and caching
 
-Cloudflare serves prerendered assets directly. Each Neon query adds a network request. Measure API latency with the deployed Worker and keep session data, private responses and CSRF tokens out of shared caches.
+Cloudflare serves prerendered assets directly and renders dynamic pages in the Worker. Each Neon query adds a network request. Measure API latency with the deployed Worker and keep session data, private responses and CSRF tokens out of shared caches. The Workers Free plan currently includes 100,000 requests per day and 10 ms CPU time per request. Neon Free currently includes 100 CU-hours per project each month, 1 GB of database storage per project and 5 GB of egress per project. Check provider limits before using the demo for production traffic.
 
 # CLI reference
 

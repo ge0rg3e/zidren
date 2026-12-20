@@ -51,7 +51,7 @@ postgresql://ROLE:PASSWORD@DIRECT_HOST/DATABASE?sslmode=verify-full
 postgresql://ROLE:PASSWORD@POOLED_HOST/DATABASE?sslmode=verify-full
 ```
 
-**Check the connection options.** SQLx 0.9.1 cannot negotiate SCRAM-SHA-256-PLUS. Zidren rejects `channel_binding=require`. The URLs above verify the certificate and hostname but do not enforce channel binding. Use them only when your policy permits this. Zidren 0.4.8 rejects the `channel_binding` parameter in any form.
+**Check the connection options.** SQLx 0.9.1 cannot negotiate SCRAM-SHA-256-PLUS. Zidren rejects `channel_binding=require`. The URLs above verify the certificate and hostname but do not enforce channel binding. Use them only when your policy permits this. Zidren 0.5.3 rejects the `channel_binding` parameter in any form.
 
 ## Local SQLite storage
 

@@ -4,7 +4,7 @@ Use `auth` directly in a page, layout or component. Zidren supplies the session,
 
 ## Email auth on serverless
 
-Zidren 0.5.2 detects email forms on [Cloudflare Workers](/docs/serverless/cloudflare.md) and [Vercel](/docs/serverless/vercel.md). Apps with async `HttpContext` routes can use the same code locally and in Docker.
+Zidren 0.5.3 detects email forms on [Cloudflare Workers](/docs/serverless/cloudflare.md) and [Vercel](/docs/serverless/vercel.md). Apps with async `HttpContext` routes can use the same code locally and in Docker.
 
 1. Run `zidren db auth-schema`. This prints SQL. Apply the output in the Neon SQL Editor as the schema owner.
 2. Set `ZIDREN_DATABASE_URL` in the runtime environment. Give the app role access to the identity tables used by the app.

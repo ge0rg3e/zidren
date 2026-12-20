@@ -28,7 +28,7 @@ jobs:
       - uses: zidren-lab/deploy-action@c98ae45bef8248e205a2ea9cc5bf71574788cd0b
         with:
           platform: vercel
-          zidren-version: '0.5.2'
+          zidren-version: '0.5.3'
           target: ${{ inputs.target || 'preview' }}
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
           vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
