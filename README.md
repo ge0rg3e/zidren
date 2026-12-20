@@ -57,7 +57,9 @@ The action builds the Zidren app with `zidren deploy --target cloudflare`, gener
 
 | Variable | Where to get it |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare dashboard → My Profile → API Tokens. Grant Workers Scripts edit access. |
+| `CLOUDFLARE_API_TOKEN` | Create at [Cloudflare API Tokens](https://dash.cloudflare.com/profile/api-tokens). |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard → Workers & Pages → account details |
+
+Create the token from scratch with one permission: **Account → Workers Scripts → Edit**. Under **Account Resources**, choose **Include → Specific account** and select your account. Do not add Zone or User policies.
 
 Add these as GitHub repository secrets under **Settings → Secrets and variables → Actions**.
