@@ -61,17 +61,22 @@ The runner downloads the pinned Zidren CLI and runs `zidren deploy --target clou
 
 ### When Rust recompiles
 
-Zidren prerenders public pages and compiles Rust API handlers to WebAssembly. The Cloudflare workflow builds the API on each fresh runner, including after UI changes.
+Zidren prerenders public pages. Each fresh runner recompiles the WebAssembly Worker for dynamic routes and Rust APIs, including after UI changes.
 
 ## Dynamic pages
+
+**Available in source builds.** The 0.5.2 workflow above requires concrete page URLs at build time. To try on-demand rendering before the next release, build the CLI from the updated framework checkout and [deploy from your terminal](/docs/cli.md#serverless-deployment).
 
 Save this in `app/routes/user/[id]/page.zidren`.
 
 ```zidren
 <h1>User {params.id}</h1>
+<p>Selected tab: {query.tab}</p>
 ```
 
-Add `static.paths = ["/user/42"]` to `zidren.toml` and deploy. Open `/user/42/`. Cloudflare serves the prerendered page. To publish more page URLs, add them to [static.paths](/docs/deployment/static.md#dynamic-paths) and redeploy.
+Open `/user/42?tab=activity`. The Worker renders the ID and query on request. New IDs work immediately.
+
+For pages that do not depend on the query, set [static.paths](/docs/deployment/static.md#dynamic-paths) or link to a concrete URL. Cloudflare serves matching static files first.
 
 ## Dynamic API routes
 

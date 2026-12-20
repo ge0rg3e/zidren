@@ -7,11 +7,11 @@ Write public pages in `.zidren` or Markdown and Rust endpoints in `app/routes/ap
 | Target | Pages | Backend |
 | --- | --- | --- |
 | [Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) | Static HTML and dynamic pages rendered on demand | GitHub builds and caches a Rust executable. Vercel runs it |
-| [Cloudflare Workers](/docs/serverless/cloudflare.md) | Prerendered HTML and static assets | Rust APIs run as WebAssembly with dynamic route parameters |
+| [Cloudflare Workers](/docs/serverless/cloudflare.md) | Static HTML and dynamic pages rendered on demand | Rust pages and APIs run as WebAssembly |
 | [Static hosting](/docs/deployment/static.md) | Prerendered URLs | No function |
 | [Native server](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md) | Full server rendering and loaders | Zidren's native runtime and services |
 
-For a public profile at `/user/[id]`, choose the [Vercel Rust adapter](/docs/serverless/vercel.md#dynamic-pages) when new IDs must work immediately. Choose static hosting when the set of URLs is known at build time. For a dashboard that uses Zidren sessions, protected pages and ORM queries in a loader, choose Docker or a native executable.
+For a public profile at `/user/[id]`, choose [Vercel](/docs/serverless/vercel.md#dynamic-pages) or [Cloudflare Workers](/docs/serverless/cloudflare.md#dynamic-pages) when new IDs must work immediately. Choose static hosting when the set of URLs is known at build time. For a dashboard that uses Zidren sessions, protected pages and ORM queries in a loader, choose Docker or a native executable.
 
 ## Build and request costs
 
@@ -19,16 +19,15 @@ The Vercel workflow can [reuse a Rust executable](/docs/serverless/vercel.md#whe
 
 ## What changes on serverless
 
-Both providers handle new API URLs like `/api/user/42` immediately. For a page like `/user/42`, the provider determines when Zidren renders the HTML.
+Both providers can serve a new page like `/user/42` and a new API URL like `/api/user/42` without a rebuild.
 
 | Feature | [Vercel](/docs/serverless/vercel.md) | [Cloudflare](/docs/serverless/cloudflare.md) |
 | --- | --- | --- |
-| Pages | Static or on demand | Static |
-| New page IDs | Render on request | Rebuild to publish |
-| Query values | Dynamic pages and APIs | APIs only |
+| Pages | Static or on demand | Static or on demand |
+| Query values | Dynamic pages and APIs | Dynamic pages and APIs |
 | Rust APIs | Native executable | WebAssembly |
 
-Vercel serves prerendered pages first. On Cloudflare, include each page URL in a rendered link or [static.paths](/docs/deployment/static.md#dynamic-paths).
+Prerendered URLs take priority on both providers. [Cloudflare on-demand pages](/docs/serverless/cloudflare.md#dynamic-pages) require a build from source. The 0.5.2 release supports prerendered pages and dynamic APIs.
 
 ### Supported on both providers
 
