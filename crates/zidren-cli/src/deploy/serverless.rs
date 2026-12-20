@@ -190,6 +190,23 @@ fn vercel_config(mut settings: Value, api: Api, dir: &Path) -> Result<String> {
     Ok(serde_json::to_string_pretty(&settings)? + "\n")
 }
 
+pub(super) fn init_cloudflare(root: &Path) -> Result<()> {
+    let path = root.join("wrangler.toml");
+    ensure!(!path.try_exists()?, "wrangler.toml already exists");
+    let config = r#"name = "zidren-app"
+compatibility_date = "2025-09-01"
+main = "dist/cloudflare/worker.mjs"
+build.command = "zidren deploy --target cloudflare"
+
+[assets]
+directory = "./dist/cloudflare/public"
+binding = "ASSETS"
+"#;
+    create_config(&path, config)?;
+    println!("Created wrangler.toml. Deploy with npx wrangler deploy.");
+    Ok(())
+}
+
 pub(super) fn package(root: &Path, dir: &Path, target: Target) -> Result<&'static str> {
     fs::create_dir(dir)?;
     let public = dir.join("public");

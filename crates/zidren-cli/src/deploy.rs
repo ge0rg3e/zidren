@@ -99,13 +99,19 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
         });
     if options.init {
         ensure!(
-            matches!(target, Target::Vercel),
-            "--init requires --target vercel"
+            matches!(target, Target::Vercel | Target::Cloudflare),
+            "--init requires a serverless target"
         );
-        return if options.prebuilt {
-            git_vercel::init(root)
-        } else {
-            serverless::init_vercel(root)
+        return match target {
+            Target::Vercel => {
+                if options.prebuilt {
+                    git_vercel::init(root)
+                } else {
+                    serverless::init_vercel(root)
+                }
+            }
+            Target::Cloudflare => serverless::init_cloudflare(root),
+            _ => unreachable!(),
         };
     }
     ensure!(
