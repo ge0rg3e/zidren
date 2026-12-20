@@ -46,14 +46,12 @@ runs:
       id: inputs
       shell: bash
       env:
-        PLATFORM: ${{ inputs.platform }}
         TOKEN_SET: ${{ inputs.vercel-token != '' }}
         CF_TOKEN_SET: ${{ inputs.cloudflare-api-token != '' }}
         CF_ACCOUNT_SET: ${{ inputs.cloudflare-account-id != '' }}
         TEAM_SET: ${{ inputs.vercel-org-id != '' }}
         PROJECT_SET: ${{ inputs.vercel-project-id != '' }}
         TARGET: ${{ inputs.target }}
-        PLATFORM: ${{ inputs.platform }}
         CUSTOM_BACKEND: ${{ inputs.custom-backend }}
         CLI_VERSION: ${{ inputs.zidren-version }}
       run: bash "$GITHUB_ACTION_PATH/inputs.sh"
@@ -91,7 +89,6 @@ runs:
         path: ~/.zidren-cli/function
         key: zidren-v2-function-linux-x64-${{ inputs.zidren-version }}-${{ steps.inputs.outputs.key }}
     - name: Restore Cargo build files
-      if: inputs.platform != 'cloudflare'
       if: steps.backend.outputs.cache-hit != 'true' && inputs.platform != 'cloudflare'
       uses: actions/cache@v6
       with:
