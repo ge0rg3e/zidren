@@ -46,6 +46,7 @@ runs:
       id: inputs
       shell: bash
       env:
+        PLATFORM: ${{ inputs.platform }}
         TOKEN_SET: ${{ inputs.vercel-token != '' }}
         CF_TOKEN_SET: ${{ inputs.cloudflare-api-token != '' }}
         CF_ACCOUNT_SET: ${{ inputs.cloudflare-account-id != '' }}
