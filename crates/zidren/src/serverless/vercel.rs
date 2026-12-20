@@ -69,7 +69,7 @@ async fn handler(req: Request) -> std::result::Result<Response<String>, vercel_r
         return fail(400, "Invalid JSON.");
     };
     let verb = if method == "HEAD" { "GET" } else { method };
-    let (status, json) = respond(verb, path, parts.uri.query().unwrap_or(""), body);
+    let (status, json) = respond(verb, path, parts.uri.query().unwrap_or(""), body).await;
     Ok(response.status(status).body(if method == "HEAD" {
         String::new()
     } else {

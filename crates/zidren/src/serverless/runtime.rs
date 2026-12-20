@@ -44,7 +44,7 @@ fn encode(value: impl serde::Serialize) -> Result<String> {
     serde_json::to_string(&value).map_err(|e| Error::Internal(e.to_string()))
 }
 
-fn dispatch(method: &str, path: &str, query: &str, body: &str) -> Result<String> {
+async fn dispatch(method: &str, path: &str, query: &str, body: &str) -> Result<String> {
     let routes: [&str; /* count */] = /* routes */;
     let routes = routes.map(String::from);
     let path = zidren_router::decode(path).ok_or(Error::NotFound)?;
@@ -59,8 +59,8 @@ fn dispatch(method: &str, path: &str, query: &str, body: &str) -> Result<String>
     }
 }
 
-fn respond(method: &str, path: &str, query: &str, body: &str) -> (u16, String) {
-    match dispatch(method, path, query, body) {
+async fn respond(method: &str, path: &str, query: &str, body: &str) -> (u16, String) {
+    match dispatch(method, path, query, body).await {
         Ok(data) if method == "POST" => (201, data),
         Ok(data) => (200, data),
         Err(Error::Fields(fields)) => (422, json!({"errors": fields}).to_string()),

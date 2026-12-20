@@ -5,13 +5,13 @@ export default {
   fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api" || url.pathname.startsWith("/api/") || url.pathname === "/_zidren/csrf") {
-      return handle(request, url);
+      return handle(request, url, env);
     }
     return env.ASSETS.fetch(request);
   },
 };
 
-async function handle(request, url) {
+async function handle(request, url, env) {
   const { headers, method } = request;
   const origin = headers.get("origin");
   if (origin && origin !== url.origin) return fail(403, "Forbidden.");
@@ -42,10 +42,21 @@ async function handle(request, url) {
   ]));
   try {
     const api = new WebAssembly.Instance(wasm).exports;
-    const ptr = api.allocate(input.length);
-    new Uint8Array(api.memory.buffer, ptr, input.length).set(input);
-    const status = api.run();
-    const body = new Uint8Array(api.memory.buffer, api.output(), api.length());
+    function write(bytes) {
+      const ptr = api.allocate(bytes.length);
+      new Uint8Array(api.memory.buffer, ptr, bytes.length).set(bytes);
+    }
+    const read = () => new Uint8Array(api.memory.buffer, api.output(), api.length());
+    write(input);
+    let status = api.run();
+    while (status === 0) {
+      const query = new TextDecoder().decode(read());
+      // An empty buffer signals a database error without exposing provider details.
+      const rows = await neon(env.ZIDREN_DATABASE_URL, query).catch(() => new Uint8Array());
+      write(rows);
+      status = api.resume();
+    }
+    const body = read();
     return new Response(method === "HEAD" ? null : body, {
       status,
       headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -53,4 +64,27 @@ async function handle(request, url) {
   } catch {
     return fail(500, "Internal server error.");
   }
+}
+
+// Neon SQL over HTTP. Only the host sees the connection string.
+async function neon(connection, query) {
+  const url = new URL(connection);
+  if (!["postgres:", "postgresql:"].includes(url.protocol) ||
+      !/^ep-[a-z0-9-]+(?:\.[a-z0-9-]+)+\.neon\.tech$/i.test(url.hostname)) {
+    throw new Error("Expected a Neon PostgreSQL URL");
+  }
+  const host = url.hostname.replace(/^[^.]+\./, "api.");
+  const response = await fetch("https://" + host + "/sql", {
+    method: "POST",
+    redirect: "manual",
+    headers: {
+      "Content-Type": "application/json",
+      "Neon-Connection-String": connection,
+    },
+    body: query,
+  });
+  if (!response.ok) throw new Error("Neon query failed");
+  const { rows } = await response.json();
+  if (!Array.isArray(rows)) throw new Error("Invalid Neon response");
+  return new TextEncoder().encode(JSON.stringify(rows));
 }

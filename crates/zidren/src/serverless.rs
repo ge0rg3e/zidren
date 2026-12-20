@@ -150,6 +150,11 @@ fn dispatch(module: &syn::File, index: usize) -> Result<String> {
         }
         let name = function.sig.ident.to_string();
         let mut args = String::new();
+        let wait = if function.sig.asyncness.is_some() {
+            ".await"
+        } else {
+            ""
+        };
         let verb = match name.as_str() {
             "get" | "delete" => name.to_uppercase(),
             "post" | "put" | "patch" => {
@@ -170,7 +175,7 @@ fn dispatch(module: &syn::File, index: usize) -> Result<String> {
                         ", serde_json::from_value(fields.remove({field:?}).ok_or_else(bad_fields)?).map_err(|_| bad_fields())?"
                     )?;
                 }
-                writeln!(methods, "encode(page{index}::call(ctx{args})?) }},")?;
+                writeln!(methods, "encode(page{index}::call(ctx{args}){wait}?) }},")?;
                 continue;
             }
             "stream" | "websocket" | "sse" | "webhook" => {
@@ -180,7 +185,7 @@ fn dispatch(module: &syn::File, index: usize) -> Result<String> {
         };
         writeln!(
             methods,
-            "{verb:?} => encode(page{index}::{name}(ctx{args})?),"
+            "{verb:?} => encode(page{index}::{name}(ctx{args}){wait}?),"
         )?;
     }
     ensure!(!methods.is_empty(), "Expected a public JSON API handler");
