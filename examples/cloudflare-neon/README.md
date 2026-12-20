@@ -1,8 +1,8 @@
 # Pinboard with Zidren and Neon
 
-Each account has a private board. Zidren provides the email forms, password hashing, sessions and auth routes through [portable auth](../../docs/auth.md#portable-email-auth). The app only defines its health and notes APIs.
+Each account has a private board. Zidren provides the email forms, password hashing, sessions and auth routes through [built-in HTTP auth](../../docs/auth.md#email-auth-on-http-routes). The app only defines its health and notes APIs.
 
-1. Build the CLI from this checkout. Version 0.5.1 predates portable auth.
+1. Build the CLI from this checkout. Version 0.5.1 predates built-in HTTP auth.
 2. Run `zidren db auth-schema` and execute its output in the Neon SQL Editor. Then run [database/items.sql](database/items.sql) in the same database. Existing public notes remain unassigned and hidden. Retire any old public API connected to this database before storing private notes.
 3. Set `ZIDREN_DATABASE_URL` to the Neon connection string at runtime. Keep it out of Git and public assets. For native or Docker hosting behind HTTPS, also set `ZIDREN_HTTPS=1`.
 

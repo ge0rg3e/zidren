@@ -66,8 +66,6 @@ pub struct Hybrid {
 #[derive(Deserialize)]
 pub struct Config {
     #[serde(default)]
-    pub portable_auth: bool,
-    #[serde(default)]
     pub hybrid: Hybrid,
     #[serde(default)]
     pub navigation_options: NavigationOptions,
@@ -227,6 +225,10 @@ fn markdown_page(text: &str) -> String {
 }
 
 pub fn load(root: &Path) -> Result<Site> {
+    load_for_target(root, false)
+}
+
+pub(super) fn load_for_target(root: &Path, serverless: bool) -> Result<Site> {
     let config = config(root)?;
     let default_mode = config
         .render
@@ -311,27 +313,12 @@ pub fn load(root: &Path) -> Result<Site> {
     }
     let mut page_dirs = BTreeMap::new();
     let mut contracts = Contracts::default();
-    if config.portable_auth {
-        backend = true;
-        contracts.portable_auth = true;
-        site.routes
-            .extend(AUTH_ROUTES.iter().map(|(route, _)| route.to_string()));
-        site.assets.insert(
-            "/_zidren/account.js".into(),
-            (
-                "text/javascript".into(),
-                zidren_runtime::ACCOUNT_JS.to_vec(),
-            ),
-        );
-    }
     for path in files(&routes)? {
         backend |= path.ends_with("server.rs") || path.ends_with("api.rs");
         if path.ends_with("api.rs") {
             let route = public_route(&relative(&routes, path.parent().unwrap())?)?;
             ensure!(
-                !matches!(route.as_str(), "/_zidren/events" | "/_zidren/csrf")
-                    && !(config.portable_auth
-                        && AUTH_ROUTES.iter().any(|(path, _)| *path == route)),
+                !matches!(route.as_str(), "/_zidren/events" | "/_zidren/csrf"),
                 "Reserved API route {route}"
             );
             contracts
@@ -410,6 +397,10 @@ pub fn load(root: &Path) -> Result<Site> {
             pair[1]
         )
     }
+    // Native database projects keep their existing server-rendered auth.
+    contracts.http_forms =
+        serverless || (contracts.async_http && config.state != Some(StateDriver::Database));
+    let mut forms = BTreeMap::new();
     let mut css = BTreeMap::new();
     let mut uploads = BTreeMap::new();
     let mut auth = BTreeMap::new();
@@ -425,17 +416,9 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut slots = SlotIndex::new();
     let mut slot_calls = Vec::new();
     for (name, (file, source)) in sources {
-        let mut unit = compile_with_contracts(&file, &source, &signatures, &contracts)?;
-        if config.portable_auth {
-            ensure!(
-                unit.auth.is_none(),
-                "Portable auth pages use email forms and /api/auth/session for account data"
-            );
-        }
-        if config.portable_auth && name.starts_with('/') {
-            unit.ops.push(zidren_runtime::Op::Html(
-                r#"<script defer src="/_zidren/account.js"></script>"#.into(),
-            ));
+        let unit = compile_with_contracts(&file, &source, &signatures, &contracts)?;
+        if !unit.http_actions.is_empty() {
+            forms.insert(name.clone(), unit.http_actions);
         }
         if signatures.contains_key(&name) {
             slots.insert(name.clone(), unit.slots);
@@ -556,6 +539,9 @@ pub fn load(root: &Path) -> Result<Site> {
                         .or_default()
                         .extend(actions.iter().cloned());
                 }
+                if let Some(actions) = forms.get(*name) {
+                    site.http_auth.extend(actions.iter().cloned());
+                }
                 if let Some(actions) = auth.get(*name) {
                     site.auth_routes
                         .entry(path.clone())
@@ -572,6 +558,37 @@ pub fn load(root: &Path) -> Result<Site> {
             site.route_styles.insert(path.clone(), styles);
         }
         site.layouts.insert(path.clone(), layouts);
+    }
+    if !site.http_auth.is_empty() || (contracts.http_forms && contracts.requires_user) {
+        backend = true;
+        if !site.http_auth.is_empty() {
+            site.assets.insert(
+                "/_zidren/account.js".into(),
+                (
+                    "text/javascript".into(),
+                    zidren_runtime::ACCOUNT_JS.to_vec(),
+                ),
+            );
+            for (name, ops) in &mut site.templates {
+                if name.starts_with('/') {
+                    ops.push(zidren_runtime::Op::Html(
+                        r#"<script defer src="/_zidren/account.js"></script>"#.into(),
+                    ));
+                }
+            }
+        }
+        site.http_auth.insert("auth.session".into());
+        for (route, method) in AUTH_ROUTES {
+            if site.http_auth.contains(&format!("auth.{method}")) {
+                ensure!(
+                    !site.routes.iter().any(|r| r == route),
+                    "Reserved API route {route}"
+                );
+                site.routes.push(route.to_string());
+            }
+        }
+        site.routes
+            .sort_by(|a, b| zidren_router::priority(a).cmp(&zidren_router::priority(b)));
     }
     for url in site.assets.keys() {
         ensure!(

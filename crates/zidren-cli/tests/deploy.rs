@@ -375,20 +375,34 @@ fn protects_custom_context_and_swaps_native_releases() {
 }
 
 #[test]
-fn portable_auth_generates_routes_without_app_handlers() {
+fn email_forms_generate_only_reachable_routes_without_configuration() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let routes = root.join("app/routes");
     fs::create_dir_all(&routes).unwrap();
-    fs::write(root.join("zidren.toml"), "name='Test'\nportable_auth=true").unwrap();
+    fs::write(root.join("zidren.toml"), "name='Test'").unwrap();
+    let components = root.join("app/components");
+    fs::create_dir_all(&components).unwrap();
     fs::write(
-        routes.join("page.zidren"),
+        components.join("Login.zidren"),
         "<form action={auth.sign_in_email}><button>Enter</button></form>",
     )
     .unwrap();
+    fs::write(
+        components.join("Unused.zidren"),
+        "<form action={auth.sign_up_email}></form>",
+    )
+    .unwrap();
     let args = ["--target", "vercel"];
-    deploy(root, &args, true);
     let public = root.join("dist/vercel/public");
+    fs::write(routes.join("page.zidren"), "<p>auth.sign_in_email</p>").unwrap();
+    deploy(root, &args, true);
+    assert!(!public.join("_zidren/account.js").exists());
+    fs::write(routes.join("page.zidren"), "<Login />").unwrap();
+    deploy(root, &args, true);
+    let source = fs::read_to_string(root.join("dist/vercel/api/index.rs")).unwrap();
+    assert!(source.contains("/api/auth/login"));
+    assert!(!source.contains("/api/auth/register"));
     let html = fs::read_to_string(public.join("index.html")).unwrap();
     assert!(html.contains("data-zidren-account"));
     assert!(public.join("_zidren/account.js").is_file());
@@ -401,4 +415,31 @@ fn portable_auth_generates_routes_without_app_handlers() {
     )
     .unwrap();
     deploy(root, &args, false);
+}
+
+#[test]
+fn http_guard_enables_sessions_without_account_forms() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let routes = root.join("app/routes");
+    fs::create_dir_all(routes.join("api/me")).unwrap();
+    fs::write(root.join("zidren.toml"), "name='Test'").unwrap();
+    fs::write(routes.join("page.zidren"), "<p>Profile</p>").unwrap();
+    fs::write(
+        routes.join("api/me/api.rs"),
+        r#"
+        use zidren_actions::{HttpContext, Result};
+        pub async fn get(ctx: &HttpContext) -> Result<String> {
+            Ok(ctx.require_user().await?.email)
+        }
+    "#,
+    )
+    .unwrap();
+    let site = zidren::load(root).unwrap();
+    assert!(site.routes.iter().any(|r| r == "/api/auth/session"));
+    assert!(!site.assets.contains_key("/_zidren/account.js"));
+    deploy(root, &["--target", "vercel"], true);
+    let source = fs::read_to_string(root.join("dist/vercel/api/index.rs")).unwrap();
+    assert!(source.contains("/api/auth/session"));
+    assert!(!source.contains("/api/auth/register"));
 }

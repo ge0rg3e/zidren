@@ -44,6 +44,7 @@ pub struct Site {
     pub transition_ms: Option<u16>,
     pub render_modes: BTreeMap<String, RenderMode>,
     pub upload_routes: BTreeMap<String, std::collections::BTreeSet<String>>,
+    pub http_auth: std::collections::BTreeSet<String>,
     pub auth_routes: BTreeMap<String, std::collections::BTreeSet<String>>,
     pub organization_routes: BTreeMap<String, bool>,
     pub organization_audit_routes: std::collections::BTreeSet<String>,

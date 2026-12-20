@@ -11,5 +11,5 @@ serde_json.workspace = true
 zidren-runtime.workspace = true
 zidren-router.workspace = true
 anyhow.workspace = true
-syn.workspace = true
+syn = { workspace = true, features = ["visit"] }
 url = "2"

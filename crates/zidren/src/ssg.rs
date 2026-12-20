@@ -1,7 +1,9 @@
 //! Pre-render a serverless directory using the regular router and renderer.
 mod links;
 
-use crate::{Site, config, load, optimize, project::files};
+#[cfg(test)]
+use crate::load;
+use crate::{Site, config, optimize, project::files};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::BTreeSet,
@@ -218,11 +220,7 @@ fn prepare(root: &Path, api: bool) -> Result<Site> {
             "app/{name} needs a running server. Use zidren build"
         );
     }
-    ensure!(
-        api || !config(root)?.portable_auth,
-        "Portable authentication requires an API deployment"
-    );
-    let mut site = load(root)?;
+    let mut site = crate::project::load_for_target(root, api)?;
     if api {
         site.routes
             .retain(|route| site.templates.contains_key(route));

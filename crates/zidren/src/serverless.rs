@@ -14,14 +14,14 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
         .into_iter()
         .filter(|p| p.ends_with("api.rs"))
         .collect();
-    let portable = crate::config(root)?.portable_auth;
     let javascript = root.join("app/serverless.mjs").try_exists()?;
     ensure!(
         !cloudflare || !javascript,
         "Cloudflare deployment is framework-managed. Remove app/serverless.mjs and define API routes under app/routes/api"
     );
     let fallback = !cloudflare && !javascript;
-    let site = crate::ssg::export_pages(root, public, portable || !handlers.is_empty(), fallback)?;
+    let site = crate::ssg::export_pages(root, public, true, fallback)?;
+    let portable = !site.http_auth.is_empty();
     let dynamic = fallback && site.routes.iter().any(|route| route.contains('['));
     if !portable && handlers.is_empty() && !dynamic {
         return Ok(false);
@@ -51,6 +51,9 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
             include_str!("../../zidren-actions/src/portable.rs")
         )?;
         for &(route, handler) in crate::project::AUTH_ROUTES {
+            if !site.http_auth.contains(&format!("auth.{handler}")) {
+                continue;
+            }
             let (verb, call) = if handler == "session" {
                 ("GET", "session_info()".to_owned())
             } else {

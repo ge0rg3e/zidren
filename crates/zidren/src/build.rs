@@ -152,9 +152,8 @@ pub fn has_backend(root: &Path) -> Result<bool> {
         || root.join("app/jobs.rs").is_file()
         || root.join("app/schedule.rs").is_file()
         || root.join("app/middleware.rs").is_file()
-        || super::config(root)?.portable_auth
         || !handlers(root)?.is_empty()
-        || super::load(root).is_ok_and(|s| !s.auth_routes.is_empty()))
+        || super::load(root).is_ok_and(|s| !s.auth_routes.is_empty() || !s.http_auth.is_empty()))
 }
 
 /// Existing handlers keep their database contract. HTTP-only projects opt into
@@ -459,7 +458,7 @@ fn generate(
         "app/schedule.rs requires app/jobs.rs. Run zidren make jobs first."
     );
     let emails = super::project::email_templates(&root)?;
-    let portable = super::config(&root)?.portable_auth;
+    let portable = !site.http_auth.is_empty();
     let native = portable
         || (mode != Mode::Release && root.join("app/emails").is_dir())
         || jobs.is_file()
@@ -1107,6 +1106,9 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
     }
     if portable {
         for (path, method) in super::project::AUTH_ROUTES {
+            if !site.http_auth.contains(&format!("auth.{method}")) {
+                continue;
+            }
             let handler = if *method == "session" {
                 "get(|ctx|tokio::runtime::Handle::current().block_on(ctx.session_info()))"
                     .to_string()

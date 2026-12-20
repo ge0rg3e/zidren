@@ -176,6 +176,7 @@ fn diagnostic(file: &str, source: &str, offset: usize, message: String) -> anyho
 
 pub struct Unit {
     /// None for static templates, an empty set for read-only authentication.
+    pub http_actions: BTreeSet<String>,
     pub auth: Option<BTreeSet<String>>,
     pub uploads: BTreeSet<String>,
     /// None for unrelated templates, Some(true) for the full directory.
@@ -284,6 +285,7 @@ pub fn compile_with_contracts(
     }
     Ok(Unit {
         uploads: p.uploads,
+        http_actions: p.http_actions,
         auth: (p.reads_auth.any.get() || !p.auth_actions.is_empty()).then_some(p.auth_actions),
         reads_organizations: p.reads_auth.organizations.get(),
         reads_organization_audit: p.reads_auth.organization_audit.get(),
@@ -356,6 +358,7 @@ enum RequestKind {
 
 struct Parser<'s> {
     reads_auth: AuthReads,
+    http_actions: BTreeSet<String>,
     auth_actions: BTreeSet<String>,
     uploads: BTreeSet<String>,
     render: Option<zidren_runtime::RenderMode>,
@@ -381,6 +384,7 @@ impl<'s> Parser<'s> {
     fn new(file: &'s str, src: &'s str, sig: &'s Signatures, scope: String) -> Self {
         Self {
             reads_auth: AuthReads::default(),
+            http_actions: BTreeSet::new(),
             auth_actions: BTreeSet::new(),
             uploads: BTreeSet::new(),
             render: None,
@@ -1618,12 +1622,14 @@ impl<'s> Parser<'s> {
                 unreachable!()
             };
             let builtin = name.starts_with("auth.") || name.starts_with("stripe.");
-            let portable = self.types.contracts.is_some_and(|c| c.portable_auth)
+            let portable = self.types.contracts.is_some_and(|c| c.http_forms)
                 && matches!(
                     name.as_str(),
                     "auth.sign_in_email" | "auth.sign_up_email" | "auth.sign_out"
                 );
-            if builtin && !portable {
+            if portable {
+                self.http_actions.insert(name.clone());
+            } else if builtin {
                 self.auth_actions.insert(name.clone());
             }
             if let Some(i) = attrs.iter().position(|(key, _)| key == "multipart") {

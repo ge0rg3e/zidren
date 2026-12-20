@@ -356,7 +356,9 @@ struct Contract {
 
 #[derive(Default)]
 pub struct Contracts {
-    pub portable_auth: bool,
+    pub http_forms: bool,
+    pub async_http: bool,
+    pub requires_user: bool,
     routes: Vec<String>,
     pub operations: BTreeMap<String, serde_json::Value>,
     handlers: BTreeMap<String, Option<Contract>>,
@@ -411,6 +413,16 @@ impl Contracts {
     }
 
     fn register(&mut self, route: &str, file: File, mut schema: Schema) -> Result<()> {
+        use syn::visit::Visit;
+        struct Guard(bool);
+        impl<'ast> Visit<'ast> for Guard {
+            fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+                self.0 |= call.method == "require_user" || call.method == "session_info";
+                syn::visit::visit_expr_method_call(self, call);
+            }
+        }
+        let mut guard = Guard(false);
+        guard.visit_file(&file);
         let args = server_arguments(&file)?;
         use serde_json::json;
         let mut path = String::new();
@@ -431,6 +443,19 @@ impl Contracts {
             let Some(handler) = function(&file, method) else {
                 continue;
             };
+            if handler.sig.asyncness.is_some()
+                && let Some(FnArg::Typed(arg)) = handler.sig.inputs.first()
+                && let Type::Reference(reference) = arg.ty.as_ref()
+                && let Type::Path(ty) = reference.elem.as_ref()
+                && ty
+                    .path
+                    .segments
+                    .last()
+                    .is_some_and(|s| s.ident == "HttpContext")
+            {
+                self.async_http = true;
+                self.requires_user |= guard.0;
+            }
             let output = schema.output(&file, handler).openapi();
             let mut op = json!({"parameters":parameters,"responses":{"200":{"description":"Success","content":{"application/json":{"schema":output}}}}});
             let input = if method == "call" {

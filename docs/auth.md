@@ -2,9 +2,9 @@
 
 Use the built-in `auth` binding in a page, layout or component. Zidren includes the backend automatically. Development applies local SQLite migrations on startup. For [remote identities](orm.md#unified-storage), run `zidren db migrate` before starting the server. If you add the first backend feature to a running frontend-only project, restart `zidren dev`. In production, run the new binary's `migrate` command before serving requests.
 
-## Portable email auth
+## Email auth on HTTP routes
 
-For one app that runs on Cloudflare Workers, Vercel, Docker and `zidren dev`, enable `portable_auth = true` in `zidren.toml`. This mode uses [Neon SQL](serverless/README.md#portable-neon-queries) and HTTP handlers. Leave native database state disabled. Run `zidren db auth-schema` and apply the printed PostgreSQL schema in the Neon SQL Editor. Set `ZIDREN_DATABASE_URL` at runtime. Set `ZIDREN_HTTPS=1` when serving the native app or Docker behind HTTPS.
+Zidren detects email forms automatically on Cloudflare Workers and Vercel. Apps with async `HttpContext` routes use the same flow in `zidren dev` and Docker. Native database apps retain server-rendered auth. For [Neon SQL](serverless/README.md#portable-neon-queries), run `zidren db auth-schema` and apply the printed PostgreSQL schema in the Neon SQL Editor. Set `ZIDREN_DATABASE_URL` at runtime. Set `ZIDREN_HTTPS=1` when serving the native app or Docker behind HTTPS.
 
 Use the same actions in your pages on every target. Zidren handles submission, CSRF, errors and same-origin redirects.
 
@@ -17,11 +17,11 @@ Use the same actions in your pages on every target. Zidren handles submission, C
 </form>
 ```
 
-Registration uses `auth.sign_up_email` with the same fields and a password of at least 12 characters. Use `auth.sign_out` on a form with a submit button. Zidren reserves POST routes under `/api/auth/` for `register`, `login` and `logout`. GET `/api/auth/session` returns `signed_in` and a user object with `id` and `email`, or a null user. Sessions expire after seven days.
+Registration uses `auth.sign_up_email` with the same fields and a password of at least 12 characters. Use `auth.sign_out` on a form with a submit button. Zidren generates the matching POST routes under `/api/auth/` for `register`, `login` and `logout`. Only actions used by a page, layout or reachable component get a route. GET `/api/auth/session` returns `signed_in` and a user object with `id` and `email`, or a null user. Sessions expire after seven days.
 
 Rendered HTML is public. In each private Rust HTTP handler, call `let user = ctx.require_user().await?;` and scope every query to `user.id`. See [Pinboard](../examples/cloudflare-neon) for a working example.
 
-Portable auth covers email and password sessions. The native features below, including server-rendered account data, passkeys and two-factor challenges, require the native database runtime. Portable login rejects accounts with two-factor authentication enabled.
+HTTP auth covers email and password sessions. The native features below, including server-rendered account data, passkeys and two-factor challenges, require the native database runtime. HTTP login rejects accounts with two-factor authentication enabled.
 
 ## Built-in client
 
