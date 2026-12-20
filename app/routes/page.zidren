@@ -3,7 +3,7 @@
   <section class="hero overflow-hidden">
     <div class="wrap relative">
       <div class="intro relative z-10">
-        <a class="release inline-flex items-center gap-2" href="/docs/features"><span></span>Zidren v0.4.8 <i></i> Early preview <Arrow /></a>
+        <a class="release inline-flex items-center gap-2" href="/docs/features"><span></span>Zidren v0.5.2 <i></i> Early preview <Arrow /></a>
         <h1>The batteries-included<br /><em>Rust</em> framework<span>.</span></h1>
         <p>Build full-stack apps with authentication, Stripe payments, an ORM, file storage, email and background jobs built in.</p>
         <div class="flex flex-wrap gap-3 items-center">
