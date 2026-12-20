@@ -101,7 +101,7 @@ See the [accounts example](examples/auth) for registration and recovery. In Stud
 - `zidren deploy --target cloudflare` prepares a Cloudflare Workers package in `dist/cloudflare`.
 - `zidren deploy --target vercel --init --prebuilt` creates a [GitHub Actions workflow](docs/serverless/vercel.md#deploy-directly-from-github-actions) that builds on GitHub and uploads only the Vercel output.
 
-For a page like `/user/[id]`, [Vercel's Rust adapter](docs/serverless/vercel.md#dynamic-pages) can render new IDs on demand. The prebuilt workflow reuses the cached Rust executable across UI edits. Review [serverless limits](docs/serverless/README.md#what-changes-on-serverless) before choosing a host for an app that uses native services.
+For a page like `/user/[id]`, [Cloudflare Workers](docs/serverless/README.md#cloudflare-workers) and [Vercel](docs/serverless/vercel.md#dynamic-pages) can render new IDs on demand. The Vercel prebuilt workflow reuses the cached Rust executable across UI edits. Review [serverless limits](docs/serverless/README.md#what-changes-on-serverless) before choosing a host for an app that uses native services.
 
 Read the [deployment guide](docs/deployment.md) for database migrations and Docker builds.
 

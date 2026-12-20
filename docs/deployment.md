@@ -76,7 +76,7 @@ Use the [serverless overview](serverless/README.md) to check which native servic
 
 Run `zidren deploy --target vercel --init --prebuilt` to create the [GitHub Actions workflow for Vercel](serverless/vercel.md#deploy-directly-from-github-actions). Commit the generated files, configure the three repository secrets and run **Deploy to Cloud** on GitHub.
 
-For [dynamic pages on Vercel](serverless/vercel.md#dynamic-pages), `static.paths` controls which URLs are prerendered. The Rust function can still render other parameter values. On static hosting, a new page URL needs a new export.
+For dynamic pages on [Vercel](serverless/vercel.md#dynamic-pages) and [Cloudflare Workers](serverless/README.md#cloudflare-workers), `static.paths` controls which URLs are prerendered. The Rust function can still render other parameter values. On static hosting, a new page URL needs a new export.
 
 ## Docker
 

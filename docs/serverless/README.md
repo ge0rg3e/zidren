@@ -7,11 +7,11 @@ Write public pages in `.zidren` or Markdown and Rust endpoints in `app/routes/ap
 | Target | Pages | Backend |
 | --- | --- | --- |
 | [Vercel with GitHub Actions](vercel.md#deploy-directly-from-github-actions) | Static HTML and dynamic pages rendered on demand | GitHub builds and caches a Rust executable. Vercel runs it |
-| [Cloudflare Workers](#cloudflare-workers) | Prerendered URLs | Rust API routes compiled to WebAssembly |
+| [Cloudflare Workers](#cloudflare-workers) | Static HTML and dynamic pages rendered on demand | Rust pages and API routes compiled to WebAssembly |
 | [Static hosting](../deployment.md#static-site-generation) | Prerendered URLs | No function |
 | [Native server](../deployment.md#build-and-run) or [Docker](../deployment.md#docker) | Full server rendering and loaders | Zidren's native runtime and services |
 
-For a public profile at `/user/[id]`, choose the [Vercel Rust adapter](vercel.md#dynamic-pages) when new IDs must work immediately. Choose static hosting when the set of URLs is known at build time. For a dashboard that uses Zidren sessions, protected pages and ORM queries in a loader, choose Docker or a native executable.
+For a public profile at `/user/[id]`, choose [Cloudflare Workers](#cloudflare-workers) or [Vercel](vercel.md#dynamic-pages) when new IDs must work immediately. Choose static hosting when the set of URLs is known at build time. For a dashboard that uses Zidren sessions, protected pages and ORM queries in a loader, choose Docker or a native executable.
 
 ## Build and request costs
 
@@ -24,7 +24,7 @@ These limits apply to the standard generated adapters. A custom Rust backend sup
 | Feature | Behavior |
 | --- | --- |
 | Layouts, components, Markdown, translations and SEO | Available to rendered pages. Publish a new build to change their content |
-| Dynamic parameters | Vercel Rust renders new parameter values on demand. Static builds need concrete URLs from rendered links or `static.paths` |
+| Dynamic parameters | Vercel and Cloudflare render new parameter values on demand. Static builds need concrete URLs from rendered links or `static.paths` |
 | Query values | Available during request-time rendering. Prerendered HTML is shared and has no request query at build time |
 | Browser interactivity | State, events and API requests work. Links load full pages |
 | Rust JSON APIs | Stateless handlers receive route parameters and query values. Writes support JSON decoding and validation |
@@ -60,9 +60,16 @@ Run `zidren deploy --target vercel --init --prebuilt` in the directory containin
 
 ## Cloudflare Workers
 
-Use the Cloudflare target for stateless API routes and public pages backed by a
-WebAssembly Worker. The generated package contains `wrangler.toml`,
-`worker.mjs`, `api.wasm` and the static files under `public/`.
+Zidren prerenders public pages and compiles dynamic routes and Rust APIs into a WebAssembly Worker. A project with only static pages ships just the assets and Wrangler configuration.
+
+Save this in `app/routes/user/[id]/page.zidren`. No API handler or extra configuration is needed.
+
+```zidren
+<h1>User {params.id}</h1>
+<p>Selected tab: {query.tab}</p>
+```
+
+Open `/user/42?tab=activity` after deployment. The Worker renders new IDs on demand. A matching prerendered URL from `static.paths` or a rendered link takes priority and has no request query. Leave query-dependent URLs out of the prerendered set.
 
 ```sh
 zidren deploy --target cloudflare
