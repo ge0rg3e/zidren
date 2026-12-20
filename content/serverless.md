@@ -15,25 +15,36 @@ For a public profile at `/user/[id]`, choose the [Vercel Rust adapter](/docs/ser
 
 ## Build and request costs
 
-GitHub Actions can reuse a prebuilt Rust function across UI changes. The first Rust build still needs Cargo on the runner. Vercel serves the uploaded files and runs the function for dynamic requests. [Build caches](/docs/serverless/vercel.md#when-rust-recompiles) and [HTTP caching](/docs/serverless/vercel.md#api-latency-and-caching) are independent.
+The Vercel workflow can [reuse a Rust executable](/docs/serverless/vercel.md#when-rust-recompiles) across UI changes. The Cloudflare workflow compiles Rust APIs to WebAssembly on each fresh runner. Build caches affect deployment time. Both adapters send `Cache-Control: no-store` on successful JSON API responses.
 
 ## What changes on serverless
 
-These limits apply to the standard generated adapters. A custom Rust backend supplies its own services and access checks.
+With Zidren 0.5.2, both providers resolve new API parameters at request time. For example, `/api/user/42` works as soon as the record exists. Whether `/user/42` needs a new build depends on the provider.
+
+| Feature | [Vercel](/docs/serverless/vercel.md) | [Cloudflare Workers](/docs/serverless/cloudflare.md) |
+| --- | --- | --- |
+| Dynamic pages | The Rust function renders new IDs on demand. Prerendered URLs take priority. | Publish each URL through a rendered link or [static.paths](/docs/deployment/static.md#dynamic-paths). |
+| Page query values | Pages rendered on demand can read the request query. Prerendered HTML is shared. | Pages are prerendered. Read request queries in an API handler. |
+| Rust APIs | The function runs a native Rust executable. | The Worker runs Rust compiled to WebAssembly. |
+
+### Supported on both providers
 
 | Feature | Behavior |
 | --- | --- |
-| Layouts, components, Markdown, translations and SEO | Available to rendered pages. Publish a new build to change their content |
-| Dynamic parameters | Vercel Rust renders new parameter values on demand. Static builds need concrete URLs from rendered links or `static.paths` |
-| Query values | Available during request-time rendering. Prerendered HTML is shared and has no request query at build time |
-| Browser interactivity | State, events and API requests work. Links load full pages |
-| Rust JSON APIs | Stateless handlers receive route parameters and query values. Writes support JSON decoding and validation |
-| Native loaders and middleware | The exporter rejects `server.rs` and `app/middleware.rs` |
-| Auth and protected pages | [Email auth](/docs/authentication.md#email-auth-on-serverless) protects Rust APIs. Rendered HTML stays public |
-| Neon SQL | Use `ctx.sql()` with bound parameters in async `HttpContext` routes on either provider |
-| ORM, native session services, cache, storage and email | The generated API context exposes `params` and `query`. Native service methods such as `ctx.mail()` are unavailable |
-| Native form actions, streaming, webhooks and realtime | Require a native server. JSON calls through `server()` are supported |
-| Jobs and schedules | The exporter rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker |
+| Pages | Layouts, components, Markdown, translations and SEO work. Publish a new build to update them. |
+| Browser interactivity | State, events and API calls work. Links load full pages. |
+| [JSON APIs](/docs/api.md) | Read `ctx.params` and `ctx.query` in sync or async handlers. Use `get`, `post`, `put`, `patch`, `delete` or a typed `call` through `server()`. Zidren’s browser client handles CSRF for writes. |
+| [Neon SQL](/docs/serverless/cloudflare.md#connect-neon) | Set `ZIDREN_DATABASE_URL` at runtime. Use `ctx.sql()` with bound parameters in async `HttpContext` handlers. Apply the schema separately. |
+| [Email authentication](/docs/authentication.md#email-auth-on-serverless) | Zidren generates endpoints for the sign-up, sign-in and sign-out forms you use. Check the session with `GET /api/auth/session`. |
+| Private data | Rendered HTML is public. Call `ctx.require_user().await?` in each private handler and filter records by the returned user ID. |
+
+### Native server features
+
+Use a [native server](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md) for these features. The generated adapters have the following limits.
+
+- **Loaders and actions.** The exporter rejects `server.rs`, `app/middleware.rs` and native form actions.
+- **Accounts and services.** Server-rendered session data, social sign-in, two-factor challenges, the native ORM, cache, storage and mail services are unavailable.
+- **Streaming and background work.** The exporter rejects stream, SSE, WebSocket and webhook handlers, plus `app/realtime.rs`, `app/jobs.rs` and `app/schedule.rs`.
 
 Keep secrets in the provider's runtime environment. Anything in `public/` or rendered into HTML can reach the browser. A URL parameter identifies a requested value and cannot establish authorization.
 
@@ -52,7 +63,7 @@ pub fn get(ctx: &Context) -> Result<Data> {
 
 Open `/api/hello?name=Ada` to get `{"greeting":"Hello, Ada!"}`. You can also use `resource("/api/hello")` in a page. For writes, use `server()` with a typed `call` function or use a JSON handler named `post`, `put`, `patch` or `delete`. Zidren's browser runtime handles the CSRF token.
 
-Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. For shared modules, custom dependencies or native ORM models, choose a native server or integrate your own [custom Rust backend](/docs/serverless/vercel.md#custom-rust-backend). Keep pages and public files outside `/api`.
+Keep handlers self-contained. The adapters include Serde, JSON, routing and the HTTP features listed above. For shared modules, custom dependencies or native ORM models, choose a native server or integrate your own [custom Rust backend](/docs/serverless/vercel.md#custom-rust-backend). Keep pages and public files outside `/api`.
 
 ## Build and publish
 
