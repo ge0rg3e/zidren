@@ -12,7 +12,7 @@ Choose a target based on where the application runs and whether requests need a 
 
 [Deploy to Cloudflare Workers](/docs/serverless/cloudflare.md) for prerendered pages, dynamic Rust API routes, Neon SQL and email sessions. Package the app with `zidren deploy --target cloudflare`.
 
-[Deploy to Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to serve static files and render dynamic pages on demand. GitHub builds the application and uploads the prebuilt output. Review [serverless feature support](/docs/serverless.md#what-changes-on-serverless) before deploying.
+[Deploy to Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to serve static files and render dynamic pages on demand. GitHub builds the application and uploads the prebuilt output. Review [serverless feature support](/docs/serverless.md#supported-on-both-providers) before deploying.
 
 ## Build and run
 

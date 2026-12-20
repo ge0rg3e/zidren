@@ -57,7 +57,7 @@ Keep database URLs in Worker secrets. The two GitHub secrets above authorize the
 
 ## What gets built
 
-The runner downloads the pinned Zidren CLI and runs `zidren deploy --target cloudflare`. Wrangler publishes the generated files from `dist/cloudflare/`. See [serverless limits](/docs/serverless.md#what-changes-on-serverless).
+The runner downloads the pinned Zidren CLI and runs `zidren deploy --target cloudflare`. Wrangler publishes the generated files from `dist/cloudflare/`. See [serverless limits](/docs/serverless.md#native-server-features).
 
 ### When Rust recompiles
 

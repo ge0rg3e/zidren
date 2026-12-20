@@ -65,7 +65,7 @@ Keep database URLs and OAuth credentials in the server environment. The three Gi
 
 ## What gets built
 
-The runner downloads the pinned Zidren CLI, generates the UI and compiles Rust when needed. Vercel receives only `.vercel/output`. See [serverless limits](/docs/serverless.md#what-changes-on-serverless).
+The runner downloads the pinned Zidren CLI, generates the UI and compiles Rust when needed. Vercel receives only `.vercel/output`. See [serverless limits](/docs/serverless.md#native-server-features).
 
 ### When Rust recompiles
 

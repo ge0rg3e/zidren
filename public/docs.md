@@ -5617,7 +5617,7 @@ Choose a target based on where the application runs and whether requests need a 
 
 [Deploy to Cloudflare Workers](/docs/serverless/cloudflare.md) for prerendered pages, dynamic Rust API routes, Neon SQL and email sessions. Package the app with `zidren deploy --target cloudflare`.
 
-[Deploy to Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to serve static files and render dynamic pages on demand. GitHub builds the application and uploads the prebuilt output. Review [serverless feature support](/docs/serverless.md#what-changes-on-serverless) before deploying.
+[Deploy to Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to serve static files and render dynamic pages on demand. GitHub builds the application and uploads the prebuilt output. Review [serverless feature support](/docs/serverless.md#supported-on-both-providers) before deploying.
 
 ## Build and run
 
@@ -5793,19 +5793,7 @@ For a public profile at `/user/[id]`, choose [Vercel](/docs/serverless/vercel.md
 
 The Vercel workflow can [reuse a Rust executable](/docs/serverless/vercel.md#when-rust-recompiles) across UI changes. The Cloudflare workflow compiles Rust APIs to WebAssembly on each fresh runner. Build caches affect deployment time. Both adapters send `Cache-Control: no-store` on successful JSON API responses.
 
-## What changes on serverless
-
-Both providers can serve a new page like `/user/42` and a new API URL like `/api/user/42` without a rebuild.
-
-| Feature | [Vercel](/docs/serverless/vercel.md) | [Cloudflare](/docs/serverless/cloudflare.md) |
-| --- | --- | --- |
-| Pages | Static or on demand | Static or on demand |
-| Query values | Dynamic pages and APIs | Dynamic pages and APIs |
-| Rust APIs | Native executable | WebAssembly |
-
-Prerendered URLs take priority on both providers. [Cloudflare on-demand pages](/docs/serverless/cloudflare.md#dynamic-pages) require a build from source. The 0.5.2 release supports prerendered pages and dynamic APIs.
-
-### Supported on both providers
+## Supported on both providers
 
 - **Pages and UI.** Layouts, components, Markdown, translations and SEO work on both. State and events run in the browser. Links load full pages.
 - **[JSON APIs](/docs/api.md).** Read `ctx.params` and `ctx.query` in sync or async handlers. Zidren’s browser client handles CSRF for writes.
@@ -5813,7 +5801,7 @@ Prerendered URLs take priority on both providers. [Cloudflare on-demand pages](/
 - **[Email auth](/docs/authentication.md#email-auth-on-serverless).** Zidren generates routes for sign-up, sign-in and sign-out forms. Check the session with `GET /api/auth/session`.
 - **Private data.** Rendered HTML is public. Call `ctx.require_user().await?` and filter records by the returned user ID in each private handler.
 
-### Native server features
+## Native server features
 
 Use a [native server](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md) for these features. The generated adapters have the following limits.
 
@@ -5913,7 +5901,7 @@ Keep database URLs and OAuth credentials in the server environment. The three Gi
 
 ## What gets built
 
-The runner downloads the pinned Zidren CLI, generates the UI and compiles Rust when needed. Vercel receives only `.vercel/output`. See [serverless limits](/docs/serverless.md#what-changes-on-serverless).
+The runner downloads the pinned Zidren CLI, generates the UI and compiles Rust when needed. Vercel receives only `.vercel/output`. See [serverless limits](/docs/serverless.md#native-server-features).
 
 ### When Rust recompiles
 
@@ -6007,7 +5995,7 @@ Keep database URLs in Worker secrets. The two GitHub secrets above authorize the
 
 ## What gets built
 
-The runner downloads the pinned Zidren CLI and runs `zidren deploy --target cloudflare`. Wrangler publishes the generated files from `dist/cloudflare/`. See [serverless limits](/docs/serverless.md#what-changes-on-serverless).
+The runner downloads the pinned Zidren CLI and runs `zidren deploy --target cloudflare`. Wrangler publishes the generated files from `dist/cloudflare/`. See [serverless limits](/docs/serverless.md#native-server-features).
 
 ### When Rust recompiles
 
@@ -6123,7 +6111,7 @@ From the directory containing `zidren.toml`, run
 zidren deploy --target vercel --init --prebuilt
 ```
 
-This creates `.github/workflows/zidren-vercel.yml` and `vercel.json`. Commit both files to the default branch. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure credentials and run **Deploy to Cloud** in GitHub Actions. Check [serverless limitations](/docs/serverless.md#what-changes-on-serverless) before deploying.
+This creates `.github/workflows/zidren-vercel.yml` and `vercel.json`. Commit both files to the default branch. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure credentials and run **Deploy to Cloud** in GitHub Actions. Check [serverless limitations](/docs/serverless.md#native-server-features) before deploying.
 
 ## Preview and analyze a build
 

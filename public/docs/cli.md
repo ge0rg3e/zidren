@@ -67,7 +67,7 @@ From the directory containing `zidren.toml`, run
 zidren deploy --target vercel --init --prebuilt
 ```
 
-This creates `.github/workflows/zidren-vercel.yml` and `vercel.json`. Commit both files to the default branch. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure credentials and run **Deploy to Cloud** in GitHub Actions. Check [serverless limitations](/docs/serverless.md#what-changes-on-serverless) before deploying.
+This creates `.github/workflows/zidren-vercel.yml` and `vercel.json`. Commit both files to the default branch. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure credentials and run **Deploy to Cloud** in GitHub Actions. Check [serverless limitations](/docs/serverless.md#native-server-features) before deploying.
 
 ## Preview and analyze a build
 
