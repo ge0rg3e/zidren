@@ -98,6 +98,7 @@ See the [accounts example](examples/auth) for registration and recovery. In Stud
 - `zidren check` validates the project. Use `zidren test` to run [integration tests](docs/testing.md).
 - `zidren build` bundles the server and optimized assets in one executable under `dist/`.
 - `zidren build --static` exports sites that don't require a backend to `dist/static/`.
+- `zidren deploy --target cloudflare` prepares a Cloudflare Workers package in `dist/cloudflare`.
 - `zidren deploy --target vercel --init --prebuilt` creates a [GitHub Actions workflow](docs/serverless/vercel.md#deploy-directly-from-github-actions) that builds on GitHub and uploads only the Vercel output.
 
 For a page like `/user/[id]`, [Vercel's Rust adapter](docs/serverless/vercel.md#dynamic-pages) can render new IDs on demand. The prebuilt workflow reuses the cached Rust executable across UI edits. Review [serverless limits](docs/serverless/README.md#what-changes-on-serverless) before choosing a host for an app that uses native services.

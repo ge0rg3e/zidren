@@ -29,6 +29,7 @@
 
 - [Overview and feature limitations](serverless/README.md)
 - [Vercel with GitHub Actions](serverless/vercel.md#deploy-directly-from-github-actions)
+- [Cloudflare Workers](serverless/README.md#cloudflare-workers)
 - [Dynamic pages and request parameters](serverless/vercel.md#dynamic-pages)
 - [When Rust recompiles](serverless/vercel.md#when-rust-recompiles)
 - [Custom Rust backends and authentication](serverless/vercel.md#custom-rust-backend)

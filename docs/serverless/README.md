@@ -55,3 +55,22 @@ Keep handlers self-contained. The adapters include Serde, JSON, routing and the 
 ## Build and publish
 
 Run `zidren deploy --target vercel --init --prebuilt` in the directory containing `zidren.toml`. Commit the generated workflow and `vercel.json`. Follow the [Vercel guide](vercel.md#deploy-directly-from-github-actions) to configure GitHub secrets and run **Deploy to Cloud** for preview or production.
+
+## Cloudflare Workers
+
+Use the Cloudflare target for stateless API routes and public pages backed by a
+WebAssembly Worker. The generated package contains `wrangler.toml`,
+`worker.mjs`, `api.wasm` and the static files under `public/`.
+
+```sh
+zidren deploy --target cloudflare
+cd dist/cloudflare
+npx wrangler deploy --name my-zidren-app
+```
+
+Authenticate Wrangler with `npx wrangler login`, or provide the usual
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` environment variables in CI.
+Cloudflare assets are served by the Worker, while `/api` and `/api/*` are sent
+to the Rust or JavaScript handler. Rust handlers must remain stateless and use
+the serverless-supported subset of Zidren APIs. Native services, persistent
+local files and long-lived streams require a native or Docker deployment.

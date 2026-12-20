@@ -218,6 +218,11 @@ pub(super) fn package(root: &Path, dir: &Path, target: Target) -> Result<&'stati
                 };
                 fs::write(dir.join("worker.mjs"), worker)?;
                 config.push_str("main = \"worker.mjs\"\n");
+                if api == Api::Rust {
+                    config.push_str(
+                        "\n[[rules]]\ntype = \"CompiledWasm\"\nglobs = [\"**/*.wasm\"]\n",
+                    );
+                }
             }
             config.push_str(
                 "\n[assets]\ndirectory = \"./public\"\nhtml_handling = \"force-trailing-slash\"\n",
