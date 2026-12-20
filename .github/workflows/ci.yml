@@ -37,6 +37,17 @@ jobs:
         run: |
           cargo build --locked -p zidren
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test Cloudflare WASM routes with local PostgreSQL
+        run: |
+          (cd examples/cloudflare-neon && zidren deploy --target cloudflare)
+          deps=$(mktemp -d)
+          npm install --prefix "$deps" --no-audit --no-fund miniflare@4.20260730.0 @electric-sql/pglite@0.6.3
+          cp tests/cloudflare-neon.mjs "$deps/"
+          node "$deps/cloudflare-neon.mjs"
       - name: Test CLI, environment files and static export
         run: python tests/tools.py
       - name: Test standalone app startup
