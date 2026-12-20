@@ -4,6 +4,16 @@ branding:
   icon: upload-cloud
   color: green
 inputs:
+  platform:
+    description: Deployment platform
+    default: vercel
+    required: false
+  cloudflare-api-token:
+    description: Cloudflare API token
+    required: false
+  cloudflare-account-id:
+    description: Cloudflare account ID
+    required: false
   vercel-token:
     description: Vercel access token
     required: true
@@ -36,10 +46,14 @@ runs:
       id: inputs
       shell: bash
       env:
+        PLATFORM: ${{ inputs.platform }}
         TOKEN_SET: ${{ inputs.vercel-token != '' }}
+        CF_TOKEN_SET: ${{ inputs.cloudflare-api-token != '' }}
+        CF_ACCOUNT_SET: ${{ inputs.cloudflare-account-id != '' }}
         TEAM_SET: ${{ inputs.vercel-org-id != '' }}
         PROJECT_SET: ${{ inputs.vercel-project-id != '' }}
         TARGET: ${{ inputs.target }}
+        PLATFORM: ${{ inputs.platform }}
         CUSTOM_BACKEND: ${{ inputs.custom-backend }}
         CLI_VERSION: ${{ inputs.zidren-version }}
       run: bash "$GITHUB_ACTION_PATH/inputs.sh"
@@ -56,17 +70,29 @@ runs:
         CLI_VERSION: ${{ inputs.zidren-version }}
       run: bash "$GITHUB_ACTION_PATH/install.sh"
     - name: Render pages for the custom backend
-      if: steps.inputs.outputs.kind == 'custom'
+      if: steps.inputs.outputs.kind == 'custom' && inputs.platform != 'cloudflare'
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/render.sh"
+    - name: Deploy Cloudflare Worker
+      if: inputs.platform == 'cloudflare'
+      shell: bash
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+      run: |
+        "$HOME/.zidren-cli/bin/zidren" deploy --target cloudflare
+        cd dist/cloudflare
+        npx --yes wrangler@4 deploy
     - name: Restore Rust executable
+      if: inputs.platform != 'cloudflare'
       id: backend
       uses: actions/cache@v6
       with:
         path: ~/.zidren-cli/function
         key: zidren-v2-function-linux-x64-${{ inputs.zidren-version }}-${{ steps.inputs.outputs.key }}
     - name: Restore Cargo build files
-      if: steps.backend.outputs.cache-hit != 'true'
+      if: inputs.platform != 'cloudflare'
+      if: steps.backend.outputs.cache-hit != 'true' && inputs.platform != 'cloudflare'
       uses: actions/cache@v6
       with:
         path: |
@@ -76,6 +102,7 @@ runs:
         restore-keys: |
           zidren-v1-cargo-linux-x64-${{ inputs.zidren-version }}-
     - name: Prepare Build Output on GitHub
+      if: inputs.platform != 'cloudflare'
       shell: bash
       env:
         CACHE_HIT: ${{ steps.backend.outputs.cache-hit == 'true' }}
@@ -83,15 +110,18 @@ runs:
         CARGO_BUILD_JOBS: '2'
       run: bash "$GITHUB_ACTION_PATH/build.sh"
     - uses: actions/setup-node@v6
+      if: inputs.platform != 'cloudflare'
       with:
         node-version: '24'
         package-manager-cache: false
     - name: Install Vercel CLI
+      if: inputs.platform != 'cloudflare'
       shell: bash
       run: |
         cd "$RUNNER_TEMP"
         npm install --prefix "$RUNNER_TEMP/zidren-vercel-cli" --no-audit --no-fund --no-save vercel@69.5.0
     - name: Upload prebuilt output
+      if: inputs.platform != 'cloudflare'
       id: publish
       shell: bash
       env:
@@ -99,4 +129,5 @@ runs:
         VERCEL_ORG_ID: ${{ inputs.vercel-org-id }}
         VERCEL_PROJECT_ID: ${{ inputs.vercel-project-id }}
         TARGET: ${{ inputs.target }}
+        PLATFORM: ${{ inputs.platform }}
       run: bash "$GITHUB_ACTION_PATH/deploy.sh"

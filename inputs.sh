@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ "$TOKEN_SET" != true || "$TEAM_SET" != true || "$PROJECT_SET" != true ]]; then
+if [[ "${PLATFORM:-vercel}" == cloudflare ]]; then
+  [[ "${CF_TOKEN_SET:-false}" == true && "${CF_ACCOUNT_SET:-false}" == true ]] || { echo "::error::Set Cloudflare API token and account ID secrets."; exit 1; }
+elif [[ "$TOKEN_SET" != true || "$TEAM_SET" != true || "$PROJECT_SET" != true ]]; then
   echo "::error::Set VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID in GitHub Secrets."
   exit 1
 fi
