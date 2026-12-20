@@ -27,7 +27,7 @@ jobs:
         uses: actions/configure-pages@v5
       - name: Install the verified Zidren CLI
         env:
-          ZIDREN_VERSION: '0.4.8'
+          ZIDREN_VERSION: '0.5.2'
         run: |
           sh public/install.sh
           test "$(zidren --version)" = "zidren $ZIDREN_VERSION"

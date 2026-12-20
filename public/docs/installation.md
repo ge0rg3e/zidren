@@ -29,7 +29,7 @@ zidren upgrade --cli
 
 A nonzero check means an update is available or the check failed. The updater uses `curl`, verifies SHA-256, skips matching versions and refuses downgrades.
 
-Pin with `zidren upgrade --cli --version 0.4.8`. Install paths in priority order are `$CARGO_INSTALL_ROOT/bin`, `$CARGO_HOME/bin` and `~/.cargo/bin`.
+Pin with `zidren upgrade --cli --version 0.5.2`. Install paths in priority order are `$CARGO_INSTALL_ROOT/bin`, `$CARGO_HOME/bin` and `~/.cargo/bin`.
 
 ## Verify the installation
 
