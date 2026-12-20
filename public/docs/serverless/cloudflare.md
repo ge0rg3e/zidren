@@ -2,8 +2,6 @@
 
 Deploy public pages and Rust APIs from the same Zidren project. Zidren generates the Worker and compiles Rust handlers to WebAssembly. Write pages in `.zidren` and handlers in `api.rs`. Leave `app/serverless.mjs` out of the project.
 
-[Try Pinboard](https://zidren-app.ge0rg3e.workers.dev/) or [open its source](https://github.com/zidren-lab/zidren/tree/v0.5.2/examples/cloudflare-neon) for a Tailwind app with email sign-in, private notes and Neon PostgreSQL.
-
 ## Deploy from GitHub Actions
 
 Create `.github/workflows/deploy.yml` in the repository containing `zidren.toml`. Replace `my-zidren-app` with your Worker name. The workflow deploys on pushes to `main` and supports manual runs.
