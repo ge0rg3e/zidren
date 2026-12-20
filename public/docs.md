@@ -5915,7 +5915,7 @@ Run the function near your database. The build cache only speeds up deployment. 
 
 # Cloudflare Workers
 
-Deploy public pages and Rust APIs from the same Zidren project. Zidren generates the Worker and compiles Rust handlers to WebAssembly. Write pages in `.zidren` and handlers in `api.rs`. Leave `app/serverless.mjs` out of the project.
+Deploy public pages and Rust APIs from the same Zidren project. Zidren generates the Worker and compiles Rust handlers to WebAssembly. Write pages in `.zidren` and handlers in `api.rs`.
 
 ## Deploy from GitHub Actions
 
