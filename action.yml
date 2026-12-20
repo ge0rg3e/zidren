@@ -14,6 +14,10 @@ inputs:
   cloudflare-account-id:
     description: Cloudflare account ID
     required: false
+  cloudflare-worker-name:
+    description: Cloudflare Worker name
+    default: zidren-app
+    required: false
   vercel-token:
     description: Vercel access token
     required: true
@@ -78,10 +82,11 @@ runs:
       env:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        CLOUDFLARE_WORKER_NAME: ${{ inputs.cloudflare-worker-name }}
       run: |
         "$HOME/.zidren-cli/bin/zidren" deploy --target cloudflare
         cd dist/cloudflare
-        npx --yes wrangler@4 deploy
+        npx --yes wrangler@4 deploy --name "$CLOUDFLARE_WORKER_NAME"
     - name: Restore Rust executable
       if: inputs.platform != 'cloudflare'
       id: backend
