@@ -51,7 +51,7 @@ pub extern "C" fn resume() -> u32 {
 
 impl Context {
     /// Bind text values to PostgreSQL placeholders and return the rows as JSON.
-    pub async fn neon(&self, query: &'static str, params: &[&str]) -> Result<Vec<Data>> {
+    pub async fn sql(&self, query: &'static str, params: &[&str]) -> Result<Vec<Data>> {
         let mut request = Some(
             json!({ "query": query, "params": params })
                 .to_string()

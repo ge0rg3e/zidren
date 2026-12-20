@@ -413,6 +413,13 @@ fn route_helpers(site: &Site) -> Result<String> {
     Ok(src)
 }
 
+pub(super) fn has_async_api(module: &syn::File) -> bool {
+    module.items.iter().any(|item| {
+        matches!(item, syn::Item::Fn(f)
+        if f.sig.asyncness.is_some() && matches!(f.vis, syn::Visibility::Public(_)))
+    })
+}
+
 fn generate(
     root: &Path,
     site: &Site,
@@ -502,6 +509,8 @@ default-features=false
         let mut features = Vec::new();
         if database {
             features.push("database");
+        } else if modules.iter().any(has_async_api) {
+            features.push("sql");
         }
         if driver == StateDriver::Redis {
             features.push("redis");
@@ -597,6 +606,10 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
     }
     if native {
         bundle!(dir, "zidren-actions");
+        write(
+            &dir.join("zidren-actions/src/sql.rs"),
+            include_str!("../../zidren-actions/src/sql.rs"),
+        )?;
         write(
             &dir.join("zidren-actions/src/channel.rs"),
             include_str!("../../zidren-actions/src/channel.rs"),
@@ -1075,6 +1088,19 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
             let module = &modules[i];
             let defines = |name| defines(module, name);
             if path.ends_with("api.rs") {
+                // Native API dispatch already runs on a blocking thread. Drive async
+                // handlers on the server runtime without requiring a Send context.
+                let invoke = |method: &str, args: &str| {
+                    let call = format!("page{i}::{method}(ctx{args})");
+                    if module.items.iter().any(|item| {
+                        matches!(item, syn::Item::Fn(f)
+                        if f.sig.ident == method && f.sig.asyncness.is_some())
+                    }) {
+                        format!("tokio::runtime::Handle::current().block_on({call})")
+                    } else {
+                        call
+                    }
+                };
                 let mut api = String::from("zidren_actions::Api::default()");
                 let mut found = false;
                 if let Some(input) = zidren_compiler::server_arguments(module)
@@ -1090,13 +1116,21 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
                     }
                     write!(
                         api,
-                        ".function(|ctx,mut input:zidren_actions::Data|{{let bad=||zidren_actions::invalid(\"Check the submitted fields.\");let fields=input.as_object_mut().ok_or_else(bad)?;if fields.len()!={count}{{return Err(bad())}}page{i}::call(ctx{args})}})"
+                        ".function(|ctx,mut input:zidren_actions::Data|{{let bad=||zidren_actions::invalid(\"Check the submitted fields.\");let fields=input.as_object_mut().ok_or_else(bad)?;if fields.len()!={count}{{return Err(bad())}}{}}})",
+                        invoke("call", &args)
                     )?;
                     found = true;
                 }
                 for method in ["get", "post", "put", "patch", "delete"] {
                     if defines(method) {
-                        write!(api, ".{method}(page{i}::{method})")?;
+                        let args = if matches!(method, "get" | "delete") {
+                            ""
+                        } else {
+                            ",input"
+                        };
+                        let call = invoke(method, args);
+                        let setter = if method == "post" { "function" } else { method };
+                        write!(api, ".{setter}(|ctx{args}|{call})")?;
                         found = true;
                     }
                 }

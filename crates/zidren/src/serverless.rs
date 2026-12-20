@@ -36,6 +36,7 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
     let mut source = include_str!("serverless/runtime.rs").to_owned();
     let mut arms = String::new();
     let mut patterns = Vec::new();
+    let mut asynchronous = false;
     for (index, path) in handlers.iter().enumerate() {
         let route = public_route(&relative(&routes, path.parent().unwrap())?)?;
         ensure!(
@@ -44,6 +45,7 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
             path.display()
         );
         let module = syn::parse_file(&fs::read_to_string(path)?)?;
+        asynchronous |= crate::build::has_async_api(&module);
         let methods = dispatch(&module, index).with_context(|| path.display().to_string())?;
         let module_path = if cloudflare {
             path.canonicalize()?.to_string_lossy().into_owned()
@@ -69,7 +71,22 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
     if !cloudflare {
         fs::create_dir(dir.join("api"))?;
         crate::build::bundle_runtime(dir, false, true)?;
-        let manifest = runtime_manifest(include_str!("serverless/vercel.toml"));
+        let mut manifest = runtime_manifest(include_str!("serverless/vercel.toml"));
+        if asynchronous {
+            manifest.push_str(
+                r#"
+[dependencies.reqwest]
+version = "0.12.28"
+default-features = false
+features = ["rustls-tls"]
+"#,
+            );
+            writeln!(
+                source,
+                "mod sql {{\n{}\n}}",
+                include_str!("../../zidren-actions/src/sql.rs")
+            )?;
+        }
         let handler = include_str!("serverless/vercel.rs");
         if dynamic || !patterns.is_empty() {
             let mut module = String::new();

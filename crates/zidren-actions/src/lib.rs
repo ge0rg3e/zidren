@@ -1,6 +1,8 @@
 //! Native Rust loaders, form actions, SQLite and session authentication.
 mod api;
 mod channel;
+#[cfg(feature = "sql")]
+mod sql;
 pub use axum::response::Response as Stream;
 pub use channel::Channel;
 #[cfg(feature = "websocket")]
