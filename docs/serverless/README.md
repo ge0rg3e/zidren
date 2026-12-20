@@ -15,27 +15,7 @@ For a public profile at `/user/[id]`, choose [Cloudflare Workers](#cloudflare-wo
 
 ## Build and request costs
 
-GitHub Actions can reuse a prebuilt Rust function across UI changes. The first Rust build still needs Cargo on the runner. Vercel serves the uploaded files and runs the function for dynamic requests. [Build caches](vercel.md#when-rust-recompiles) and [HTTP caching](vercel.md#api-latency-and-caching) are independent.
-
-## What changes on serverless
-
-These limits apply to the standard generated adapters. A custom Rust backend supplies its own services and access checks.
-
-| Feature | Behavior |
-| --- | --- |
-| Layouts, components, Markdown, translations and SEO | Available to rendered pages. Publish a new build to change their content |
-| Dynamic parameters | Vercel and Cloudflare render new parameter values on demand. Static builds need concrete URLs from rendered links or `static.paths` |
-| Query values | Available during request-time rendering. Prerendered HTML is shared and has no request query at build time |
-| Browser interactivity | State, events and API requests work. Links load full pages |
-| Rust JSON APIs | Stateless handlers receive route parameters and query values. Writes support JSON decoding and validation |
-| Native loaders and middleware | The exporter rejects `server.rs` and `app/middleware.rs` |
-| Auth and protected pages | [Email auth](../auth.md#email-auth-on-http-routes) supports sessions in Rust APIs. Rendered HTML stays public |
-| Database | [Parameterized Neon SQL](#portable-neon-queries) in async Rust API routes |
-| ORM, native session services, cache, storage and email | Native service methods such as `ctx.mail()` are unavailable |
-| Native form actions, streaming, webhooks and realtime | Require a native server. JSON calls through `server()` are supported |
-| Jobs and schedules | The exporter rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker |
-
-Keep secrets in the provider's runtime environment. Anything in `public/` or rendered into HTML can reach the browser. A URL parameter identifies a requested value and cannot establish authorization.
+GitHub Actions can reuse a prebuilt Rust function across UI changes. The first Rust build still needs Cargo on the runner. Vercel and Cloudflare serve uploaded assets and run the generated function for dynamic requests. [Build caches](vercel.md#when-rust-recompiles) and [HTTP caching](vercel.md#api-latency-and-caching) are independent.
 
 ## Rust API
 
