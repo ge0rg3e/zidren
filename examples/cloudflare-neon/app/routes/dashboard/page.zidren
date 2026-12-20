@@ -4,21 +4,26 @@
 </script>
 
 <main class="py-10 sm:py-16">
-  <p class="eyebrow">Public workspace</p>
-  <h1 class="mt-3 text-5xl font-bold tracking-tighter sm:text-6xl">Shared board</h1>
-  <p class="mt-4 text-muted">Everyone can read these notes. Keep personal details private.</p>
-  <div class="mt-7 flex flex-col gap-3 sm:flex-row">
-    <input class="min-w-0 flex-1 rounded-xl border border-line bg-white px-5 py-4 shadow-sm" aria-label="New note" placeholder="Share an idea…" maxlength="120" bind:value={title} />
-    <button class="primary" disabled={items.loading} onclick={() => items.post({ title })}>+ Add note</button>
-  </div>
-  <div class="mt-12 mb-4 flex items-center justify-between">
-    <h2 class="eyebrow">Latest 50 notes</h2>
-    <button class="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-emerald-100" disabled={items.loading} onclick={() => items.get()}>↻ Refresh</button>
-  </div>
   <div aria-live="polite">
     {#await items}
       <p class="py-12 text-center text-muted">Loading notes…</p>
     {:then rows}
+      <div class="flex items-center justify-between">
+        <p class="eyebrow">Private workspace</p>
+        <form action={auth.sign_out} data-redirect="/login/">
+          <button class="text-sm font-semibold underline">Sign out</button>
+        </form>
+      </div>
+      <h1 class="mt-3 text-5xl font-bold tracking-tighter sm:text-6xl">My board</h1>
+      <p class="mt-4 text-muted">Only you can see your notes.</p>
+      <div class="mt-7 flex flex-col gap-3 sm:flex-row">
+        <input class="min-w-0 flex-1 rounded-xl border border-line bg-white px-5 py-4 shadow-sm" aria-label="New note" placeholder="Share an idea…" maxlength="120" bind:value={title} />
+        <button class="primary" disabled={items.loading} onclick={() => items.post({ title })}>+ Add note</button>
+      </div>
+      <div class="mt-12 mb-4 flex items-center justify-between">
+        <h2 class="eyebrow">Latest 50 notes</h2>
+        <button class="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-emerald-100" disabled={items.loading} onclick={() => items.get()}>↻ Refresh</button>
+      </div>
       <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {#each rows as item (item.id)}
           <article class="note min-h-44 rounded-xl p-6 shadow-sm">
@@ -31,12 +36,17 @@
         {:else}
           <div class="dots col-span-full rounded-2xl border border-line py-10 text-center">
             <img class="mx-auto w-36" src="/board.svg" alt="" />
-            <p class="mt-2 text-xl font-bold">Be the first to leave a note.</p>
+            <p class="mt-2 text-xl font-bold">Add your first note.</p>
           </div>
         {/each}
       </div>
     {:catch error}
-      <p class="rounded-xl border border-red-200 bg-red-50 p-5 text-red-900" role="alert">{error.message}</p>
+      {#if error.status == 403}
+        <a class="primary" href="/login/">Sign in to view your notes</a>
+      {:else}
+        <button class="primary" onclick={() => items.get()}>Retry</button>
+        <p class="rounded-xl border border-red-200 bg-red-50 p-5 text-red-900" role="alert">{error.message}</p>
+      {/if}
     {/await}
   </div>
 </main>

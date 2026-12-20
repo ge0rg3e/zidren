@@ -3,7 +3,7 @@
     <a class="flex items-center gap-2 text-2xl font-bold tracking-tight" href="/">
       <span class="text-4xl leading-none text-poppy" aria-hidden="true">✳</span> Pinboard
     </a>
-    <a class="rounded-full border border-ink px-4 py-2 text-sm font-semibold hover:bg-ink hover:text-white" href="/dashboard/">Shared board ↗</a>
+    <a class="rounded-full border border-ink px-4 py-2 text-sm font-semibold hover:bg-ink hover:text-white" href="/dashboard/">My board ↗</a>
   </nav>
   <slot />
   <footer class="mt-auto flex flex-wrap justify-between gap-2 border-t border-line py-6 text-sm text-muted">

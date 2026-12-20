@@ -1,2 +1,4 @@
 name = "Pinboard · Zidren"
 port = 3010
+portable_auth = true
+navigation = false

@@ -1,10 +1,10 @@
-# Zidren + Neon
+# Pinboard with Zidren and Neon
 
-This public board uses Zidren pages and Rust API routes. Anyone can read and add items. Use a disposable Neon database and keep private data out of this demo. The login and registration routes are placeholders.
+Each account has a private board. Zidren provides the email forms, password hashing, sessions and auth routes through [portable auth](../../docs/auth.md#portable-email-auth). The app only defines its health and notes APIs.
 
-1. Build the CLI from the Zidren checkout containing `HttpContext::sql`. Version 0.5.1 predates this API.
-2. Run [database/items.sql](database/items.sql) in the Neon SQL Editor. Give the app role SELECT and INSERT on zidren_items.
-3. Copy the PostgreSQL connection string from Neon’s Connect dialog. Set it as `ZIDREN_DATABASE_URL` at runtime. Keep it out of Git and public assets.
+1. Build the CLI from this checkout. Version 0.5.1 predates portable auth.
+2. Run `zidren db auth-schema` and execute its output in the Neon SQL Editor. Then run [database/items.sql](database/items.sql) in the same database. Existing public notes remain unassigned and hidden. Retire any old public API connected to this database before storing private notes.
+3. Set `ZIDREN_DATABASE_URL` to the Neon connection string at runtime. Keep it out of Git and public assets. For native or Docker hosting behind HTTPS, also set `ZIDREN_HTTPS=1`.
 
 The same pages and Rust routes run on all four targets. Choose one command from this directory with the new CLI on PATH.
 
@@ -25,4 +25,6 @@ npx wrangler deploy --name zidren-neon-demo
 
 Use the same Worker name for both commands. For local testing, put the secret in an untracked .dev.vars file in dist/cloudflare after packaging and run `npx wrangler dev` there.
 
-Open /dashboard/, add an item and reload. GET /api/items lists the latest 50 items. GET /api/items/1 looks up a single item. The dashboard uses Zidren’s HTTP client for CSRF-protected POST requests.
+Register at `/register/`, add a note, then sign out. A second account should see an empty board. Sign back in with the first account to see the note again.
+
+`GET /api/items` lists the latest 50 notes for the current user. `POST /api/items` adds a note. `GET /api/items/1` returns 404 if note 1 belongs to another user. All three require a session.
