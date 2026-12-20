@@ -9,7 +9,9 @@ repository.workspace = true
 [dependencies]
 zidren-router.workspace = true
 zidren-runtime.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { workspace = true, features = ["sync", "signal", "time"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 axum.workspace = true
-serde_json.workspace = true

@@ -65,6 +65,10 @@ pub(super) fn bundle_runtime(dir: &Path, dev: bool, server: bool) -> Result<()> 
     if server {
         bundle!(dir, "zidren-server");
         write(
+            &dir.join("zidren-server/src/native.rs"),
+            include_str!("../../zidren-server/src/native.rs"),
+        )?;
+        write(
             &dir.join("zidren-server/src/prerender.rs"),
             include_str!("../../zidren-server/src/prerender.rs"),
         )?;
