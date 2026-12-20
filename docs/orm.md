@@ -2,6 +2,8 @@
 
 Use `ctx.orm` in Rust loaders, actions and JSON handlers. Zidren selects the driver at startup.
 
+For Rust API routes that also run on Vercel and Cloudflare, see [portable Neon queries](serverless/README.md#portable-neon-queries).
+
 ## Try it locally
 
 Run the books API from the framework checkout.

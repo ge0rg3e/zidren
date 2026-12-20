@@ -1,15 +1,23 @@
-# Cloudflare + Neon
+# Zidren + Neon
 
 This public board uses Zidren pages and Rust API routes. Anyone can read and add items. Use a disposable Neon database and keep private data out of this demo. The login and registration routes are placeholders.
 
-1. Build the CLI from the Zidren checkout containing Cloudflare Neon support. Version 0.5.1 predates this API.
+1. Build the CLI from the Zidren checkout containing `HttpContext::sql`. Version 0.5.1 predates this API.
 2. Run [database/items.sql](database/items.sql) in the Neon SQL Editor. Give the app role SELECT and INSERT on zidren_items.
-3. Copy the PostgreSQL connection string from Neon’s Connect dialog. Store it as the Worker secret `ZIDREN_DATABASE_URL`. Keep it out of Git and public assets.
+3. Copy the PostgreSQL connection string from Neon’s Connect dialog. Set it as `ZIDREN_DATABASE_URL` at runtime. Keep it out of Git and public assets.
 
-From this directory, with the new CLI on PATH, run
+The same pages and Rust routes run on all four targets. Choose one command from this directory with the new CLI on PATH.
+
+| Target | Command | Where to set the database URL |
+| --- | --- | --- |
+| Local | `zidren dev` | Server environment |
+| Docker | `zidren deploy --docker` | Container runtime environment |
+| Vercel | `zidren deploy --target vercel` | Project environment variables |
+| Cloudflare | `zidren deploy --target cloudflare` | Worker secrets |
+
+After packaging for Cloudflare, publish with
 
 ```sh
-zidren deploy --target cloudflare
 cd dist/cloudflare
 npx wrangler secret put ZIDREN_DATABASE_URL --name zidren-neon-demo
 npx wrangler deploy --name zidren-neon-demo

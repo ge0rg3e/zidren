@@ -1,2 +1,4 @@
-use zidren_actions::{Context, Data, Result, json};
-pub fn get(_: &Context) -> Result<Data> { Ok(json!({"ok": true, "service": "zidren-cloudflare"})) }
+use zidren_actions::{Data, HttpContext, Result, json};
+pub fn get(_: &HttpContext) -> Result<Data> {
+    Ok(json!({"ok": true, "service": "zidren-neon"}))
+}
