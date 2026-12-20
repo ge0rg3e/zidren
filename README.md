@@ -4,9 +4,65 @@ Build a Zidren application or standalone Rust Vercel export on a GitHub-hosted L
 
 ## Quick examples
 
-Create `.github/workflows/deploy.yml` and choose one platform.
-
 ### Vercel
+
+Create `.github/workflows/deploy.yml`:
+
+```yaml
+name: Deploy to Vercel
+on: [push, workflow_dispatch]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: zidren-lab/deploy-action@main
+        with:
+          platform: vercel
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+```
+
+The action builds the Zidren app, creates Vercel Build Output, and uploads it with the Vercel CLI.
+
+| Variable | Where to get it |
+| --- | --- |
+| `VERCEL_TOKEN` | Vercel dashboard → Account Settings → Tokens |
+| `VERCEL_ORG_ID` | `.vercel/project.json` after `vercel link`, or the Vercel project settings |
+| `VERCEL_PROJECT_ID` | `.vercel/project.json` after `vercel link`, or the Vercel project settings |
+
+Add these as GitHub repository secrets under **Settings → Secrets and variables → Actions**.
+
+### Cloudflare Workers
+
+Use the same workflow with this deployment step:
+
+```yaml
+name: Deploy to Cloudflare
+on: [push, workflow_dispatch]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: zidren-lab/deploy-action@main
+        with:
+          platform: cloudflare
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+The action builds the Zidren app with `zidren deploy --target cloudflare`, generates the Worker package, and publishes it with Wrangler. Application source does not need Worker JavaScript.
+
+| Variable | Where to get it |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare dashboard → My Profile → API Tokens. Grant Workers Scripts edit access. |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard → Workers & Pages → account details |
+
+Add these as GitHub repository secrets under **Settings → Secrets and variables → Actions**.
+
+## Vercel
 
 ```yaml
 name: Deploy
