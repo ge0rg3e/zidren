@@ -56,5 +56,6 @@
 - [Static hosting](/docs/deployment/static.md)
 - [Serverless deploy overview](/docs/serverless.md)
 - [Vercel](/docs/serverless/vercel.md)
+- [Cloudflare Workers](/docs/serverless/cloudflare.md)
 - [CLI reference](/docs/cli.md)
 - [AI guide](/docs/ai.md)

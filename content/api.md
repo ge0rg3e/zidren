@@ -2,7 +2,7 @@
 
 Run `zidren make api api/projects/[id]`, restart `zidren dev` and open `/api/projects/42`. Edit `app/routes/api/projects/[id]/api.rs`.
 
-`&HttpContext` supports [caching](/docs/cache.md#cache-api) without a database. Database examples use `&Context` and migrations.
+`&HttpContext` supports [caching](/docs/cache.md#cache-api) without a database. For Neon on native, Docker, Vercel and Cloudflare, use [async HTTP handlers with bound SQL parameters](/docs/serverless/cloudflare.md#dynamic-api-routes). Native ORM examples use `&Context` and migrations.
 
 Pass the full path with any prefix. Static routes win over parameters. Pages and APIs cannot share a pattern. Run `zidren check` to list routes and compile handlers.
 

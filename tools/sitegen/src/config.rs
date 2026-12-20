@@ -46,7 +46,7 @@ pub fn groups() -> Vec<(&'static str, Vec<&'static str>)> {
         ("Payments", vec!["payments", "payments/stripe"]),
         ("Storage", storage),
         ("Deploy", vec!["deployment", "deployment/docker", "deployment/native", "deployment/static"]),
-        ("Serverless deploy", vec!["serverless", "serverless/vercel"]),
+        ("Serverless deploy", vec!["serverless", "serverless/vercel", "serverless/cloudflare"]),
         ("Reference", vec!["cli", "ai"]),
     ]
 }
@@ -78,7 +78,8 @@ pub fn storage_slug(id: &str) -> &'static str {
 pub fn description(slug: &str, title: &str, group: &str) -> String {
     let text = match slug {
         "realtime" => "Connect WebSockets, broadcast server-sent events and stream HTML responses from a Zidren application.",
-        "serverless" => "Deploy dynamic pages, static assets and Rust APIs on Vercel. Check which features require a native server.",
+        "serverless" => "Compare Cloudflare Workers and Vercel for public pages, Rust APIs and Neon. Check which features require a native server.",
+        "serverless/cloudflare" => "Deploy Zidren to Cloudflare Workers with GitHub Actions or Wrangler. Configure an account token, Neon secrets, email auth and dynamic Rust API routes.",
         "serverless/vercel" => "Build Zidren on GitHub Actions and deploy the prebuilt output to Vercel. Configure secrets, render dynamic pages and reuse cached Rust executables.",
         "storage/local" => "Save private uploads on local disk, choose a persistent directory and verify file access.",
         "storage/s3" => "Configure a private Amazon S3 bucket and upload documents with Zidren server credentials.",

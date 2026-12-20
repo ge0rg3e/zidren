@@ -24,7 +24,7 @@ zidren dev --port 3100
 | `zidren upgrade` | Update `zidren.toml` and save a configuration backup |
 | `zidren upgrade --rollback` | Restore the previous configuration if the file has no newer edits |
 
-A CLI update leaves your project's [Vercel workflow](/docs/serverless/vercel.md#what-gets-built), Cargo dependencies and deployed binaries unchanged.
+A CLI update leaves your project's deployment workflows, Cargo dependencies and deployed binaries unchanged.
 
 ## Interactive setup
 
@@ -56,6 +56,10 @@ Run `zidren new` or `zidren new notes --interactive` to choose a template, port 
 With [memory state](/docs/cache.md#choose-a-driver), the web server runs the worker and schedules in the same process. Use `zidren schedule list` to inspect definitions. Separate worker commands and `schedule run` require Redis or SQL.
 
 ## Serverless deployment
+
+For [Cloudflare Workers](/docs/serverless/cloudflare.md), run `zidren deploy --target cloudflare` to build `dist/cloudflare/`. Use `zidren deploy --target cloudflare --init` to create a root `wrangler.toml` for Wrangler builds.
+
+### Vercel
 
 From the directory containing `zidren.toml`, run
 

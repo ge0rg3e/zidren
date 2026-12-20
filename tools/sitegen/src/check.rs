@@ -526,6 +526,7 @@ pub fn run(root_dir: &Path, root_url: &str) -> Result<(), String> {
         ("local disk", "/docs/storage/local"),
         ("amazon s3", "/docs/storage/s3"),
         ("cloudflare r2", "/docs/storage/r2"),
+        ("cloudflare workers", "/docs/serverless/cloudflare"),
         ("minio", "/docs/storage/minio"),
         ("server functions", "/docs/requests"),
         ("middleware", "/docs/middleware"),

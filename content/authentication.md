@@ -2,6 +2,27 @@
 
 Use `auth` directly in a page, layout or component. Zidren supplies the session, form actions and provider links. You can start with just a `.zidren` page and use the same session in Rust handlers.
 
+## Email auth on serverless
+
+Zidren 0.5.2 detects email forms on [Cloudflare Workers](/docs/serverless/cloudflare.md) and [Vercel](/docs/serverless/vercel.md). Apps with async `HttpContext` routes can use the same code locally and in Docker.
+
+1. Run `zidren db auth-schema`. This prints SQL. Apply the output in the Neon SQL Editor as the schema owner.
+2. Set `ZIDREN_DATABASE_URL` in the runtime environment. Give the app role access to the identity tables used by the app.
+3. Add a form to a page, layout or component used by a page.
+
+```zidren
+<form action={auth.sign_up_email} data-redirect="/dashboard/">
+  <input type="email" name="email" autocomplete="username" required />
+  <input type="password" name="password" minlength="12" autocomplete="new-password" required />
+  <button>Create account</button>
+  <p role="alert"></p>
+</form>
+```
+
+Use `auth.sign_in_email` with the same fields for sign-in and `auth.sign_out` on a form with a submit button for sign-out. Zidren generates the matching POST endpoints under `/api/auth/` and handles CSRF. Check the current session with `GET /api/auth/session`. Sessions expire after seven days.
+
+Prerendered pages are public. Call `ctx.require_user().await?` in each private API handler and [filter records by user ID](/docs/serverless/cloudflare.md#dynamic-api-routes). Accounts with two-factor authentication enabled cannot sign in by password alone. Server-rendered session data, social sign-in and two-factor challenges require the native runtime.
+
 ## Start with Studio
 
 ```sh

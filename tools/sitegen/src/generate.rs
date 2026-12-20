@@ -24,6 +24,7 @@ fn save(root: &Path, relative: &str, text: &str) -> Result<(), String> {
 fn icon_for(page: &Page) -> &'static str {
     let id = page.slug.split('/').nth(1);
     match page.slug.as_str() {
+        "serverless/cloudflare" => return "/storage/r2.svg",
         "deployment/docker" => return "/deployment/docker.svg",
         "deployment/native" => return "/deployment/native.svg",
         "deployment/static" => return "/deployment/static.svg",

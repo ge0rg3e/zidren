@@ -40,6 +40,8 @@ Remote connections verify the TLS certificate and hostname. For a private certif
 
 ## PostgreSQL on Neon
 
+For [Cloudflare Workers](/docs/serverless/cloudflare.md#connect-neon) and generated Vercel APIs, use `ctx.sql()` over HTTP. The connection pool settings below apply to the native ORM.
+
 1. Choose a [Neon region](https://neon.com/docs/introduction/regions) near the server running your Rust code. For a [Vercel function in Frankfurt](https://vercel.com/docs/regions) (`fra1`), choose AWS Europe (Frankfurt). Moving existing data to another region requires a new Neon project and a data migration.
 2. Select the database and branch in Neon. Use the **direct** URL for schema migrations. Set `ZIDREN_AUTH_STORAGE=orm` before migrating if the same database will store accounts and sessions.
 3. For application traffic, use the direct endpoint or the [pooled endpoint](https://neon.com/docs/connect/connection-pooling) for that same branch. The pooled hostname includes `-pooler`. Both work with Zidren's own connection pool. Use a direct endpoint for operations that require session affinity.

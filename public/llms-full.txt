@@ -1942,7 +1942,7 @@ Try **Account** then **Sign out** in a guest workspace.
 
 Run `zidren make api api/projects/[id]`, restart `zidren dev` and open `/api/projects/42`. Edit `app/routes/api/projects/[id]/api.rs`.
 
-`&HttpContext` supports [caching](/docs/cache.md#cache-api) without a database. Database examples use `&Context` and migrations.
+`&HttpContext` supports [caching](/docs/cache.md#cache-api) without a database. For Neon on native, Docker, Vercel and Cloudflare, use [async HTTP handlers with bound SQL parameters](/docs/serverless/cloudflare.md#dynamic-api-routes). Native ORM examples use `&Context` and migrations.
 
 Pass the full path with any prefix. Static routes win over parameters. Pages and APIs cannot share a pattern. Run `zidren check` to list routes and compile handlers.
 
@@ -2424,6 +2424,8 @@ Each ORM pool allows up to eight connections with a ten-second acquisition timeo
 Remote connections verify the TLS certificate and hostname. For a private certificate authority, URL-encode the path to its certificate on the server in `sslrootcert` for PostgreSQL or `ssl-ca` for MySQL. Plaintext requires an explicit `sslmode=disable` on loopback.
 
 ## PostgreSQL on Neon
+
+For [Cloudflare Workers](/docs/serverless/cloudflare.md#connect-neon) and generated Vercel APIs, use `ctx.sql()` over HTTP. The connection pool settings below apply to the native ORM.
 
 1. Choose a [Neon region](https://neon.com/docs/introduction/regions) near the server running your Rust code. For a [Vercel function in Frankfurt](https://vercel.com/docs/regions) (`fra1`), choose AWS Europe (Frankfurt). Moving existing data to another region requires a new Neon project and a data migration.
 2. Select the database and branch in Neon. Use the **direct** URL for schema migrations. Set `ZIDREN_AUTH_STORAGE=orm` before migrating if the same database will store accounts and sessions.
@@ -3132,6 +3134,27 @@ Scheduled jobs run without a user session. They stay out of per-account job hist
 # Authentication
 
 Use `auth` directly in a page, layout or component. Zidren supplies the session, form actions and provider links. You can start with just a `.zidren` page and use the same session in Rust handlers.
+
+## Email auth on serverless
+
+Zidren 0.5.2 detects email forms on [Cloudflare Workers](/docs/serverless/cloudflare.md) and [Vercel](/docs/serverless/vercel.md). Apps with async `HttpContext` routes can use the same code locally and in Docker.
+
+1. Run `zidren db auth-schema`. This prints SQL. Apply the output in the Neon SQL Editor as the schema owner.
+2. Set `ZIDREN_DATABASE_URL` in the runtime environment. Give the app role access to the identity tables used by the app.
+3. Add a form to a page, layout or component used by a page.
+
+```zidren
+<form action={auth.sign_up_email} data-redirect="/dashboard/">
+  <input type="email" name="email" autocomplete="username" required />
+  <input type="password" name="password" minlength="12" autocomplete="new-password" required />
+  <button>Create account</button>
+  <p role="alert"></p>
+</form>
+```
+
+Use `auth.sign_in_email` with the same fields for sign-in and `auth.sign_out` on a form with a submit button for sign-out. Zidren generates the matching POST endpoints under `/api/auth/` and handles CSRF. Check the current session with `GET /api/auth/session`. Sessions expire after seven days.
+
+Prerendered pages are public. Call `ctx.require_user().await?` in each private API handler and [filter records by user ID](/docs/serverless/cloudflare.md#dynamic-api-routes). Accounts with two-factor authentication enabled cannot sign in by password alone. Server-rendered session data, social sign-in and two-factor challenges require the native runtime.
 
 ## Start with Studio
 
@@ -5592,11 +5615,13 @@ Choose a target based on where the application runs and whether requests need a 
 
 ## Serverless targets
 
+[Deploy to Cloudflare Workers](/docs/serverless/cloudflare.md) for prerendered pages, dynamic Rust API routes, Neon SQL and email sessions. Package the app with `zidren deploy --target cloudflare`.
+
 [Deploy to Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to serve static files and render dynamic pages on demand. GitHub builds the application and uploads the prebuilt output. Review [serverless feature support](/docs/serverless.md#what-changes-on-serverless) before deploying.
 
 ## Build and run
 
-Use Docker or a native executable for authentication, database access, server actions and background jobs. Run `zidren check` first. The [native guide](/docs/deployment/native.md) covers executable replacement and rollback. The [Docker guide](/docs/deployment/docker.md) covers image builds and persistent volumes.
+Use Docker or a native executable for server-rendered account data, native ORM access, server actions and background jobs. Run `zidren check` first. The [native guide](/docs/deployment/native.md) covers executable replacement and rollback. The [Docker guide](/docs/deployment/docker.md) covers image builds and persistent volumes.
 
 ## Static site generation
 
@@ -5758,6 +5783,7 @@ Write public pages in `.zidren` or Markdown and Rust endpoints in `app/routes/ap
 | Target | Pages | Backend |
 | --- | --- | --- |
 | [Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) | Static HTML and dynamic pages rendered on demand | GitHub builds and caches a Rust executable. Vercel runs it |
+| [Cloudflare Workers](/docs/serverless/cloudflare.md) | Prerendered HTML and static assets | Rust APIs run as WebAssembly with dynamic route parameters |
 | [Static hosting](/docs/deployment/static.md) | Prerendered URLs | No function |
 | [Native server](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md) | Full server rendering and loaders | Zidren's native runtime and services |
 
@@ -5779,8 +5805,9 @@ These limits apply to the standard generated adapters. A custom Rust backend sup
 | Browser interactivity | State, events and API requests work. Links load full pages |
 | Rust JSON APIs | Stateless handlers receive route parameters and query values. Writes support JSON decoding and validation |
 | Native loaders and middleware | The exporter rejects `server.rs` and `app/middleware.rs` |
-| Auth and protected pages | Built-in auth pages require the native server. Treat rendered pages as public |
-| ORM, sessions, cache, storage and email | The generated API context exposes `params` and `query`. Native service methods such as `ctx.mail()` are unavailable |
+| Auth and protected pages | [Email auth](/docs/authentication.md#email-auth-on-serverless) protects Rust APIs. Rendered HTML stays public |
+| Neon SQL | Use `ctx.sql()` with bound parameters in async `HttpContext` routes on either provider |
+| ORM, native session services, cache, storage and email | The generated API context exposes `params` and `query`. Native service methods such as `ctx.mail()` are unavailable |
 | Native form actions, streaming, webhooks and realtime | Require a native server. JSON calls through `server()` are supported |
 | Jobs and schedules | The exporter rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker |
 
@@ -5801,9 +5828,11 @@ pub fn get(ctx: &Context) -> Result<Data> {
 
 Open `/api/hello?name=Ada` to get `{"greeting":"Hello, Ada!"}`. You can also use `resource("/api/hello")` in a page. For writes, use `server()` with a typed `call` function or use a JSON handler named `post`, `put`, `patch` or `delete`. Zidren's browser runtime handles the CSRF token.
 
-Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. For shared modules, custom dependencies or database operations, choose a native server or integrate your own [custom Rust backend](/docs/serverless/vercel.md#custom-rust-backend). Keep pages and public files outside `/api`.
+Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. For shared modules, custom dependencies or native ORM models, choose a native server or integrate your own [custom Rust backend](/docs/serverless/vercel.md#custom-rust-backend). Keep pages and public files outside `/api`.
 
 ## Build and publish
+
+For [Cloudflare Workers](/docs/serverless/cloudflare.md), use `zidren deploy --target cloudflare` or the GitHub Action.
 
 Run `zidren deploy --target vercel --init --prebuilt` in the directory containing `zidren.toml`. Commit the generated workflow and `vercel.json`. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure GitHub secrets and run **Deploy to Cloud** for preview or production.
 
@@ -5884,6 +5913,122 @@ Configure [database access](/docs/orm.md#unified-storage) and [GitHub OAuth](/do
 
 Run the function near your database. The build cache only speeds up deployment. Enable [CDN caching](https://vercel.com/docs/caching/cache-control-headers) only for public responses that are identical for all visitors. Keep sessions and CSRF tokens private.
 
+# Cloudflare Workers
+
+Deploy public pages and Rust APIs from the same Zidren project. Zidren generates the Worker and compiles Rust handlers to WebAssembly. Write pages in `.zidren` and handlers in `api.rs`. Leave `app/serverless.mjs` out of the project.
+
+[Try Pinboard](https://zidren-app.ge0rg3e.workers.dev/) or [open its source](https://github.com/zidren-lab/zidren/tree/v0.5.2/examples/cloudflare-neon) for a Tailwind app with email sign-in, private notes and Neon PostgreSQL.
+
+## Deploy from GitHub Actions
+
+Create `.github/workflows/deploy.yml` in the repository containing `zidren.toml`. Replace `my-zidren-app` with your Worker name. The workflow deploys on pushes to `main` and supports manual runs.
+
+```yaml
+name: Deploy to Cloudflare
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: zidren-lab/deploy-action@c98ae45bef8248e205a2ea9cc5bf71574788cd0b
+        with:
+          platform: cloudflare
+          zidren-version: '0.5.2'
+          cloudflare-worker-name: my-zidren-app
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+Add the two deployment secrets under **GitHub → Settings → Secrets and variables → Actions**. The database URL belongs on the Worker.
+
+| Name | Purpose | Where to get it |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Lets GitHub publish the Worker | [Cloudflare API Tokens](https://dash.cloudflare.com/profile/api-tokens) |
+| `CLOUDFLARE_ACCOUNT_ID` | Selects the account that owns the Worker | [Find your account ID](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/) in Cloudflare |
+| `ZIDREN_DATABASE_URL` | Connects the running Worker to Neon for SQL and email auth | **Neon → Connect** for the selected branch, database and app role |
+
+### Restrict the API token
+
+1. Open [API Tokens](https://dash.cloudflare.com/profile/api-tokens), create a token and choose **Start from scratch**.
+2. Add an **Account policy** with **Workers Scripts → Write** (also called **Edit**).
+3. Under account resources, choose **Include → Specific account** and select the account matching `CLOUDFLARE_ACCOUNT_ID`.
+4. Create the token and copy it into GitHub. The default `workers.dev` deployment needs no Zone or User policies.
+
+Choose **Actions → Deploy to Cloudflare → Run workflow**. Open the `workers.dev` URL printed in the deployment log. The action version and the Zidren CLI version are pinned separately. Update `zidren-version` when you upgrade the CLI used by CI.
+
+### Tailwind on Ubuntu
+
+The Zidren 0.5.2 Linux release selects a musl build of Tailwind that can fail on Ubuntu. If `app/global.css` imports Tailwind, insert this step between checkout and deployment. It compiles the stylesheet in the runner workspace using the verified Ubuntu-compatible binary.
+
+```yaml
+      - name: Compile Tailwind CSS for Ubuntu
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-x64 -o tailwindcss
+          echo "e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc  tailwindcss" | sha256sum -c -
+          chmod +x tailwindcss
+          cd "$GITHUB_WORKSPACE/app"
+          "$RUNNER_TEMP/tailwindcss" -i global.css --silent > "$RUNNER_TEMP/compiled.css"
+          mv "$RUNNER_TEMP/compiled.css" global.css
+```
+
+## Connect Neon
+
+After the first deploy, open **Workers & Pages → your Worker → Settings → Variables and Secrets**. Add [a secret](https://developers.cloudflare.com/workers/configuration/secrets/) named `ZIDREN_DATABASE_URL`, paste the Neon PostgreSQL URL and deploy the change. Use a direct or pooled `ep-*.neon.tech` endpoint. A GitHub Actions secret alone leaves the Worker without a database connection.
+
+For email accounts, follow [the auth setup](/docs/authentication.md#email-auth-on-serverless) before registering. For Pinboard, apply [database/items.sql](https://github.com/zidren-lab/zidren/blob/v0.5.2/examples/cloudflare-neon/database/items.sql) in the same Neon branch after the identity schema. Existing notes without an owner stay hidden.
+
+## Dynamic API routes
+
+Cloudflare serves prerendered HTML. List concrete page URLs in [static.paths](/docs/deployment/static.md#dynamic-paths). API parameters resolve on every request, so new note IDs work immediately.
+
+Save this handler as `app/routes/api/items/[id]/api.rs` to fetch a private note. The owner ID comes from the session. A missing note and a note owned by someone else both return 404.
+
+```rust
+use zidren_actions::{Data, Error, HttpContext, Result};
+
+pub async fn get(ctx: &HttpContext) -> Result<Data> {
+    let user = ctx.require_user().await?;
+    let id = ctx.params.get("id").ok_or(Error::NotFound)?;
+    id.parse::<i32>().map_err(|_| Error::NotFound)?;
+    ctx.sql(
+        "SELECT id, title FROM zidren_items WHERE id = $1 AND user_id = $2",
+        &[id, &user.id.to_string()],
+    )
+    .await?
+    .pop()
+    .ok_or(Error::NotFound)
+}
+```
+
+## Deploy from your terminal
+
+Run these commands from the project root with Rust, Node.js and Zidren installed.
+
+```sh
+npx wrangler login
+zidren deploy --target cloudflare
+cd dist/cloudflare
+npx wrangler deploy --name my-zidren-app
+```
+
+Zidren regenerates `dist/cloudflare` on each build. For a Rust API, the package includes `worker.mjs`, `api.wasm`, `wrangler.toml` and `public/`. Use the same Worker name for deployments and secrets.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Missing Vercel credentials | Set `platform: cloudflare` under `with`. |
+| Wrangler asks for a name | Set `cloudflare-worker-name` or pass `--name` in the terminal. |
+| Registration returns 500 | Verify the Worker secret, Neon branch, identity tables and permissions of the app role. An anonymous session check can succeed without querying Neon. |
+| The site still shows the old pages | Check the deployed commit in Actions. Changing the CLI version leaves the app source unchanged. |
+
 # CLI reference
 
 ## Start a project
@@ -5910,7 +6055,7 @@ zidren dev --port 3100
 | `zidren upgrade` | Update `zidren.toml` and save a configuration backup |
 | `zidren upgrade --rollback` | Restore the previous configuration if the file has no newer edits |
 
-A CLI update leaves your project's [Vercel workflow](/docs/serverless/vercel.md#what-gets-built), Cargo dependencies and deployed binaries unchanged.
+A CLI update leaves your project's deployment workflows, Cargo dependencies and deployed binaries unchanged.
 
 ## Interactive setup
 
@@ -5942,6 +6087,10 @@ Run `zidren new` or `zidren new notes --interactive` to choose a template, port 
 With [memory state](/docs/cache.md#choose-a-driver), the web server runs the worker and schedules in the same process. Use `zidren schedule list` to inspect definitions. Separate worker commands and `schedule run` require Redis or SQL.
 
 ## Serverless deployment
+
+For [Cloudflare Workers](/docs/serverless/cloudflare.md), run `zidren deploy --target cloudflare` to build `dist/cloudflare/`. Use `zidren deploy --target cloudflare --init` to create a root `wrangler.toml` for Wrangler builds.
+
+### Vercel
 
 From the directory containing `zidren.toml`, run
 

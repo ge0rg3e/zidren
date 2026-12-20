@@ -7,6 +7,7 @@ Write public pages in `.zidren` or Markdown and Rust endpoints in `app/routes/ap
 | Target | Pages | Backend |
 | --- | --- | --- |
 | [Vercel with GitHub Actions](/docs/serverless/vercel.md#deploy-directly-from-github-actions) | Static HTML and dynamic pages rendered on demand | GitHub builds and caches a Rust executable. Vercel runs it |
+| [Cloudflare Workers](/docs/serverless/cloudflare.md) | Prerendered HTML and static assets | Rust APIs run as WebAssembly with dynamic route parameters |
 | [Static hosting](/docs/deployment/static.md) | Prerendered URLs | No function |
 | [Native server](/docs/deployment/native.md) or [Docker](/docs/deployment/docker.md) | Full server rendering and loaders | Zidren's native runtime and services |
 
@@ -28,8 +29,9 @@ These limits apply to the standard generated adapters. A custom Rust backend sup
 | Browser interactivity | State, events and API requests work. Links load full pages |
 | Rust JSON APIs | Stateless handlers receive route parameters and query values. Writes support JSON decoding and validation |
 | Native loaders and middleware | The exporter rejects `server.rs` and `app/middleware.rs` |
-| Auth and protected pages | Built-in auth pages require the native server. Treat rendered pages as public |
-| ORM, sessions, cache, storage and email | The generated API context exposes `params` and `query`. Native service methods such as `ctx.mail()` are unavailable |
+| Auth and protected pages | [Email auth](/docs/authentication.md#email-auth-on-serverless) protects Rust APIs. Rendered HTML stays public |
+| Neon SQL | Use `ctx.sql()` with bound parameters in async `HttpContext` routes on either provider |
+| ORM, native session services, cache, storage and email | The generated API context exposes `params` and `query`. Native service methods such as `ctx.mail()` are unavailable |
 | Native form actions, streaming, webhooks and realtime | Require a native server. JSON calls through `server()` are supported |
 | Jobs and schedules | The exporter rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker |
 
@@ -50,8 +52,10 @@ pub fn get(ctx: &Context) -> Result<Data> {
 
 Open `/api/hello?name=Ada` to get `{"greeting":"Hello, Ada!"}`. You can also use `resource("/api/hello")` in a page. For writes, use `server()` with a typed `call` function or use a JSON handler named `post`, `put`, `patch` or `delete`. Zidren's browser runtime handles the CSRF token.
 
-Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. For shared modules, custom dependencies or database operations, choose a native server or integrate your own [custom Rust backend](/docs/serverless/vercel.md#custom-rust-backend). Keep pages and public files outside `/api`.
+Keep handlers self-contained. The adapters include Serde, JSON, routing and the stateless subset of `zidren_actions`. For shared modules, custom dependencies or native ORM models, choose a native server or integrate your own [custom Rust backend](/docs/serverless/vercel.md#custom-rust-backend). Keep pages and public files outside `/api`.
 
 ## Build and publish
+
+For [Cloudflare Workers](/docs/serverless/cloudflare.md), use `zidren deploy --target cloudflare` or the GitHub Action.
 
 Run `zidren deploy --target vercel --init --prebuilt` in the directory containing `zidren.toml`. Commit the generated workflow and `vercel.json`. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure GitHub secrets and run **Deploy to Cloud** for preview or production.
