@@ -1,13 +1,20 @@
-# Cloudflare Neon Demo
+# Cloudflare + Neon
 
-This example uses Zidren pages and `app/serverless.mjs` for a Cloudflare Worker API backed by Neon HTTP SQL.
+This public board uses Zidren pages and Rust API routes. Anyone can read and add items. Use a disposable Neon database and keep private data out of this demo. The login and registration routes are placeholders.
+
+1. Build the CLI from the Zidren checkout containing Cloudflare Neon support. Version 0.5.1 predates this API.
+2. Run [database/items.sql](database/items.sql) in the Neon SQL Editor. Give the app role SELECT and INSERT on zidren_items.
+3. Copy the PostgreSQL connection string from Neon’s Connect dialog. Store it as the Worker secret `ZIDREN_DATABASE_URL`. Keep it out of Git and public assets.
+
+From this directory, with the new CLI on PATH, run
 
 ```sh
 zidren deploy --target cloudflare
 cd dist/cloudflare
-npx wrangler secret put NEON_SQL_URL
-npx wrangler secret put NEON_API_KEY
+npx wrangler secret put ZIDREN_DATABASE_URL --name zidren-neon-demo
 npx wrangler deploy --name zidren-neon-demo
 ```
 
-The sample is intentionally small. Passwords are plain text for demonstration only. Replace this with a password hash and a signed session token before production.
+Use the same Worker name for both commands. For local testing, put the secret in an untracked .dev.vars file in dist/cloudflare after packaging and run `npx wrangler dev` there.
+
+Open /dashboard/, add an item and reload. GET /api/items lists the latest 50 items. GET /api/items/1 looks up a single item. The dashboard uses Zidren’s HTTP client for CSRF-protected POST requests.

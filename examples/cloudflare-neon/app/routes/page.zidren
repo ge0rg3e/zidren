@@ -1,1 +1,3 @@
-<h1>Cloudflare + Neon</h1><p>This Zidren app uses a Cloudflare Worker API with Neon SQL over HTTP.</p><p><a href="/register">Create an account</a> or <a href="/login">sign in</a>.</p>
+<h1>Cloudflare + Neon</h1>
+<p>Try a public board backed by PostgreSQL and Rust API routes.</p>
+<a href="/dashboard/">Open the board</a>

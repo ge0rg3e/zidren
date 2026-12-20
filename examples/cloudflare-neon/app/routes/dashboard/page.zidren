@@ -1,1 +1,23 @@
-<h1>Dashboard</h1><form data-api="/api/items"><input name="title" required><button>Add</button></form><p>Items are managed by the Cloudflare Worker API at <code>/api/items</code>.</p>
+<script>
+  let items = http("api/items").get()
+  let mut title = ""
+</script>
+
+<main>
+  <h1>Shared board</h1>
+  <p>Anyone can read and add items. The newest 50 appear here.</p>
+  <label>Title <input maxlength="120" bind:value={title} /></label>
+  <button disabled={items.loading} onclick={() => items.post({ title })}>Add item</button>
+  <button disabled={items.loading} onclick={() => items.get()}>Refresh</button>
+  {#await items}
+    <p>Loading…</p>
+  {:then rows}
+    {#each rows as item (item.id)}
+      <p>{item.id} · {item.title}</p>
+    {:else}
+      <p>No items yet.</p>
+    {/each}
+  {:catch error}
+    <p role="alert">{error.message}</p>
+  {/await}
+</main>

@@ -1,1 +1,6 @@
-<html><head><title>Cloudflare Neon Demo</title></head><body><nav><a href="/">Home</a> <a href="/dashboard">Dashboard</a> <a href="/login">Login</a></nav><slot /></body></html>
+<nav><a href="/">Home</a> · <a href="/dashboard/">Shared board</a></nav>
+<slot />
+<style>
+  :global(body) { max-width: 640px; margin: 8vh auto; padding: 1rem; font: 18px/1.5 system-ui; color: #173537 }
+  button, input { padding: .5rem; font: inherit }
+</style>

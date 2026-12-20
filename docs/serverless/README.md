@@ -71,6 +71,23 @@ npx wrangler deploy --name my-zidren-app
 Authenticate Wrangler with `npx wrangler login`, or provide the usual
 `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` environment variables in CI.
 Cloudflare assets are served by the Worker, while `/api` and `/api/*` are sent
-to the Rust or JavaScript handler. Rust handlers must remain stateless and use
+to the generated Rust API adapter. Rust handlers must remain stateless and use
 the serverless-supported subset of Zidren APIs. Native services, persistent
 local files and long-lived streams require a native or Docker deployment.
+
+### Neon PostgreSQL on Cloudflare
+
+Set the Worker secret `ZIDREN_DATABASE_URL` to a direct or pooled Neon PostgreSQL URL with an `ep-*.neon.tech` host. Apply the schema separately. See the [shared board example](../../examples/cloudflare-neon/README.md).
+
+In a Cloudflare Rust API route, await one query at a time. Bind user input through PostgreSQL placeholders.
+
+```rust
+use zidren_actions::{Context, Data, Result};
+
+pub async fn get(ctx: &Context) -> Result<Vec<Data>> {
+    let title = ctx.query.get("title").unwrap_or_default();
+    ctx.neon("SELECT id, title FROM zidren_items WHERE title = $1", &[title]).await
+}
+```
+
+Each call sends a separate SQL-over-HTTP request and returns JSON rows. Use explicit SQL casts for non-text parameters when PostgreSQL cannot infer the type. Separate calls do not share a transaction. The Worker reads the secret at runtime. This API is specific to the Cloudflare adapter and does not provide native ORM models or sessions.
