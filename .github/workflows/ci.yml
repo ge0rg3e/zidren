@@ -41,6 +41,13 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Check the same Neon routes on native and Vercel
+        working-directory: examples/cloudflare-neon
+        run: |
+          zidren deploy --docker
+          cargo check --locked --manifest-path dist/docker/Cargo.toml --bin zidren-app
+          zidren deploy --target vercel
+          cargo test --manifest-path dist/vercel/Cargo.toml --bin index sql::tests
       - name: Test Cloudflare WASM routes with local PostgreSQL
         run: |
           (cd examples/cloudflare-neon && zidren deploy --target cloudflare)
