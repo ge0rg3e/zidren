@@ -48,12 +48,13 @@ jobs:
           cargo check --locked --manifest-path dist/docker/Cargo.toml --bin zidren-app
           zidren deploy --target vercel
           cargo test --manifest-path dist/vercel/Cargo.toml --bin index sql::tests
-      - name: Test Cloudflare WASM routes with local PostgreSQL
+      - name: Test Cloudflare pages and WASM routes with local PostgreSQL
         run: |
           (cd examples/cloudflare-neon && zidren deploy --target cloudflare)
           deps=$(mktemp -d)
           npm install --prefix "$deps" --no-audit --no-fund miniflare@4.20260730.0 @electric-sql/pglite@0.6.3
-          cp tests/cloudflare-neon.mjs "$deps/"
+          cp tests/cloudflare-neon.mjs tests/cloudflare-pages.mjs "$deps/"
+          node "$deps/cloudflare-pages.mjs"
           node "$deps/cloudflare-neon.mjs"
       - name: Test CLI, environment files and static export
         run: python tests/tools.py

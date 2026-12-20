@@ -9,14 +9,14 @@ mod page_data;
 
 /// Freeze the same template instructions used by the native server. The
 /// function never needs the compiler, the project tree or a writable disk.
-pub(super) fn generate(site: &Site, dir: &Path, src: &mut String) -> Result<()> {
+pub(super) fn generate(site: &Site, dir: &Path, public: &Path, src: &mut String) -> Result<()> {
     let patterns: Vec<_> = site.routes.iter().filter(|r| r.contains('[')).collect();
     fs::write(
         dir.join("zidren-pages.json"),
         serde_json::to_vec(&patterns)?,
     )?;
     let (url, js) = optimize::dynamic_runtime(site)?;
-    let asset = dir.join("public").join(&url[1..]);
+    let asset = public.join(&url[1..]);
     fs::create_dir_all(asset.parent().unwrap())?;
     if asset.try_exists()? {
         ensure!(
@@ -54,5 +54,6 @@ pub(super) fn generate(site: &Site, dir: &Path, src: &mut String) -> Result<()> 
     src.push_str("#[allow(dead_code)] mod zidren_page_data {\n");
     src.push_str(include_str!("page_data.rs"));
     src.push_str("\n}\n");
+    src.push_str(include_str!("page_handler.rs"));
     Ok(())
 }

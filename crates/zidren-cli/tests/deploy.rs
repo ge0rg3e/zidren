@@ -97,7 +97,6 @@ fn vercel_renders_unknown_parameters_without_an_api_or_static_paths() {
     fs::create_dir_all(page.parent().unwrap()).unwrap();
     fs::write(root.join("zidren.toml"), "name='Profiles'").unwrap();
     fs::write(page, "<h1>{params.id} {query.tab}</h1>").unwrap();
-    deploy(root, &["--target", "cloudflare"], false);
     deploy(root, &["--target", "vercel"], true);
     let export = root.join("dist/vercel");
     let function = fs::read_to_string(export.join("api/index.rs")).unwrap();

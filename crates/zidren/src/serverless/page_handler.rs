@@ -1,5 +1,6 @@
-fn load_pages() -> Option<zidren_server::Site> {
-    use std::{collections::BTreeMap, fs, path::PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
+fn page_bundle() -> Option<Vec<u8>> {
+    use std::{fs, path::PathBuf};
     const FILE: &str = "zidren-templates.json";
     let paths = [
         std::env::current_exe()
@@ -8,11 +9,19 @@ fn load_pages() -> Option<zidren_server::Site> {
         Some(PathBuf::from(FILE)),
         Some(PathBuf::from("dist/vercel").join(FILE)),
     ];
-    let bytes = paths
+    paths
         .into_iter()
         .flatten()
-        .find_map(|path| fs::read(path).ok())?;
-    let mut bundle: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        .find_map(|path| fs::read(path).ok())
+}
+
+fn load_pages() -> Option<zidren_server::Site> {
+    use std::collections::BTreeMap;
+    #[cfg(target_arch = "wasm32")]
+    let bytes = include_bytes!("zidren-templates.json");
+    #[cfg(not(target_arch = "wasm32"))]
+    let bytes = page_bundle()?;
+    let mut bundle: serde_json::Value = serde_json::from_slice(bytes.as_slice()).ok()?;
     if bundle["version"] != 1 {
         return None;
     }
@@ -48,40 +57,42 @@ fn load_pages() -> Option<zidren_server::Site> {
     Some(site)
 }
 
+fn render_page(method: &str, path: &str, query: &str) -> Option<(u16, String)> {
+    static PAGES: std::sync::LazyLock<Option<zidren_server::Site>> =
+        std::sync::LazyLock::new(load_pages);
+    let Some(site) = PAGES.as_ref() else {
+        return Some((500, "Page bundle unavailable".into()));
+    };
+    let path = zidren_router::decode(path)?;
+    let (route, params) = site.resolve(&path)?;
+    if !route.contains('[') {
+        return None;
+    }
+    if !matches!(method, "GET" | "HEAD") {
+        return Some((405, "Method not allowed".into()));
+    }
+    let query = zidren_runtime::Query::parse(query);
+    Some(
+        match site.fragment_for(route, &params, Default::default(), &query) {
+            Ok(fragment) => (200, site.page_html(route, fragment)),
+            Err(_) => (500, "Internal server error".into()),
+        },
+    )
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn zidren_page(method: &str, path: &str, query: &str) -> Option<vercel_runtime::Response<String>> {
     if path == "/api" || path.starts_with("/api/") || path.starts_with("/_zidren/") {
         return None;
     }
-    static PAGES: std::sync::LazyLock<Option<zidren_server::Site>> =
-        std::sync::LazyLock::new(load_pages);
-    let Some(site) = PAGES.as_ref() else {
-        return Some(
-            vercel_runtime::Response::builder()
-                .status(500)
-                .body("Page bundle unavailable".into())
-                .unwrap(),
-        );
-    };
-    let route = zidren_router::decode(path)
-        .and_then(|path| site.resolve(&path))
-        .filter(|(route, _)| route.contains('['));
+    let (status, html) =
+        render_page(method, path, query).unwrap_or_else(|| (404, "Not found".into()));
     let mut response = vercel_runtime::Response::builder()
         .header("cache-control", "no-store")
         .header("content-type", "text/html; charset=utf-8");
-    let (status, html) = match route {
-        None => (404, "Not found".into()),
-        Some(_) if !matches!(method, "GET" | "HEAD") => {
-            response = response.header("allow", "GET, HEAD");
-            (405, "Method not allowed".into())
-        }
-        Some((route, params)) => {
-            let query = zidren_runtime::Query::parse(query);
-            match site.fragment_for(route, &params, Default::default(), &query) {
-                Ok(fragment) => (200, site.page_html(route, fragment)),
-                Err(_) => (500, "Internal server error".into()),
-            }
-        }
-    };
+    if status == 405 {
+        response = response.header("allow", "GET, HEAD");
+    }
     Some(
         response
             .status(status)
@@ -92,4 +103,17 @@ fn zidren_page(method: &str, path: &str, query: &str) -> Option<vercel_runtime::
             })
             .expect("valid page response"),
     )
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn page() -> u32 {
+    let [method, path, query]: [String; 3] =
+        BUFFER.with_borrow(|bytes| serde_json::from_slice(bytes).unwrap());
+    let Some((status, html)) = render_page(&method, &path, &query) else {
+        // Preserve the asset binding's original 404, including custom error pages.
+        return 0;
+    };
+    BUFFER.set(html.into_bytes());
+    status.into()
 }

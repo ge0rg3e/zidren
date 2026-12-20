@@ -19,7 +19,7 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
         !cloudflare || !javascript,
         "Cloudflare deployment is framework-managed. Remove app/serverless.mjs and define API routes under app/routes/api"
     );
-    let fallback = !cloudflare && !javascript;
+    let fallback = !javascript;
     let site = crate::ssg::export_pages(root, public, true, fallback)?;
     let portable = !site.http_auth.is_empty();
     let dynamic = fallback && site.routes.iter().any(|route| route.contains('['));
@@ -140,8 +140,7 @@ features = ["rustls-tls"]
         let handler = include_str!("serverless/vercel.rs");
         if dynamic || !patterns.is_empty() {
             let mut module = String::new();
-            pages::generate(&site, dir, &mut module)?;
-            module.push_str(include_str!("serverless/page_handler.rs"));
+            pages::generate(&site, dir, public, &mut module)?;
             fs::write(dir.join("zidren_pages.rs"), module)?;
             source.push_str("\ninclude!(\"../zidren_pages.rs\");\n");
             source.push_str(&handler.replace(
@@ -162,12 +161,14 @@ features = ["rustls-tls"]
     let wasm = dir.join("api.wasm");
     let staging = tempfile::tempdir()?;
     let dir = staging.path();
+    let mut worker_manifest = manifest(include_str!("serverless/manifest.toml"));
+    if dynamic {
+        pages::generate(&site, dir, public, &mut source)?;
+        worker_manifest.push_str("\n[dependencies.zidren-server]\npath = \"zidren-server\"\n");
+    }
     fs::write(dir.join("lib.rs"), source)?;
-    crate::build::bundle_runtime(dir, false, false)?;
-    fs::write(
-        dir.join("Cargo.toml"),
-        manifest(include_str!("serverless/manifest.toml")),
-    )?;
+    crate::build::bundle_runtime(dir, false, dynamic)?;
+    fs::write(dir.join("Cargo.toml"), worker_manifest)?;
     let target = root.canonicalize()?.join(".zidren/wasm-target");
     if let Ok(installed) = Command::new("rustup")
         .args(["target", "list", "--installed"])
