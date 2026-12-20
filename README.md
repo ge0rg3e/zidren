@@ -4,7 +4,37 @@ Build a Zidren application or standalone Rust Vercel export on a GitHub-hosted L
 
 ## Quick examples
 
+Create `.github/workflows/deploy.yml` and choose one platform.
+
 ### Vercel
+
+```yaml
+name: Deploy
+on: [push, workflow_dispatch]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: zidren-lab/deploy-action@main
+        with:
+          platform: vercel
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+```
+
+### Cloudflare
+
+```yaml
+- uses: zidren-lab/deploy-action@main
+  with:
+    platform: cloudflare
+    cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+## Vercel
 
 Create `.github/workflows/deploy.yml` in a Zidren project:
 
