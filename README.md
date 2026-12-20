@@ -2,6 +2,61 @@
 
 Build a Zidren application or standalone Rust Vercel export on a GitHub-hosted Linux x64 runner. The action uploads only the generated Build Output directory. No generated Git branches, external artifact hosting or Vercel Git connection are required.
 
+## Quick examples
+
+### Vercel
+
+Create `.github/workflows/deploy.yml` in a Zidren project:
+
+```yaml
+name: Deploy to Vercel
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: zidren-lab/deploy-action@main
+        with:
+          platform: vercel
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          zidren-version: '0.5.0'
+```
+
+### Cloudflare Workers
+
+Use the same action with Cloudflare credentials:
+
+```yaml
+name: Deploy to Cloudflare
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: zidren-lab/deploy-action@main
+        with:
+          platform: cloudflare
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          zidren-version: '0.5.0'
+```
+
+The Cloudflare mode runs `zidren deploy --target cloudflare` and publishes the generated `dist/cloudflare` package with Wrangler. Application source does not need Worker JavaScript.
+
 ## Workflow
 
 Save this as `.github/workflows/zidren-vercel.yml` on your default branch. For connected repositories disable [automatic Git deployments](https://vercel.com/docs/project-configuration/git-configuration#git.deploymentenabled) with `"git": { "deploymentEnabled": false }` in `vercel.json`.
