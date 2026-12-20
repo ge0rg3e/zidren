@@ -4,6 +4,7 @@ pub use serde_json::{Value as Data, json};
 pub use zidren_runtime::{Params, Query};
 
 pub struct Context {
+    session: request_auth::RequestAuth,
     pub params: Params,
     pub query: Query,
 }
@@ -44,23 +45,26 @@ fn encode(value: impl serde::Serialize) -> Result<String> {
     serde_json::to_string(&value).map_err(|e| Error::Internal(e.to_string()))
 }
 
-async fn dispatch(method: &str, path: &str, query: &str, body: &str) -> Result<String> {
+async fn dispatch(ctx: &mut Context, method: &str, path: &str, body: &str) -> Result<String> {
     let routes: [&str; /* count */] = /* routes */;
     let routes = routes.map(String::from);
     let path = zidren_router::decode(path).ok_or(Error::NotFound)?;
     let (route, params) = zidren_router::resolve(&routes, &path).ok_or(Error::NotFound)?;
-    let ctx = &Context {
-        params,
-        query: Query::parse(query),
-    };
+    ctx.params = params;
+    let ctx = &*ctx;
     match route {
         /* methods */
         _ => Err(Error::NotFound),
     }
 }
 
-async fn respond(method: &str, path: &str, query: &str, body: &str) -> (u16, String) {
-    match dispatch(method, path, query, body).await {
+async fn respond(method: &str, path: &str, query: &str, body: &str, cookies: &str, secure: bool) -> (u16, String, Option<String>) {
+    let mut ctx = Context {
+        params: Params::new(),
+        query: Query::parse(query),
+        session: request_auth::RequestAuth::new(cookies, secure),
+    };
+    let (status, data) = match dispatch(&mut ctx, method, path, body).await {
         Ok(data) if method == "POST" => (201, data),
         Ok(data) => (200, data),
         Err(Error::Fields(fields)) => (422, json!({"errors": fields}).to_string()),
@@ -76,5 +80,7 @@ async fn respond(method: &str, path: &str, query: &str, body: &str) -> (u16, Str
             };
             (code, json!({"error": message}).to_string())
         }
-    }
+    };
+    let cookie = ctx.session.output.into_inner().filter(|_| status < 400);
+    (status, data, cookie)
 }

@@ -29,9 +29,9 @@ These limits apply to the standard generated adapters. A custom Rust backend sup
 | Browser interactivity | State, events and API requests work. Links load full pages |
 | Rust JSON APIs | Stateless handlers receive route parameters and query values. Writes support JSON decoding and validation |
 | Native loaders and middleware | The exporter rejects `server.rs` and `app/middleware.rs` |
-| Auth and protected pages | Built-in auth pages require the native server. Treat rendered pages as public |
+| Auth and protected pages | [Portable email auth](../auth.md#portable-email-auth) supports sessions in Rust APIs. Rendered HTML stays public |
 | Database | [Parameterized Neon SQL](#portable-neon-queries) in async Rust API routes |
-| ORM, sessions, cache, storage and email | Native service methods such as `ctx.mail()` are unavailable |
+| ORM, native session services, cache, storage and email | Native service methods such as `ctx.mail()` are unavailable |
 | Native form actions, streaming, webhooks and realtime | Require a native server. JSON calls through `server()` are supported |
 | Jobs and schedules | The exporter rejects `app/jobs.rs` and `app/schedule.rs`. There is no background worker |
 

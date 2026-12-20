@@ -39,9 +39,20 @@ async function handle(request, url, env) {
   }
   const input = new TextEncoder().encode(JSON.stringify([
     method === "HEAD" ? "GET" : method, url.pathname, url.search.slice(1), await request.text(),
+    headers.get("cookie") || "", url.protocol,
   ]));
   try {
-    const api = new WebAssembly.Instance(wasm).exports;
+    const responseHeaders = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
+    const api = new WebAssembly.Instance(wasm, {
+      zidren: {
+        random_bytes(ptr, len) {
+          crypto.getRandomValues(new Uint8Array(api.memory.buffer, ptr, len));
+        },
+        set_cookie(ptr, len) {
+          responseHeaders.set("Set-Cookie", new TextDecoder().decode(new Uint8Array(api.memory.buffer, ptr, len)));
+        },
+      },
+    }).exports;
     function write(bytes) {
       const ptr = api.allocate(bytes.length);
       new Uint8Array(api.memory.buffer, ptr, bytes.length).set(bytes);
@@ -59,7 +70,7 @@ async function handle(request, url, env) {
     const body = read();
     return new Response(method === "HEAD" ? null : body, {
       status,
-      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      headers: responseHeaders,
     });
   } catch {
     return fail(500, "Internal server error.");

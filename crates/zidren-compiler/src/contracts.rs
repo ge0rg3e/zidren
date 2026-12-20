@@ -356,6 +356,7 @@ struct Contract {
 
 #[derive(Default)]
 pub struct Contracts {
+    pub portable_auth: bool,
     routes: Vec<String>,
     pub operations: BTreeMap<String, serde_json::Value>,
     handlers: BTreeMap<String, Option<Contract>>,

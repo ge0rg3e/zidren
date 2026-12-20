@@ -1,5 +1,13 @@
 //! Native Rust loaders, form actions, SQLite and session authentication.
 mod api;
+#[cfg(any(feature = "database", feature = "portable-auth"))]
+mod credentials;
+#[cfg(all(feature = "portable-auth", not(feature = "database")))]
+mod portable;
+#[cfg(all(feature = "portable-auth", not(feature = "database")))]
+mod request_auth;
+#[cfg(all(feature = "portable-auth", not(feature = "database")))]
+pub use portable::User;
 mod channel;
 #[cfg(feature = "sql")]
 mod sql;

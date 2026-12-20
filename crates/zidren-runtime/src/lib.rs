@@ -3,6 +3,7 @@ mod seo;
 pub use seo::{Seo, seo_url};
 mod mail;
 pub use client::Fragment;
+pub const ACCOUNT_JS: &[u8] = include_bytes!("account.js");
 pub const HINTS_JS: &str = include_str!("hints.js");
 pub const BINDINGS_JS: &str = include_str!("bindings.js");
 pub const ISLANDS_JS: &str = include_str!("islands.js");

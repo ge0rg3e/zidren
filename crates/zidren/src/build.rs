@@ -100,6 +100,10 @@ pub(super) fn bundle_runtime(dir: &Path, dev: bool, server: bool) -> Result<()> 
         include_str!("../../zidren-runtime/src/bindings.js"),
     )?;
     write(
+        &dir.join("zidren-runtime/src/account.js"),
+        include_str!("../../zidren-runtime/src/account.js"),
+    )?;
+    write(
         &dir.join("zidren-runtime/src/actions.js"),
         include_str!("../../zidren-runtime/src/actions.js"),
     )?;
@@ -148,6 +152,7 @@ pub fn has_backend(root: &Path) -> Result<bool> {
         || root.join("app/jobs.rs").is_file()
         || root.join("app/schedule.rs").is_file()
         || root.join("app/middleware.rs").is_file()
+        || super::config(root)?.portable_auth
         || !handlers(root)?.is_empty()
         || super::load(root).is_ok_and(|s| !s.auth_routes.is_empty()))
 }
@@ -454,12 +459,18 @@ fn generate(
         "app/schedule.rs requires app/jobs.rs. Run zidren make jobs first."
     );
     let emails = super::project::email_templates(&root)?;
-    let native = (mode != Mode::Release && root.join("app/emails").is_dir())
+    let portable = super::config(&root)?.portable_auth;
+    let native = portable
+        || (mode != Mode::Release && root.join("app/emails").is_dir())
         || jobs.is_file()
         || middleware.is_file()
         || !servers.is_empty()
         || !site.auth_routes.is_empty();
     let (mut driver, database) = state_config(&root, site)?;
+    ensure!(
+        !portable || !database,
+        "Portable auth needs HttpContext routes. Use native auth for database-backed native services."
+    );
     if suite.is_some() && driver == StateDriver::Redis {
         driver = StateDriver::Memory;
     }
@@ -509,6 +520,8 @@ default-features=false
         let mut features = Vec::new();
         if database {
             features.push("database");
+        } else if portable {
+            features.push("portable-auth");
         } else if modules.iter().any(has_async_api) {
             features.push("sql");
         }
@@ -606,6 +619,22 @@ reqwest={version="0.12.28",default-features=false,features=["blocking"]}
     }
     if native {
         bundle!(dir, "zidren-actions");
+        for (file, source) in [
+            (
+                "credentials.rs",
+                include_str!("../../zidren-actions/src/credentials.rs"),
+            ),
+            (
+                "portable.rs",
+                include_str!("../../zidren-actions/src/portable.rs"),
+            ),
+            (
+                "request_auth.rs",
+                include_str!("../../zidren-actions/src/request_auth.rs"),
+            ),
+        ] {
+            write(&dir.join("zidren-actions/src").join(file), source)?;
+        }
         write(
             &dir.join("zidren-actions/src/sql.rs"),
             include_str!("../../zidren-actions/src/sql.rs"),
@@ -1074,6 +1103,22 @@ if dev && std::env::var("ZIDREN_WORKER").as_deref()!=Ok("0") {
         } else {
             src.push_str(r#"if command.as_deref()==Some("worker"){return Err("Create app/jobs.rs first.".into())}
 "#);
+        }
+    }
+    if portable {
+        for (path, method) in super::project::AUTH_ROUTES {
+            let handler = if *method == "session" {
+                "get(|ctx|tokio::runtime::Handle::current().block_on(ctx.session_info()))"
+                    .to_string()
+            } else {
+                format!(
+                    "post(|ctx,input|tokio::runtime::Handle::current().block_on(ctx.{method}(input)))"
+                )
+            };
+            writeln!(
+                src,
+                "apis.insert({path:?}.into(),zidren_actions::Api::default().{handler});"
+            )?;
         }
     }
     if native {

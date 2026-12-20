@@ -1618,7 +1618,12 @@ impl<'s> Parser<'s> {
                 unreachable!()
             };
             let builtin = name.starts_with("auth.") || name.starts_with("stripe.");
-            if builtin {
+            let portable = self.types.contracts.is_some_and(|c| c.portable_auth)
+                && matches!(
+                    name.as_str(),
+                    "auth.sign_in_email" | "auth.sign_up_email" | "auth.sign_out"
+                );
+            if builtin && !portable {
                 self.auth_actions.insert(name.clone());
             }
             if let Some(i) = attrs.iter().position(|(key, _)| key == "multipart") {
@@ -1646,10 +1651,17 @@ impl<'s> Parser<'s> {
             }
             attrs.push(("method".into(), Expr::Lit(Value::Text("post".into()))));
             attrs.push((
-                "data-zidren-action".into(),
+                if portable {
+                    "data-zidren-account"
+                } else {
+                    "data-zidren-action"
+                }
+                .into(),
                 Expr::Lit(Value::Text(name.clone())),
             ));
-            action_name = Some(name);
+            if !portable {
+                action_name = Some(name);
+            }
         }
         if component {
             props.extend(attrs.into_iter().map(|(key, value)| {

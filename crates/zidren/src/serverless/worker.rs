@@ -5,7 +5,7 @@ use std::{
     task::{Poll, Waker},
 };
 
-type Handler = Pin<Box<dyn Future<Output = (u16, String)>>>;
+type Handler = Pin<Box<dyn Future<Output = (u16, String, Option<String>)>>>;
 // One instance per request. Keep the buffer alive across the JS/Wasm boundary.
 thread_local! {
     static HANDLER: RefCell<Option<Handler>> = const { RefCell::new(None) };
@@ -23,10 +23,10 @@ pub extern "C" fn allocate(len: usize) -> *mut u8 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn run() -> u32 {
-    let [method, path, query, body]: [String; 4] =
+    let [method, path, query, body, cookies, protocol]: [String; 6] =
         BUFFER.with_borrow(|bytes| serde_json::from_slice(bytes).unwrap());
     HANDLER.set(Some(Box::pin(async move {
-        respond(&method, &path, &query, &body).await
+        respond(&method, &path, &query, &body, &cookies, protocol == "https:").await
     })));
     resume()
 }
@@ -37,7 +37,13 @@ pub extern "C" fn resume() -> u32 {
     let mut handler = HANDLER.take().unwrap();
     let mut cx = std::task::Context::from_waker(Waker::noop());
     match handler.as_mut().poll(&mut cx) {
-        Poll::Ready((status, response)) => {
+        Poll::Ready((status, response, cookie)) => {
+            if let Some(value) = cookie {
+                #[link(wasm_import_module = "zidren")]
+                unsafe extern "C" { fn set_cookie(ptr: *const u8, len: usize); }
+                // The Worker copies the header before this string is dropped.
+                unsafe { set_cookie(value.as_ptr(), value.len()) };
+            }
             BUFFER.set(response.into_bytes());
             status.into()
         }

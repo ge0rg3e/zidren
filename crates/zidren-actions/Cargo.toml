@@ -10,6 +10,7 @@ repository.workspace = true
 websocket = ["axum/ws"]
 default = ["database"]
 sql = ["dep:reqwest"]
+portable-auth = ["sql", "dep:argon2"]
 database = ["sql", "dep:sea-orm", "dep:image", "dep:rusty-s3", "dep:rusqlite", "dep:sqlx", "dep:url", "dep:argon2", "dep:data-encoding", "dep:ring", "dep:subtle", "dep:qrcode", "dep:webauthn-rs", "dep:base64"]
 redis = ["dep:redis", "dep:rustls"]
 

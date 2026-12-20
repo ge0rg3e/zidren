@@ -218,6 +218,10 @@ fn prepare(root: &Path, api: bool) -> Result<Site> {
             "app/{name} needs a running server. Use zidren build"
         );
     }
+    ensure!(
+        api || !config(root)?.portable_auth,
+        "Portable authentication requires an API deployment"
+    );
     let mut site = load(root)?;
     if api {
         site.routes

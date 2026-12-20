@@ -124,6 +124,8 @@ enum Schedule {
 }
 #[derive(Subcommand)]
 enum Database {
+    /// Print Zidren's PostgreSQL identity schema for the database administrator.
+    AuthSchema,
     /// Apply migrations and load test data from database/seed.sql.
     Seed {
         /// Allow seeding the database configured by ZIDREN_DATABASE_URL.
@@ -346,6 +348,14 @@ async fn run(root: PathBuf, command: Action) -> Result<()> {
             }
             ensure!(cmd.status()?.success(), "Job worker stopped");
         }
+        Action::Db {
+            command: Database::AuthSchema,
+        } => {
+            print!(
+                "{}",
+                include_str!("../../zidren-actions/src/identity/postgres.sql")
+            );
+        }
         Action::Db { command } => {
             ensure!(
                 zidren::has_backend(&root)?,
@@ -356,6 +366,7 @@ async fn run(root: PathBuf, command: Action) -> Result<()> {
                 "This app runs without a database. Set state = \"database\" in zidren.toml to enable database commands."
             );
             let (arg, mode) = match command {
+                Database::AuthSchema => unreachable!(),
                 Database::Migrate => ("migrate", Mode::Dev),
                 Database::Check => ("db-check", Mode::Dev),
                 Database::Seed { remote } => {

@@ -22,6 +22,8 @@ pub(crate) fn now() -> i64 {
 
 #[cfg(not(feature = "database"))]
 pub struct Context {
+    #[cfg(feature = "portable-auth")]
+    pub(crate) session: crate::request_auth::RequestAuth,
     pub params: Params,
     pub query: Query,
     pub(crate) state: State,
@@ -131,6 +133,8 @@ impl Context {
     }
     pub(crate) fn worker(state: State) -> Self {
         Self {
+            #[cfg(feature = "portable-auth")]
+            session: Default::default(),
             params: Params::new(),
             query: Query::default(),
             state,
@@ -216,6 +220,16 @@ impl App {
             return Err(Error::Forbidden);
         }
         let mut ctx = Context::worker(self.state.clone());
+        #[cfg(feature = "portable-auth")]
+        {
+            ctx.session = crate::request_auth::RequestAuth::new(
+                headers
+                    .get(header::COOKIE)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or(""),
+                self.secure,
+            );
+        }
         ctx.mailer = self.mailer.clone();
         ctx.changed = token.is_none();
         ctx.token = token.map(str::to_owned).unwrap_or_else(random_token);
@@ -242,6 +256,10 @@ pub(super) fn finish(mut response: Response, ctx: &Context, secure: bool) -> Res
             .parse()
             .unwrap(),
         );
+    }
+    #[cfg(feature = "portable-auth")]
+    if let Some(value) = ctx.session.output.get() {
+        headers.append(header::SET_COOKIE, value.parse().unwrap());
     }
     response
 }

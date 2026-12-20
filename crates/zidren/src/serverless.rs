@@ -14,15 +14,16 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
         .into_iter()
         .filter(|p| p.ends_with("api.rs"))
         .collect();
+    let portable = crate::config(root)?.portable_auth;
     let javascript = root.join("app/serverless.mjs").try_exists()?;
     ensure!(
         !cloudflare || !javascript,
         "Cloudflare deployment is framework-managed. Remove app/serverless.mjs and define API routes under app/routes/api"
     );
     let fallback = !cloudflare && !javascript;
-    let site = crate::ssg::export_pages(root, public, !handlers.is_empty(), fallback)?;
+    let site = crate::ssg::export_pages(root, public, portable || !handlers.is_empty(), fallback)?;
     let dynamic = fallback && site.routes.iter().any(|route| route.contains('['));
-    if handlers.is_empty() && !dynamic {
+    if !portable && handlers.is_empty() && !dynamic {
         return Ok(false);
     }
     ensure!(
@@ -34,9 +35,34 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
         "Rust serverless routes reserve /api"
     );
     let mut source = include_str!("serverless/runtime.rs").to_owned();
+    writeln!(
+        source,
+        "mod request_auth {{\n{}\n}}",
+        include_str!("../../zidren-actions/src/request_auth.rs")
+    )?;
     let mut arms = String::new();
     let mut patterns = Vec::new();
-    let mut asynchronous = false;
+    let mut asynchronous = portable;
+    if portable {
+        writeln!(
+            source,
+            "mod credentials {{\n{}\n}}\nmod portable {{\n{}\n}}\npub use portable::User;",
+            include_str!("../../zidren-actions/src/credentials.rs"),
+            include_str!("../../zidren-actions/src/portable.rs")
+        )?;
+        for &(route, handler) in crate::project::AUTH_ROUTES {
+            let (verb, call) = if handler == "session" {
+                ("GET", "session_info()".to_owned())
+            } else {
+                ("POST", format!("{handler}(decode(body)?)"))
+            };
+            writeln!(
+                arms,
+                "{route:?} => match method {{ {verb:?} => encode(ctx.{call}.await?), _ => Err(Error::Method) }},"
+            )?;
+            patterns.push(route.to_string());
+        }
+    }
     for (index, path) in handlers.iter().enumerate() {
         let route = public_route(&relative(&routes, path.parent().unwrap())?)?;
         ensure!(
@@ -68,10 +94,31 @@ pub fn export_serverless(root: &Path, dir: &Path, cloudflare: bool) -> Result<bo
         .replace("/* count */", &patterns.len().to_string())
         .replace("/* routes */", &format!("{patterns:?}"))
         .replace("/* methods */", &arms);
+    let manifest = |package: &str| {
+        let mut manifest = runtime_manifest(package);
+        if portable {
+            manifest.push_str(
+                r#"
+[dependencies.sha2]
+version="0.10"
+[dependencies.argon2]
+version="0.5"
+default-features=false
+features=["alloc","password-hash"]
+"#,
+            );
+            if !cloudflare {
+                manifest.push_str(
+                    "[dependencies.rand_core]\nversion=\"0.6\"\nfeatures=[\"getrandom\"]\n",
+                );
+            }
+        }
+        manifest
+    };
     if !cloudflare {
         fs::create_dir(dir.join("api"))?;
         crate::build::bundle_runtime(dir, false, true)?;
-        let mut manifest = runtime_manifest(include_str!("serverless/vercel.toml"));
+        let mut manifest = manifest(include_str!("serverless/vercel.toml"));
         if asynchronous {
             manifest.push_str(
                 r#"
@@ -116,7 +163,7 @@ features = ["rustls-tls"]
     crate::build::bundle_runtime(dir, false, false)?;
     fs::write(
         dir.join("Cargo.toml"),
-        runtime_manifest(include_str!("serverless/manifest.toml")),
+        manifest(include_str!("serverless/manifest.toml")),
     )?;
     let target = root.canonicalize()?.join(".zidren/wasm-target");
     if let Ok(installed) = Command::new("rustup")

@@ -373,3 +373,32 @@ fn protects_custom_context_and_swaps_native_releases() {
     assert_eq!(fs::read_to_string(current).unwrap(), "old");
     assert_eq!(fs::read_to_string(previous).unwrap(), "new");
 }
+
+#[test]
+fn portable_auth_generates_routes_without_app_handlers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let routes = root.join("app/routes");
+    fs::create_dir_all(&routes).unwrap();
+    fs::write(root.join("zidren.toml"), "name='Test'\nportable_auth=true").unwrap();
+    fs::write(
+        routes.join("page.zidren"),
+        "<form action={auth.sign_in_email}><button>Enter</button></form>",
+    )
+    .unwrap();
+    let args = ["--target", "vercel"];
+    deploy(root, &args, true);
+    let public = root.join("dist/vercel/public");
+    let html = fs::read_to_string(public.join("index.html")).unwrap();
+    assert!(html.contains("data-zidren-account"));
+    assert!(public.join("_zidren/account.js").is_file());
+    assert!(root.join("dist/vercel/Cargo.toml").is_file());
+    let login = routes.join("api/auth/login");
+    fs::create_dir_all(&login).unwrap();
+    fs::write(
+        login.join("api.rs"),
+        "pub fn get() -> String { String::new() }",
+    )
+    .unwrap();
+    deploy(root, &args, false);
+}

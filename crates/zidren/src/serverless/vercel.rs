@@ -69,7 +69,8 @@ async fn handler(req: Request) -> std::result::Result<Response<String>, vercel_r
         return fail(400, "Invalid JSON.");
     };
     let verb = if method == "HEAD" { "GET" } else { method };
-    let (status, json) = respond(verb, path, parts.uri.query().unwrap_or(""), body).await;
+    let (status, json, cookie) = respond(verb, path, parts.uri.query().unwrap_or(""), body, header("cookie"), true).await;
+    let response = if let Some(value) = cookie { response.header("set-cookie", value) } else { response };
     Ok(response.status(status).body(if method == "HEAD" {
         String::new()
     } else {

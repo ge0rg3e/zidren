@@ -11,6 +11,13 @@ use zidren_compiler::{
 };
 use zidren_server::{LiveSite, Site};
 
+pub(super) const AUTH_ROUTES: &[(&str, &str)] = &[
+    ("/api/auth/register", "sign_up_email"),
+    ("/api/auth/login", "sign_in_email"),
+    ("/api/auth/logout", "sign_out"),
+    ("/api/auth/session", "session"),
+];
+
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum StateDriver {
@@ -58,6 +65,8 @@ pub struct Hybrid {
 
 #[derive(Deserialize)]
 pub struct Config {
+    #[serde(default)]
+    pub portable_auth: bool,
     #[serde(default)]
     pub hybrid: Hybrid,
     #[serde(default)]
@@ -302,12 +311,27 @@ pub fn load(root: &Path) -> Result<Site> {
     }
     let mut page_dirs = BTreeMap::new();
     let mut contracts = Contracts::default();
+    if config.portable_auth {
+        backend = true;
+        contracts.portable_auth = true;
+        site.routes
+            .extend(AUTH_ROUTES.iter().map(|(route, _)| route.to_string()));
+        site.assets.insert(
+            "/_zidren/account.js".into(),
+            (
+                "text/javascript".into(),
+                zidren_runtime::ACCOUNT_JS.to_vec(),
+            ),
+        );
+    }
     for path in files(&routes)? {
         backend |= path.ends_with("server.rs") || path.ends_with("api.rs");
         if path.ends_with("api.rs") {
             let route = public_route(&relative(&routes, path.parent().unwrap())?)?;
             ensure!(
-                !matches!(route.as_str(), "/_zidren/events" | "/_zidren/csrf"),
+                !matches!(route.as_str(), "/_zidren/events" | "/_zidren/csrf")
+                    && !(config.portable_auth
+                        && AUTH_ROUTES.iter().any(|(path, _)| *path == route)),
                 "Reserved API route {route}"
             );
             contracts
@@ -401,7 +425,18 @@ pub fn load(root: &Path) -> Result<Site> {
     let mut slots = SlotIndex::new();
     let mut slot_calls = Vec::new();
     for (name, (file, source)) in sources {
-        let unit = compile_with_contracts(&file, &source, &signatures, &contracts)?;
+        let mut unit = compile_with_contracts(&file, &source, &signatures, &contracts)?;
+        if config.portable_auth {
+            ensure!(
+                unit.auth.is_none(),
+                "Portable auth pages use email forms and /api/auth/session for account data"
+            );
+        }
+        if config.portable_auth && name.starts_with('/') {
+            unit.ops.push(zidren_runtime::Op::Html(
+                r#"<script defer src="/_zidren/account.js"></script>"#.into(),
+            ));
+        }
         if signatures.contains_key(&name) {
             slots.insert(name.clone(), unit.slots);
         }
