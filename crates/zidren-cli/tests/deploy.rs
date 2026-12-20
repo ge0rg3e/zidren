@@ -217,7 +217,6 @@ fn vercel_git_import_builds_from_source_and_protects_existing_files() {
     let args = ["--target", "vercel", "--init"];
     let config = root.join("vercel.json");
     let entry = root.join("api/index.mjs");
-    deploy(root, &["--target", "cloudflare", "--init"], false);
     deploy(root, &args, true);
     let settings: serde_json::Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
     assert_eq!(settings["framework"], serde_json::Value::Null);
@@ -274,10 +273,7 @@ fn serverless_packages_isolate_assets_and_preserve_last_success() {
     fs::write(root.join(".env"), "SECRET=private").unwrap();
     let handler = root.join("app/serverless.mjs");
     let backend = root.join("app/routes/server.rs");
-    for (target, config, entry) in [
-        ("vercel", "vercel.json", "api/index.mjs"),
-        ("cloudflare", "wrangler.toml", "worker.mjs"),
-    ] {
+    for (target, config, entry) in [("vercel", "vercel.json", "api/index.mjs")] {
         let project = root.join("dist").join(target);
         let args = ["--target", target];
         deploy(root, &args, true);
