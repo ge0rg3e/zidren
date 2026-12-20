@@ -143,69 +143,9 @@ jobs:
 
 The Cloudflare mode runs `zidren deploy --target cloudflare` and publishes the generated `dist/cloudflare` package with Wrangler. Application source does not need Worker JavaScript.
 
-## Workflow
-
-Save this as `.github/workflows/zidren-vercel.yml` on your default branch. For connected repositories disable [automatic Git deployments](https://vercel.com/docs/project-configuration/git-configuration#git.deploymentenabled) with `"git": { "deploymentEnabled": false }` in `vercel.json`.
-
-```yaml
-name: Deploy to Cloud
-
-on:
-  workflow_dispatch:
-    inputs:
-      target:
-        description: Vercel environment
-        type: choice
-        options: [preview, production]
-        default: preview
-        required: true
-
-permissions:
-  contents: read
-  deployments: write
-
-concurrency:
-  group: vercel
-  cancel-in-progress: true
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    environment:
-      name: ${{ inputs.target }}
-      url: ${{ steps.vercel.outputs.url }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Deploy to Vercel
-        id: vercel
-        uses: zidren-lab/deploy-action@v1
-        with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
-          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
-          target: ${{ inputs.target }}
-```
-
 ## Deploy directly from GitHub Actions
 
-Use [zidren-lab/deploy-action@v1](https://github.com/zidren-lab/deploy-action) to build on GitHub and upload only `.vercel/output` with [Vercel's prebuilt deployment command](https://vercel.com/docs/cli/deploy#prebuilt). The repository can stay disconnected from Vercel Git. Production and preview deployments use the same source branch.
-
-1. Choose an existing Vercel project. Keep database, GitHub OAuth and SMTP credentials in the corresponding Vercel runtime environment.
-2. In GitHub **Settings → Secrets and variables → Actions**, add the three repository secrets below. Alternatively, add them to the GitHub environments named `preview` and `production` and configure approval rules.
-3. Open **Actions → Deploy to Cloud → Run workflow** and select a trusted ref and a target. Preview is the default. Choose production explicitly to publish to the production domain. Vercel may promote the first deployment of a brand new project to production.
-4. Open the deployment URL shown in GitHub Environments. A push alone does not run this workflow.
-
-| GitHub secret | Value |
-| --- | --- |
-| `VERCEL_TOKEN` | Vercel token authorized for this project |
-| `VERCEL_ORG_ID` | Team or account ID that owns the project |
-| `VERCEL_PROJECT_ID` | Existing Vercel project ID |
-
-GitHub Actions caches the CLI, Cargo files and Rust executable separately. Each run regenerates the routing configuration and packages the current UI. On a backend cache hit, editing HTML, CSS, components, dynamic templates or UI routes skips Cargo. Changing Rust code, Cargo dependencies, the toolchain file or the selected CLI invalidates the executable cache. The first function build and cache misses also require compilation. Keep Rust build inputs outside public assets and frontend templates.
-
-The action uploads `.vercel/output`. Its `static/` directory holds public assets, while `functions/api.func/` holds the executable, runtime settings and private `zidren-templates.json` bundle for Rust rendering. GitHub runner minutes and Vercel runtime usage still apply.
+The quick examples above are the complete workflows. The action builds the app on GitHub and publishes the generated deployment package.
 
 ## Inputs and output
 
