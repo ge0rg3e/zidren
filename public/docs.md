@@ -5842,13 +5842,38 @@ GitHub Actions builds your app and sends the prebuilt output to Vercel. You can 
 
 ## Deploy directly from GitHub Actions
 
-Create a Vercel project. In the directory containing `zidren.toml`, run
+Create a Vercel project. In the repository containing `zidren.toml`, create `.github/workflows/deploy.yml`.
 
-```sh
-zidren deploy --target vercel --init --prebuilt
+```yaml
+name: Deploy to Vercel
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Vercel environment
+        type: choice
+        options: [preview, production]
+        default: preview
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: zidren-lab/deploy-action@c98ae45bef8248e205a2ea9cc5bf71574788cd0b
+        with:
+          platform: vercel
+          zidren-version: '0.5.2'
+          target: ${{ inputs.target || 'preview' }}
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
 ```
 
-Commit `vercel.json` and `.github/workflows/zidren-vercel.yml` to your default branch.
+Commit the workflow to your default branch. Pushes to `main` create preview deployments. Choose `production` manually when you’re ready to publish.
 
 ### Add GitHub secrets
 
@@ -5864,15 +5889,15 @@ To find both IDs, run `npx vercel link` and open `.vercel/project.json`.
 
 ### Run the workflow
 
-1. Open **Actions → Deploy to Cloud → Run workflow**.
+1. Open **Actions → Deploy to Vercel → Run workflow**.
 2. Select your branch and choose `preview`. Open the deployment link to test it.
 3. Run the same commit with `production` to publish on your domain.
 
-**No deployment after a push?** This workflow starts manually.
+If you used `zidren deploy --target vercel --init --prebuilt`, run the generated **Deploy to Cloud** workflow manually instead of adding a second workflow.
 
 ### Apply new environment variables
 
-Set runtime variables in Vercel for the intended environment. After saving, run **Deploy to Cloud** again with the same branch and target. This creates a fresh deployment even if the Rust executable comes from the build cache. The dashboard can refuse **Redeploy** for prebuilt output.
+Set runtime variables in Vercel for the intended environment. After saving, run the workflow again with the same branch and target. This creates a fresh deployment even if the Rust executable comes from the build cache. The dashboard can refuse **Redeploy** for prebuilt output.
 
 Keep database URLs and OAuth credentials in the server environment. The three GitHub secrets above authorize the deployment. They do not initialize your database.
 
