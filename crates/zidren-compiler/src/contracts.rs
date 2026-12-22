@@ -711,7 +711,7 @@ impl Types<'_> {
                     "is_empty" | "contains" | "starts_with" | "ends_with" => Boolean,
                     "len" | "epoch_days" => Integer,
                     "split" => List(Box::new(Text)),
-                    "push" | "remove" | "reverse" | "clear" => receiver,
+                    "push" | "remove" | "reverse" | "clear" | "sort_by" | "filter_rows" => receiver,
                     _ => Unknown,
                 }
             }

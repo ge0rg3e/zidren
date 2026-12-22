@@ -1,5 +1,6 @@
 mod calendar;
 mod client;
+mod rows;
 mod seo;
 pub use seo::{Seo, seo_url};
 mod mail;
@@ -389,6 +390,8 @@ impl Expr {
                 let arg = arg.as_ref().map(|a| a.evaluate(env, request)).transpose()?;
                 if let Value::List(mut items) = receiver {
                     return Ok(match (*name, arg) {
+                        ("sort_by", Some(Value::Num(column))) => rows::sort(items, column)?,
+                        ("filter_rows", Some(Value::Text(term))) => rows::filter(items, &term)?,
                         ("push", Some(item)) => {
                             items.push(item);
                             Value::List(items)

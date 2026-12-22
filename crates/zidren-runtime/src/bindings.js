@@ -205,6 +205,26 @@ function evaluator(program, get) {
       case "push": return [...read(a), read(b)];
       case "clear": return [];
       case "reverse": return [...read(a)].reverse();
+      case "sort_by": {
+        const rows = sequence(a, true), index = read(b);
+        const types = ["number", "boolean", "string"];
+        if (!Array.isArray(rows) || !Number.isInteger(index) || index < 0 ||
+            rows.some(row => !Array.isArray(row) || !types.includes(typeof row[index]))) {
+          throw new TypeError("Expected scalar cells at the selected column");
+        }
+        const key = value => typeof value === "string" ? value.toLowerCase() : value;
+        return [...rows].sort((x, y) => {
+          const left = key(x[index]), right = key(y[index]);
+          return types.indexOf(typeof left) - types.indexOf(typeof right) ||
+            (left < right ? -1 : left > right ? 1 : 0);
+        });
+      }
+      case "filter_rows": {
+        const rows = read(a), term = text(b).replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "").toLowerCase();
+        if (!Array.isArray(rows) || rows.some(row => !Array.isArray(row) ||
+            row.some(cell => !["number","boolean","string"].includes(typeof cell)))) throw new TypeError("Expected rows of scalar values");
+        return rows.filter(row => !term || row.some(cell => String(cell).toLowerCase().includes(term)));
+      }
       case "remove": {
         const index = read(b);
         return read(a).filter((_, i) => i !== index);

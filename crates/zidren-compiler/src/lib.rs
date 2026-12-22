@@ -25,7 +25,11 @@ pub type Signatures = BTreeMap<String, Signature>;
 /// Text and list methods with their argument count and editor signature.
 pub const TEXT_METHODS: &[(&str, usize, &str)] = &[
     ("epoch_days", 0, "epoch_days() → days since 1970-01-01"),
-    ("month", 1, "month(offset) → Gregorian month for an ISO date"),
+    (
+        "month",
+        1,
+        "month(offset) → Gregorian month for an ISO date",
+    ),
     ("trim", 0, "trim() → text"),
     ("to_lowercase", 0, "to_lowercase() → text"),
     ("to_uppercase", 0, "to_uppercase() → text"),
@@ -48,6 +52,12 @@ pub const TEXT_METHODS: &[(&str, usize, &str)] = &[
         1,
         "remove(index) → list without the item at index",
     ),
+    (
+        "sort_by",
+        1,
+        "sort_by(column) → rows sorted by column index",
+    ),
+    ("filter_rows", 1, "filter_rows(term) → rows containing text"),
     ("reverse", 0, "reverse() → list in reverse order"),
     ("clear", 0, "clear() → empty list"),
     ("starts_with", 1, "starts_with(text) → bool"),
