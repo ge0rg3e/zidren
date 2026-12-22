@@ -205,6 +205,11 @@ function evaluator(program, get) {
       case "push": return [...read(a), read(b)];
       case "clear": return [];
       case "reverse": return [...read(a)].reverse();
+      case "at": {
+        const value = sequence(a, true), index = read(b);
+        if (!Number.isInteger(index)) throw new TypeError("Expected an integer index");
+        return (Array.isArray(value) ? value : [...value])[index] ?? "";
+      }
       case "sort_by": {
         const rows = sequence(a, true), index = read(b);
         const types = ["number", "boolean", "string"];

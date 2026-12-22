@@ -24,6 +24,11 @@ pub type Signatures = BTreeMap<String, Signature>;
 
 /// Text and list methods with their argument count and editor signature.
 pub const TEXT_METHODS: &[(&str, usize, &str)] = &[
+    (
+        "at",
+        1,
+        "at(index) → list item or character, empty text if absent",
+    ),
     ("epoch_days", 0, "epoch_days() → days since 1970-01-01"),
     (
         "month",

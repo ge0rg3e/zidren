@@ -390,6 +390,10 @@ impl Expr {
                 let arg = arg.as_ref().map(|a| a.evaluate(env, request)).transpose()?;
                 if let Value::List(mut items) = receiver {
                     return Ok(match (*name, arg) {
+                        ("at", Some(Value::Num(i))) => usize::try_from(i)
+                            .ok()
+                            .and_then(|index| items.get(index).cloned())
+                            .unwrap_or_else(|| Value::Text(String::new())),
                         ("sort_by", Some(Value::Num(column))) => rows::sort(items, column)?,
                         ("filter_rows", Some(Value::Text(term))) => rows::filter(items, &term)?,
                         ("push", Some(item)) => {
@@ -447,6 +451,13 @@ impl Expr {
                             .map(|part| Value::Text(part.into()))
                             .collect()
                     }),
+                    ("at", Some(Value::Num(i))) => Value::Text(
+                        usize::try_from(i)
+                            .ok()
+                            .and_then(|index| text.chars().nth(index))
+                            .map(|c| c.to_string())
+                            .unwrap_or_default(),
+                    ),
                     ("epoch_days", None) => calendar::days(&text)?,
                     ("month", Some(Value::Num(offset))) => calendar::month(&text, offset)?,
                     ("trim", None) => Value::Text(text.trim().to_owned()),
@@ -1383,6 +1394,21 @@ impl Frame<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn at_indexes_unicode_and_lists() {
+        let read = |value, i| {
+            Expr::TextMethod(
+                "at",
+                Box::new(Expr::Lit(value)),
+                Some(Box::new(Expr::Lit(Value::Num(i)))),
+            )
+            .eval(&Default::default(), &Default::default())
+            .unwrap()
+        };
+        assert_eq!(read(Value::Text("⭐ab".into()), 1), Value::Text("a".into()));
+        assert_eq!(read(Value::List(vec![Value::Num(2)]), 0), Value::Num(2));
+        assert_eq!(read(Value::List(vec![]), -1), Value::Text(String::new()));
+    }
     #[test]
     fn inspector_is_opt_in() {
         let templates = Templates::from([
