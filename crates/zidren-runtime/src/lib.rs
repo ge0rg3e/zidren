@@ -123,6 +123,7 @@ pub enum Op {
     DefaultProp(String, Expr),
     MutableProp(String, Option<Expr>),
     State(String, Expr),
+    CopyTarget(String),
     FocusGroup(String),
     Event(String, Bindings),
     Bind(String, String),
@@ -994,6 +995,11 @@ impl Frame<'_, '_> {
                         scope.refs.insert(k.clone(), js);
                     }
                     scope.values.insert(k.clone(), value);
+                }
+                Op::CopyTarget(id) => {
+                    if mode != RenderMode::Server {
+                        self.client.target(serde_json::json!(["copy", id]));
+                    }
                 }
                 Op::FocusGroup(group) => {
                     if mode != RenderMode::Server {

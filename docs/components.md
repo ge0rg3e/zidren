@@ -663,3 +663,7 @@ Use `if ready { "Done" } else { "Pending" }` inside an expression. The condition
 ## Keyboard focus groups
 
 Use `focus:group="tabs"` on a tab list to move focus and activate enabled `role="tab"` controls with Left, Right, Home and End. For an accordion, `focus:group="accordion"` moves between buttons with `aria-expanded` using Up, Down, Home and End. For a custom select, `focus:group="listbox"` groups an `aria-haspopup="listbox"` trigger with its `role="option"` descendants. The group handles arrows, typeahead and focus return. Use Zidren click and Escape handlers to update the open state. Nested groups keep independent focus.
+
+## Copy text
+
+Use `<button type="button" copy:target="example">Copy</button>` with a unique element such as `<pre id="example">Hello</pre>`. Hybrid and client pages copy the target's text content on click. The button exposes `data-zidren-copy="copied"` or `data-zidren-copy="error"` for 1.8 seconds. Clipboard access requires a secure context such as HTTPS or localhost and browser permission.

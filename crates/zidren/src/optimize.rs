@@ -178,6 +178,9 @@ fn runtime_features(active: &dyn Fn(fn(&zidren_runtime::Op) -> bool) -> bool) ->
     if !active(|op| matches!(op, Op::Each { .. })) {
         source = source.replace("const enableLists = true;", "const enableLists = false;");
     }
+    if !active(|op| matches!(op, Op::CopyTarget(_))) {
+        source = source.replace("const enableCopy = true;", "const enableCopy = false;");
+    }
     if !active(|op| matches!(op, Op::FocusGroup(_))) {
         source = source.replace(
             "const enableFocusGroups = true;",

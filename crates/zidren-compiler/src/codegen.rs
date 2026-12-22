@@ -139,6 +139,7 @@ fn block(ops: &[Op], mut preserve: usize) -> String {
                     .map_or_else(|| "None".into(), |e| format!("Some({})", expr(e)))
             ),
             Op::Hook(name, body) => format!("Op::Hook({},vec![{}])", string(name), bindings(body)),
+            Op::CopyTarget(id) => format!("Op::CopyTarget({})", string(id)),
             Op::FocusGroup(group) => format!("Op::FocusGroup({})", string(group)),
             Op::Event(k, handler) => {
                 format!("Op::Event({},vec![{}])", string(k), bindings(handler))

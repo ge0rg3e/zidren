@@ -1,4 +1,5 @@
 let queue, navigateAfterAction, listeners, state = new Map();
+const enableCopy = true;
 const enableFocusGroups = true;
 const enableGroups = true;
 const enableLists = true;
@@ -820,6 +821,23 @@ function mount(program, reset = false, navigation = false, root = document) {
             } else if (node.checked) assign(key, option);
             flush();
           }, { signal, capture: true });
+        }
+        if (enableCopy && kind === "copy") {
+          let timer;
+          node.addEventListener("click", async () => {
+            const target = document.getElementById(key);
+            let status = "error";
+            try {
+              if (target) {
+                await navigator.clipboard.writeText(target.textContent);
+                status = "copied";
+              }
+            } catch { /* Clipboard permissions depend on the browser and origin. */ }
+            if (signal.aborted) return;
+            node.dataset.zidrenCopy = status;
+            clearTimeout(timer);
+            timer = setTimeout(() => delete node.dataset.zidrenCopy, 1800);
+          }, {signal});
         }
         if (enableFocusGroups && kind === "focus") focusGroup(node, key, signal);
         if (kind === "event") listen(node, key, event => {

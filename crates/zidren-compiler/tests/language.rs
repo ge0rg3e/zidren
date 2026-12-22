@@ -446,3 +446,16 @@ fn focus_groups_accept_static_patterns() {
     }
     assert!(error(r#"<div focus:group="unknown"></div>"#).contains("focus:group"));
 }
+
+#[test]
+fn copy_targets_require_a_button_and_static_id() {
+    compile(
+        "page",
+        r#"<button copy:target="sample">Copy</button>"#,
+        &Signatures::new(),
+    )
+    .unwrap();
+    assert!(error(r#"<div copy:target="sample"></div>"#).contains("button"));
+    assert!(error(r#"<button copy:target="two words"></button>"#).contains("whitespace"));
+    assert!(error(r#"<button copy:target={params.id}></button>"#).contains("static"));
+}

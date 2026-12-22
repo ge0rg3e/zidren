@@ -1408,6 +1408,21 @@ impl<'s> Parser<'s> {
             if !seen.insert(name.to_string()) {
                 return Err(self.error(format!("Duplicate attribute '{name}'")));
             }
+            if !component && key == "copy:target" {
+                self.skip();
+                if tag != "button" || !self.take("=") {
+                    return Err(self.error("Use copy:target on a button with a target ID"));
+                }
+                self.skip();
+                let Expr::Lit(Value::Text(id)) = self.value()? else {
+                    return Err(self.error("Expected a static target ID"));
+                };
+                if id.is_empty() || id.contains(char::is_whitespace) {
+                    return Err(self.error("Expected a nonempty ID without whitespace"));
+                }
+                events.push(Op::CopyTarget(id));
+                continue;
+            }
             if !component && key == "focus:group" {
                 self.skip();
                 if !self.take("=") {
