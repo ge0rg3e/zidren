@@ -80,6 +80,14 @@ pub(super) fn bundle_runtime(dir: &Path, dev: bool, server: bool) -> Result<()> 
     bundle!(dir, "zidren-router");
     bundle!(dir, "zidren-runtime");
     write(
+        &dir.join("zidren-runtime/src/calendar.rs"),
+        include_str!("../../zidren-runtime/src/calendar.rs"),
+    )?;
+    write(
+        &dir.join("zidren-runtime/src/rows.rs"),
+        include_str!("../../zidren-runtime/src/rows.rs"),
+    )?;
+    write(
         &dir.join("zidren-runtime/src/islands.js"),
         include_str!("../../zidren-runtime/src/islands.js"),
     )?;
@@ -1484,4 +1492,31 @@ let addr=format!("{host}:{port}");
         return Ok(dir.join("target/debug").join(name));
     }
     Ok(dir.join("target/release").join(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundle_includes_all_runtime_rust_sources() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        bundle_runtime(dir.path(), false, true)?;
+        let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../zidren-runtime/src");
+        for entry in walkdir::WalkDir::new(&sources) {
+            let entry = entry?;
+            let path = entry.path();
+            if path.extension().is_some_and(|ext| ext == "rs") {
+                let relative = path.strip_prefix(&sources)?;
+                let bundled = dir.path().join("zidren-runtime/src").join(relative);
+                let expected = fs::read(path)?;
+                ensure!(
+                    fs::read(&bundled).is_ok_and(|bytes| bytes == expected),
+                    "missing or outdated runtime source {}",
+                    relative.display()
+                );
+            }
+        }
+        Ok(())
+    }
 }
