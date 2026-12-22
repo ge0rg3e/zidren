@@ -709,7 +709,7 @@ impl Types<'_> {
                 match *method {
                     "trim" | "to_lowercase" | "to_uppercase" | "join" => Text,
                     "is_empty" | "contains" | "starts_with" | "ends_with" => Boolean,
-                    "len" => Integer,
+                    "len" | "epoch_days" => Integer,
                     "split" => List(Box::new(Text)),
                     "push" | "remove" | "reverse" | "clear" => receiver,
                     _ => Unknown,

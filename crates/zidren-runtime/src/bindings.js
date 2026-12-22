@@ -145,6 +145,26 @@ function evaluator(program, get) {
         return obj && Object.hasOwn(obj,b) ? obj[b] : "";
       }
       case "list": return a.map(read);
+      case "epoch_days":
+      case "month": {
+        const iso = text(a), offset = op === "month" ? read(b) : 0;
+        const today = new Date().toISOString().slice(0, 10);
+        const date = new Date((iso || today) + "T00:00:00Z");
+        if (!Number.isInteger(offset) || !(date.getUTCFullYear() >= 1) ||
+            date.toISOString().slice(0, 10) !== (iso || today)) throw new TypeError("Invalid date");
+        if (op === "epoch_days") return date.getTime() / 86400000;
+        date.setUTCMonth(date.getUTCMonth() + offset, 1);
+        const year = date.getUTCFullYear(), month = date.getUTCMonth();
+        if (!(year >= 1 && year <= 9999)) throw new RangeError("Invalid month offset");
+        const label = date.toLocaleString("en-US", {month:"long", timeZone:"UTC"}) + " " + String(year).padStart(4, "0");
+        const start = date.getUTCDay() || 7, days = [];
+        while (date.getUTCMonth() === month) {
+          const iso = date.toISOString().slice(0, 10);
+          days.push({iso, number:date.getUTCDate(), today:iso === today});
+          date.setUTCDate(date.getUTCDate() + 1);
+        }
+        return {label, start, days};
+      }
       case "ref": {
         const [kind, value] = program[a];
         return kind === "derive" ? read(value) : get(a);

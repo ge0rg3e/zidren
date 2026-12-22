@@ -1,3 +1,4 @@
+mod calendar;
 mod client;
 mod seo;
 pub use seo::{Seo, seo_url};
@@ -443,6 +444,8 @@ impl Expr {
                             .map(|part| Value::Text(part.into()))
                             .collect()
                     }),
+                    ("epoch_days", None) => calendar::days(&text)?,
+                    ("month", Some(Value::Num(offset))) => calendar::month(&text, offset)?,
                     ("trim", None) => Value::Text(text.trim().to_owned()),
                     ("to_lowercase", None) => Value::Text(text.to_lowercase()),
                     ("to_uppercase", None) => Value::Text(text.to_uppercase()),

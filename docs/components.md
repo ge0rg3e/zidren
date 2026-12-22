@@ -631,3 +631,17 @@ Place a still image named `Cover.jpg` in `app/images` and use it like a componen
 Use a unique PascalCase name for each PNG, JPEG or WebP source. The compiler applies orientation, preserves aspect ratio and generates AVIF and WebP files with content hashes. Widths include 320, 640, 960, 1280 and 1600 pixels when smaller than the original, plus the original width capped at 1920. The output uses `picture`, `srcset` and intrinsic dimensions. Set `alt=""` for decorative images. The default `sizes` is `100vw`. Use CSS to control the displayed width, for example `picture img { max-width: 100%; height: auto; }`.
 
 Sources are limited to 12 megapixels and 8192 pixels per side. All images in this directory are processed when the project loads. Keep animated images and files that should be served unchanged in `public`.
+
+## Calendar dates
+
+Use `"2024-02-29".month(1)` to get March 2024. The receiver is an ISO date or an empty string for today's UTC date. The integer offset can be negative. The result has an English `label`, a one-based `start` weekday (Monday is 1), and a `days` list. Each day supplies its ISO date, number and a boolean `today`. Use `date.epoch_days()` to compare dates as signed days since 1970-01-01. Static builds capture the date at export time.
+
+```zidren
+<script>
+  let month = "".month(0)
+</script>
+<h2>{month.label}</h2>
+{#each month.days as day}
+  <time datetime={day.iso} class:today={day.today}>{day.number}</time>
+{/each}
+```
