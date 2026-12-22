@@ -426,3 +426,10 @@ fn drag_bindings_require_a_mutable_div_binding() {
             .contains("Unsupported bind:drag")
     );
 }
+
+#[test]
+fn if_expressions_require_two_single_expressions() {
+    compile("page", "{if true { 1 } else { 2 }}", &Signatures::new()).unwrap();
+    assert!(error("{if true { 1 }}").contains("Expected else"));
+    assert!(error("{if true { 1; 2 } else { 3 }}").contains("one expression"));
+}

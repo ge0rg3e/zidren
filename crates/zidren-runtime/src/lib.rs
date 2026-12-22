@@ -93,6 +93,7 @@ pub enum Expr {
     Classes(Box<Expr>, Bindings),
     TextMethod(&'static str, Box<Expr>, Option<Box<Expr>>),
     Bin(String, Box<Expr>, Box<Expr>),
+    If(Box<Expr>, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
 }
 
@@ -366,6 +367,14 @@ impl Expr {
                     .map(|item| item.evaluate(env, request))
                     .collect::<Result<_>>()?,
             ),
+            Self::If(test, yes, no) => {
+                let chosen = if test.evaluate(env, request)?.boolean()? {
+                    yes
+                } else {
+                    no
+                };
+                chosen.evaluate(env, request)?
+            }
             Self::Not(e) => Value::Bool(!e.evaluate(env, request)?.boolean()?),
             Self::Classes(base, directives) => {
                 let Value::Text(base) = base.evaluate(env, request)? else {

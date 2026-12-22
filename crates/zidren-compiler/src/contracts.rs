@@ -687,6 +687,12 @@ impl Types<'_> {
             Expr::Query(_, true) => List(Box::new(Text)),
             Expr::Var(k) => self.vars.get(k).cloned().unwrap_or_default(),
             Expr::Field(base, key) => self.infer(base)?.field(key)?,
+            Expr::If(test, yes, no) => {
+                self.infer(test)?;
+                let a = self.infer(yes)?;
+                let b = self.infer(no)?;
+                if a == b { a } else { Unknown }
+            }
             Expr::Not(x) => {
                 self.infer(x)?;
                 Boolean

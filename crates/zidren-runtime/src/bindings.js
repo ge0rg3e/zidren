@@ -169,6 +169,11 @@ function evaluator(program, get) {
         const [kind, value] = program[a];
         return kind === "derive" ? read(value) : get(a);
       }
+      case "if": {
+        const condition = read(a);
+        if (typeof condition !== "boolean") throw new TypeError("Expected a boolean condition");
+        return read(b[condition ? 0 : 1]);
+      }
       case "!": return !read(a);
       case "classes": {
         const names = new Set(text(a).split(/[ \t\n\r\f]+/));

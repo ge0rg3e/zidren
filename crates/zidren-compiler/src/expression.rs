@@ -201,6 +201,26 @@ pub(super) fn lower(e: E, known: &BTreeSet<String>, auth: &super::AuthReads) -> 
             }
             Expr::Var(name)
         }
+        E::If(branch) => {
+            let single = |block: syn::Block| {
+                let mut body = block.stmts.into_iter();
+                match (body.next(), body.next()) {
+                    (Some(syn::Stmt::Expr(expr, None)), None) => Ok(Box::new(expr)),
+                    _ => bail!("Expected one expression per if branch"),
+                }
+            };
+            let Some((_, other)) = branch.else_branch else {
+                bail!("Expected else branch")
+            };
+            let E::Block(other) = *other else {
+                bail!("Expected else block")
+            };
+            Expr::If(
+                sub(branch.cond)?,
+                sub(single(branch.then_branch)?)?,
+                sub(single(other.block)?)?,
+            )
+        }
         E::Binary(b) => {
             let op = match b.op {
                 BinOp::Add(_) => "+",

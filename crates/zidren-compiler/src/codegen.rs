@@ -24,6 +24,12 @@ fn expr(e: &Expr) -> String {
         Expr::Param(s) => format!("Expr::Param({})", string(s)),
         Expr::Query(s, all) => format!("Expr::Query({},{all})", string(s)),
         Expr::Var(s) => format!("Expr::Var({})", string(s)),
+        Expr::If(test, yes, no) => format!(
+            "Expr::If(Box::new({}),Box::new({}),Box::new({}))",
+            expr(test),
+            expr(yes),
+            expr(no)
+        ),
         Expr::Not(x) => format!("Expr::Not(Box::new({}))", expr(x)),
         Expr::Classes(base, flags) => format!(
             "Expr::Classes(Box::new({}),vec![{}])",

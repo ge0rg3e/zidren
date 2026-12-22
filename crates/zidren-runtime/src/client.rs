@@ -219,6 +219,9 @@ impl Expr {
         match self {
             Self::Var(k) => scope.refs.contains_key(k),
             Self::Bin(_, a, b) => a.reactive(scope) || b.reactive(scope),
+            Self::If(test, yes, no) => {
+                test.reactive(scope) || yes.reactive(scope) || no.reactive(scope)
+            }
             Self::Not(a) | Self::Await(a, _) | Self::Field(a, _) => a.reactive(scope),
             Self::Classes(base, flags) => {
                 base.reactive(scope) || flags.iter().any(|(_, test)| test.reactive(scope))
@@ -245,6 +248,15 @@ impl Expr {
                 json!(["invoke", op, fields])
             }
             Self::Bin(op, a, b) => json!([op, lower(a)?, lower(b)?]),
+            Self::If(test, yes, no) => {
+                if test.reactive(scope) {
+                    json!(["if", lower(test)?, [lower(yes)?, lower(no)?]])
+                } else if test.evaluate(&scope.values, request)?.boolean()? {
+                    lower(yes)?
+                } else {
+                    lower(no)?
+                }
+            }
             Self::Not(a) => json!(["!", lower(a)?]),
             Self::Classes(base, flags) => {
                 let mut toggles = Vec::new();

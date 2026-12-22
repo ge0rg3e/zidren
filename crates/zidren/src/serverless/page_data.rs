@@ -144,7 +144,7 @@ instructions!(Value { Text(s), Num(n), Bool(b), List(items), Object(fields) });
 instructions!(Expr {
     Await(source,branch), Invoke(name,args), Lit(value), Var(name), Param(name),
     Translate(key), Query(key,all), Field(base,key), Array(items), Classes(base,flags),
-    TextMethod(name,receiver,arg), Bin(op,left,right), Not(expr),
+    TextMethod(name,receiver,arg), Bin(op,left,right), Not(expr), If(test,yes,no),
 });
 instructions!(Prop { Read(expr), Initial(expr), Bind(name) });
 instructions!(Op {
