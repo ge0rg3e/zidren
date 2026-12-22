@@ -1341,8 +1341,12 @@ impl<'s> Parser<'s> {
             // HTML-style names still need an explicitly declared prop.
             if component
                 && !shorthand
-                && key.contains('-')
-                && let Some((declared, _)) = self.sig[tag].get_key_value(&key.replace('-', "_"))
+                && (key.contains('-') || matches!(key, "type" | "for" | "as" | "loop" | "async"))
+                && let Some((declared, _)) = self.sig[tag].get_key_value(&if key.contains('-') {
+                    key.replace('-', "_")
+                } else {
+                    format!("{key}_")
+                })
             {
                 key = declared;
             }

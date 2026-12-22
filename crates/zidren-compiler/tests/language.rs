@@ -389,3 +389,16 @@ fn hyphenated_attributes_resolve_to_declared_props() {
         assert!(check(src).err().unwrap().to_string().contains(message));
     }
 }
+
+#[test]
+fn html_keywords_use_declared_trailing_underscore_props() {
+    let sig = signature("Control", "<script>prop type_\nprop for_</script>").unwrap();
+    let signatures = Signatures::from([("Control".into(), sig)]);
+    compile(
+        "page",
+        r#"<Control type="text" for="email" />"#,
+        &signatures,
+    )
+    .unwrap();
+    assert!(compile("page", "<Control type type_ for />", &signatures).is_err());
+}
