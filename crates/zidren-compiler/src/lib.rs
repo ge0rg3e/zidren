@@ -744,6 +744,13 @@ impl<'s> Parser<'s> {
                 return Err(self.error(format!("'{key}' requires let mut")));
             }
             let op = lhs[key.len()..].trim();
+            if op.is_empty()
+                && !self.known.contains("event")
+                && matches!(rhs.trim(), "event.client_x" | "event.client_y")
+            {
+                body.push((key.into(), Expr::Var(format!("${}", rhs.trim()))));
+                continue;
+            }
             let mut value = self.expr(rhs)?;
             if !op.is_empty() {
                 if op.len() != 1 {

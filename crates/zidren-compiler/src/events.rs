@@ -36,6 +36,7 @@ pub(super) fn validate(spec: &str) -> Result<(), String> {
                 | "focus"
                 | "blur"
                 | "dblclick"
+                | "contextmenu"
                 | "toggle"
                 | "reset"
                 | "submit"

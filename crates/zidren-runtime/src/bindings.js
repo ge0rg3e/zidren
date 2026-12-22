@@ -32,7 +32,7 @@ function listen(node, spec, run, signal) {
     if (flags.includes("once")) node.removeEventListener(type, handle);
     if (flags.includes("preventDefault")) event.preventDefault();
     if (flags.includes("stopPropagation")) event.stopPropagation();
-    run();
+    run(event);
   }
   node.addEventListener(type, handle, { signal });
 }
@@ -584,9 +584,11 @@ function mount(program, reset = false, navigation = false, root = document) {
     },{signal});
     open();
   }
-  function run(body, assign, read) {
+  function run(body, assign, read, event) {
     for (const [id, expr] of body) {
-      if (enableLive && expr[0] === "invoke" && expr[1] === "send") {
+      if (expr[0] === "pointer") {
+        assign(id, Math.round(expr[1] === "$event.client_x" ? event.clientX : event.clientY));
+      } else if (enableLive && expr[0] === "invoke" && expr[1] === "send") {
         const socket = sockets.get(id);
         if (!socket || socket.readyState !== WebSocket.OPEN) {
           set(id,{...state.get(id),error:"Socket is not connected"});
@@ -753,8 +755,8 @@ function mount(program, reset = false, navigation = false, root = document) {
             flush();
           }, { signal, capture: true });
         }
-        if (kind === "event") listen(node, key, () => {
-          try { run(value, assign, read); }
+        if (kind === "event") listen(node, key, event => {
+          try { run(value, assign, read, event); }
           catch (error) {
             if (!owner?.recover) throw error;
             owner.recover();

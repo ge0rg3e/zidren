@@ -343,7 +343,19 @@ impl Client {
     ) -> Result<()> {
         let mut assignments = vec![];
         for (k, v) in body {
-            assignments.push(json!([scope.refs[k], v.instruction(scope, request)?]));
+            let instruction = match v {
+                Expr::Var(name) if name.starts_with("$event.") => {
+                    if !matches!(
+                        event.split('|').next(),
+                        Some("click" | "dblclick" | "contextmenu")
+                    ) {
+                        return Err("Pointer coordinates require a mouse event".into());
+                    }
+                    json!(["pointer", name])
+                }
+                _ => v.instruction(scope, request)?,
+            };
+            assignments.push(json!([scope.refs[k], instruction]));
         }
         if matches!(event, "effect" | "on_mount" | "on_destroy") {
             if self.prototype {

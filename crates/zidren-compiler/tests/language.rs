@@ -402,3 +402,13 @@ fn html_keywords_use_declared_trailing_underscore_props() {
     .unwrap();
     assert!(compile("page", "<Control type type_ for />", &signatures).is_err());
 }
+
+#[test]
+fn contextmenu_accepts_event_modifiers() {
+    compile(
+        "page",
+        "<script>let mut open = false</script><div oncontextmenu|preventDefault={() => open = true}></div>",
+        &Signatures::new(),
+    )
+    .unwrap();
+}

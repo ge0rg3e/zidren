@@ -474,6 +474,7 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                     "onfocus",
                     "onblur",
                     "ondblclick",
+                    "oncontextmenu",
                     "onkeydown",
                     "onkeyup",
                     "bind:value",
