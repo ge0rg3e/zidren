@@ -387,6 +387,9 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                     continue;
                 }
                 if tag.ends_with("bind:") {
+                    if name == "div" {
+                        add("drag", 10, "Bind a draggable numeric value");
+                    }
                     if spec.mutable {
                         add(prop, 10, "Two-way component binding");
                     }
@@ -424,6 +427,9 @@ fn completions(doc: &Document, project: &Project, at: usize, symbols: &[Symbol<'
                 }
             }
         } else if tag.ends_with("bind:") {
+            if name == "div" {
+                add("drag", 10, "Bind a draggable numeric value");
+            }
             if matches!(name, "input" | "select" | "textarea") {
                 add("value", 10, "Bind a form value");
             }

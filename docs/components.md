@@ -653,3 +653,7 @@ Use `"2024-02-29".month(1)` to get March 2024. The receiver is an ISO date or an
 For a list of lists containing strings, booleans or numbers, `rows.filter_rows(term).sort_by(1)` searches all cells case-insensitively and sorts matches by the second column. Sorting is stable, ascending and case-insensitive. Numbers sort before booleans and then text. Each row must include the selected column. Both methods return a new list.
 
 Use `items.at(0)` to read the first list item or Unicode character. Negative and out-of-range indices return empty text.
+
+## Draggable values
+
+On a focusable div, `bind:drag={amount}` updates a mutable integer using pointer capture, arrows, Home and End. Set `aria-valuemin`, `aria-valuemax` and `data-step` (defaults 0, 100 and 1). Bind `aria-valuenow={amount}` for assistive technology. Use `data-axis="y"` for top-to-bottom movement or `data-drag-parent` for a handle positioned within a larger track. Use `touch-action: none` on the handle. Setting `aria-disabled="true"` disables changes.

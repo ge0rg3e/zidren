@@ -988,7 +988,7 @@ impl Frame<'_, '_> {
                 Op::Event(..) if mode == RenderMode::Server => {}
                 Op::Event(name, body) => self.client.event(name, body, scope, request)?,
                 Op::Bind(attr, k) => {
-                    if attr != "indeterminate" {
+                    if !matches!(attr.as_str(), "indeterminate" | "drag") {
                         out.push_str(&attribute(attr, scope.values[k].clone())?);
                     }
                     if mode != RenderMode::Server {

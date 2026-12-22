@@ -387,6 +387,7 @@ impl Client {
             (Value::Bool(_), "checked" | "indeterminate" | "open")
                 | (Value::Num(_) | Value::Text(_), "value")
                 | (Value::List(_), "selectedOptions")
+                | (Value::Num(_), "drag")
         ) {
             return Err(format!("Invalid binding bind:{attr} on {key}"));
         }

@@ -1443,6 +1443,7 @@ impl<'s> Parser<'s> {
                     ("input", "value" | "checked" | "indeterminate")
                         | ("select" | "textarea", "value")
                         | ("details", "open")
+                        | ("div", "drag")
                 ) {
                     events.insert(0, Op::Bind(attr.into(), target.into()));
                 } else {

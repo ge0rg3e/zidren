@@ -412,3 +412,17 @@ fn contextmenu_accepts_event_modifiers() {
     )
     .unwrap();
 }
+
+#[test]
+fn drag_bindings_require_a_mutable_div_binding() {
+    compile(
+        "page",
+        "<script>let mut size = 50</script><div bind:drag={size}></div>",
+        &Signatures::new(),
+    )
+    .unwrap();
+    assert!(
+        error("<script>let mut size = 50</script><input bind:drag={size}/>")
+            .contains("Unsupported bind:drag")
+    );
+}

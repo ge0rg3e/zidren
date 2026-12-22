@@ -768,6 +768,49 @@ function mount(program, reset = false, navigation = false, root = document) {
           }
           flush();
         }, signal);
+        if (kind === "bind" && key === "drag") {
+          const vertical = () => node.getAttribute("data-axis") === "y";
+          function move(event) {
+            if (!node.hasPointerCapture(event.pointerId)) return;
+            const rect = node.getBoundingClientRect();
+            const parent = node.hasAttribute("data-drag-parent") ? node.parentElement.getBoundingClientRect() : rect;
+            const fraction = vertical() ? (event.clientY - parent.top) / parent.height : (event.clientX - parent.left) / parent.width;
+            setValue(null, fraction);
+          }
+          function setValue(key, fraction) {
+            if (node.getAttribute("aria-disabled") === "true") return;
+            const min = Number(node.getAttribute("aria-valuemin") ?? 0);
+            const max = Number(node.getAttribute("aria-valuemax") ?? 100);
+            const step = Number(node.getAttribute("data-step") ?? 1);
+            if (!(max > min && step > 0)) return;
+            const current = lookup(value);
+            let next;
+            switch (key) {
+              case "Home": next = min; break;
+              case "End": next = max; break;
+              case "ArrowLeft": next = current - step; break;
+              case "ArrowRight": next = current + step; break;
+              case "ArrowDown": next = current + (vertical() ? step : -step); break;
+              case "ArrowUp": next = current + (vertical() ? -step : step); break;
+              default: next = min + Math.round(fraction * (max - min) / step) * step;
+            }
+            if (!Number.isSafeInteger(next)) return;
+            assign(value, Math.max(min, Math.min(max, next)));
+            flush();
+          }
+          node.addEventListener("pointerdown", event => {
+            if (!event.isPrimary || event.button !== 0 || node.getAttribute("aria-disabled") === "true") return;
+            node.setPointerCapture(event.pointerId);
+            move(event);
+          }, {signal});
+          node.addEventListener("pointermove", move, {signal});
+          node.addEventListener("keydown", event => {
+            if (!["Home","End","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)) return;
+            event.preventDefault();
+            setValue(event.key);
+          }, {signal});
+          continue;
+        }
         if (kind === "bind") {
           watch(() => update(node, key, lookup(value)));
           node.addEventListener(key === "open" ? "toggle" : "input", () => {
