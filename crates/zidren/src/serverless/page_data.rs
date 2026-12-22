@@ -152,7 +152,7 @@ instructions!(Op {
     Live(name,path,enabled), ReactiveResource(name,path,args,delay,cache), Poll(name,delay),
     Hook(name,args), Head(fields), Script(source,url,module), Html(text), Print(expr),
     Attr(name,expr), Let(name,expr), DefaultProp(name,expr), MutableProp(name,expr),
-    State(name,expr), Event(name,args), Bind(name,key), Textarea(key),
+    FocusGroup(name), State(name,expr), Event(name,args), Bind(name,key), Textarea(key),
     Select{key,multiple,body}, Selected(expr), Group{key,option,multiple},
     Slot(name,body), Boundary(body,fallback), If(expr,yes,no),
     Each{list,name,index,key,body,empty}, RowKey, Component(name,props,slots),

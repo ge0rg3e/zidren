@@ -123,6 +123,7 @@ pub enum Op {
     DefaultProp(String, Expr),
     MutableProp(String, Option<Expr>),
     State(String, Expr),
+    FocusGroup(String),
     Event(String, Bindings),
     Bind(String, String),
     Textarea(String),
@@ -993,6 +994,12 @@ impl Frame<'_, '_> {
                         scope.refs.insert(k.clone(), js);
                     }
                     scope.values.insert(k.clone(), value);
+                }
+                Op::FocusGroup(group) => {
+                    if mode != RenderMode::Server {
+                        out.push_str(" data-zidren-focus");
+                        self.client.target(serde_json::json!(["focus", group]));
+                    }
                 }
                 Op::Event(..) if mode == RenderMode::Server => {}
                 Op::Event(name, body) => self.client.event(name, body, scope, request)?,

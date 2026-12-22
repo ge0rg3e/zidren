@@ -659,3 +659,7 @@ Use `items.at(0)` to read the first list item or Unicode character. Negative and
 On a focusable div, `bind:drag={amount}` updates a mutable integer using pointer capture, arrows, Home and End. Set `aria-valuemin`, `aria-valuemax` and `data-step` (defaults 0, 100 and 1). Bind `aria-valuenow={amount}` for assistive technology. Use `data-axis="y"` for top-to-bottom movement or `data-drag-parent` for a handle positioned within a larger track. Use `touch-action: none` on the handle. Setting `aria-disabled="true"` disables changes.
 
 Use `if ready { "Done" } else { "Pending" }` inside an expression. The condition must be boolean and each branch must contain one expression. Both values can reach the browser for a reactive condition.
+
+## Keyboard focus groups
+
+Use `focus:group="tabs"` on a tab list to move focus and activate enabled `role="tab"` controls with Left, Right, Home and End. For an accordion, `focus:group="accordion"` moves between buttons with `aria-expanded` using Up, Down, Home and End. For a custom select, `focus:group="listbox"` groups an `aria-haspopup="listbox"` trigger with its `role="option"` descendants. The group handles arrows, typeahead and focus return. Use Zidren click and Escape handlers to update the open state. Nested groups keep independent focus.

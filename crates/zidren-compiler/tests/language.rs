@@ -433,3 +433,16 @@ fn if_expressions_require_two_single_expressions() {
     assert!(error("{if true { 1 }}").contains("Expected else"));
     assert!(error("{if true { 1; 2 } else { 3 }}").contains("one expression"));
 }
+
+#[test]
+fn focus_groups_accept_static_patterns() {
+    for name in ["tabs", "accordion", "listbox"] {
+        compile(
+            "page",
+            &format!(r#"<div focus:group="{name}"></div>"#),
+            &Signatures::new(),
+        )
+        .unwrap();
+    }
+    assert!(error(r#"<div focus:group="unknown"></div>"#).contains("focus:group"));
+}

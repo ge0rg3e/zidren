@@ -1408,6 +1408,21 @@ impl<'s> Parser<'s> {
             if !seen.insert(name.to_string()) {
                 return Err(self.error(format!("Duplicate attribute '{name}'")));
             }
+            if !component && key == "focus:group" {
+                self.skip();
+                if !self.take("=") {
+                    return Err(self.error("Expected a focus group name"));
+                }
+                self.skip();
+                let Expr::Lit(Value::Text(group)) = self.value()? else {
+                    return Err(self.error("Expected a static focus group name"));
+                };
+                if !matches!(group.as_str(), "tabs" | "accordion" | "listbox") {
+                    return Err(self.error("Expected tabs, accordion or listbox for focus:group"));
+                }
+                events.push(Op::FocusGroup(group));
+                continue;
+            }
             if let Some(attr) = binding {
                 self.skip();
                 let target = if self.take("=") {

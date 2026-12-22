@@ -1,4 +1,5 @@
 let queue, navigateAfterAction, listeners, state = new Map();
+const enableFocusGroups = true;
 const enableGroups = true;
 const enableLists = true;
 const enableResources = true;
@@ -35,6 +36,61 @@ function listen(node, spec, run, signal) {
     run(event);
   }
   node.addEventListener(type, handle, { signal });
+}
+
+function focusGroup(root, kind, signal) {
+  const tabs = kind === "tabs", list = kind === "listbox";
+  const selector = tabs ? '[role="tab"]' : list ? '[role="option"]' : 'button[aria-expanded]';
+  const owns = node => node.closest("[data-zidren-focus]") === root;
+  const items = () => [...root.querySelectorAll(selector)].filter(node =>
+    owns(node) && !node.disabled && node.getAttribute("aria-disabled") !== "true" && node.getClientRects().length);
+  const trigger = () => root.querySelector('[aria-haspopup="listbox"]');
+  let prefix = "", last = 0;
+  if (list) {
+    // Let the trigger's handler update aria-expanded and hidden before moving focus.
+    root.addEventListener("click", event => {
+      if (!owns(event.target)) return;
+      const button = trigger();
+      if (!button) return;
+      if (button.getAttribute("aria-expanded") !== "true") button.focus();
+      else if (button.contains(event.target)) {
+        const choices = items();
+        (choices.find(item => item.getAttribute("aria-selected") === "true") || choices[0])?.focus();
+      }
+    }, {signal});
+  }
+  root.addEventListener("keydown", event => {
+    if (!owns(event.target) || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+    const key = event.key, button = list && trigger();
+    if (button && (key === "Escape" || key === "Tab")) {
+      button.focus();
+      return;
+    }
+    const back = tabs ? "ArrowLeft" : "ArrowUp", forward = tabs ? "ArrowRight" : "ArrowDown";
+    const typing = list && key.length === 1 && key !== " ";
+    if (!typing && ![back, forward, "Home", "End"].includes(key)) return;
+    if (!event.target.matches(selector) && event.target !== button) return;
+    event.preventDefault();
+    if (button && button.getAttribute("aria-expanded") === "false") {
+      button.click();
+      if (!typing) return;
+    }
+    const group = items(), n = group.length;
+    if (!n) return;
+    const index = group.indexOf(document.activeElement);
+    let next;
+    if (typing) {
+      prefix = (event.timeStamp - last > 700 ? "" : prefix) + key.toLowerCase();
+      last = event.timeStamp;
+      next = group.find(item => item.textContent.trim().toLowerCase().startsWith(prefix));
+    } else {
+      const rtl = tabs && getComputedStyle(root).direction === "rtl";
+      const delta = (key === forward) !== rtl ? 1 : -1;
+      next = group[key === "Home" ? 0 : key === "End" ? n - 1 : (index + n + delta) % n];
+    }
+    next?.focus();
+    if (tabs) next?.click();
+  }, {signal});
 }
 
 function updateHead({title, description, markdown, lang, canonical, social}) {
@@ -765,6 +821,7 @@ function mount(program, reset = false, navigation = false, root = document) {
             flush();
           }, { signal, capture: true });
         }
+        if (enableFocusGroups && kind === "focus") focusGroup(node, key, signal);
         if (kind === "event") listen(node, key, event => {
           try { run(value, assign, read, event); }
           catch (error) {
