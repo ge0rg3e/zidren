@@ -191,6 +191,8 @@ Give optional props defaults in `app/components/Field.zidren`.
 <Field name="project" label="Project" placeholder="Launch site" />
 ```
 
+Component attributes can use hyphens for underscores in declared props. For example, pass `<IconButton aria-label="Close" />` to a component with `prop aria_label` and forward it with `<button aria-label={aria_label}>`. Use the identifier spelling for shorthand and bindings. Passing both spellings is a duplicate.
+
 Defaults can read earlier props and bindings. Only omitted props use defaults. Explicit `false`, `0` and `""` override them. Bare boolean props pass `true`.
 
 ### Two-way component bindings

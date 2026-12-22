@@ -1338,6 +1338,14 @@ impl<'s> Parser<'s> {
                 }
                 key = &self.src[start..self.pos];
             }
+            // HTML-style names still need an explicitly declared prop.
+            if component
+                && !shorthand
+                && key.contains('-')
+                && let Some((declared, _)) = self.sig[tag].get_key_value(&key.replace('-', "_"))
+            {
+                key = declared;
+            }
             if key == "slot"
                 && !shorthand
                 && parent.is_some()

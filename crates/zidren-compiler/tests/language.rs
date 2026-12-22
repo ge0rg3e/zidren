@@ -375,3 +375,17 @@ fn multipart_actions_are_explicit() {
             .contains("multipart alone")
     );
 }
+
+#[test]
+fn hyphenated_attributes_resolve_to_declared_props() {
+    let sig = signature("Icon", "<script>prop aria_label</script>").unwrap();
+    let signatures = Signatures::from([("Icon".into(), sig)]);
+    let check = |src| compile("page", src, &signatures);
+    check(r#"<Icon aria-label="Close" />"#).unwrap();
+    for (src, message) in [
+        ("<Icon aria-label aria_label />", "Duplicate attribute"),
+        ("<Icon aria-label data-unknown />", "Unknown prop"),
+    ] {
+        assert!(check(src).err().unwrap().to_string().contains(message));
+    }
+}
