@@ -1,7 +1,7 @@
 & {
     $ErrorActionPreference = 'Stop'
     if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -ne 'AMD64') {
-        throw 'No Zidren binary for this platform. See https://github.com/zidren-lab/zidren/releases'
+        throw 'No Zidren binary for this platform. See https://github.com/ge0rg3e/zidren/releases'
     }
     $release = 'latest/download'
     if ($env:ZIDREN_VERSION) {
@@ -11,7 +11,7 @@
     $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
     $bin = Join-Path $cargoHome 'bin'
     $asset = 'zidren-x86_64-pc-windows-msvc.exe'
-    $url = "https://github.com/zidren-lab/zidren/releases/$release/$asset"
+    $url = "https://github.com/ge0rg3e/zidren/releases/$release/$asset"
     $null = New-Item -ItemType Directory -Force -Path $bin
     $temp = Join-Path $bin ([IO.Path]::GetRandomFileName())
     try {

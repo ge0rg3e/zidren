@@ -95,7 +95,7 @@ Use strings for formatted prices and dates. The renderer accepts signed integers
 
 ## Try the demo
 
-From the framework checkout, run the [mail example](https://github.com/zidren-lab/zidren/tree/main/examples/mail).
+From the framework checkout, run the [mail example](https://github.com/ge0rg3e/zidren/tree/main/examples/mail).
 
 ```sh
 cd examples/mail

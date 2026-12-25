@@ -117,7 +117,7 @@ Install the prebuilt CLI for Linux, macOS or Windows. Install stable Rust, Cargo
 
 ## Install the CLI
 
-For [releases with prebuilt binaries](https://github.com/zidren-lab/zidren/releases), the installer checks SHA-256 and replaces the Zidren executable in Cargo's bin directory. On Linux and macOS (x64 or ARM64), run
+For [releases with prebuilt binaries](https://github.com/ge0rg3e/zidren/releases), the installer checks SHA-256 and replaces the Zidren executable in Cargo's bin directory. On Linux and macOS (x64 or ARM64), run
 
 ```sh
 curl -fsSL https://zidren.org/install.sh | sh
@@ -133,7 +133,7 @@ To pin a release, set `ZIDREN_VERSION` without the leading `v` before running th
 
 ## Update the CLI
 
-Check the [latest release](https://github.com/zidren-lab/zidren/releases/latest), then install an available update.
+Check the [latest release](https://github.com/ge0rg3e/zidren/releases/latest), then install an available update.
 
 ```sh
 zidren upgrade --cli --check
@@ -1112,7 +1112,7 @@ The checkbox list appends new selections in click order. Native forms submit che
 
 ## Selects, text areas and reset
 
-Try the [digest builder](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/preferences/page.zidren) at `/preferences` in the Playground. The preview runs locally and sends no email.
+Try the [digest builder](https://github.com/ge0rg3e/zidren/tree/main/examples/playground/app/routes/preferences/page.zidren) at `/preferences` in the Playground. The preview runs locally and sends no email.
 
 ```zidren
 <script>
@@ -1165,7 +1165,7 @@ Use a unique string or safe integer as the key. Choose the item itself or a dire
 {/each}
 ```
 
-Assign a new array to replace the list. In the [release checklist](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/list/page.zidren), reversing the list keeps each checkbox with its task.
+Assign a new array to replace the list. In the [release checklist](https://github.com/ge0rg3e/zidren/tree/main/examples/playground/app/routes/list/page.zidren), reversing the list keeps each checkbox with its task.
 
 ## Row numbers and empty lists
 
@@ -1780,7 +1780,7 @@ CREATE TABLE notes (
 );
 ```
 
-This small example is a shared notebook. Anyone who can reach the app can read and add notes. For private records, use the [Studio handlers](https://github.com/zidren-lab/zidren/tree/main/examples/studio/app/routes/server.rs), which check ownership on every task operation.
+This small example is a shared notebook. Anyone who can reach the app can read and add notes. For private records, use the [Studio handlers](https://github.com/ge0rg3e/zidren/tree/main/examples/studio/app/routes/server.rs), which check ownership on every task operation.
 
 ## Load and save notes
 
@@ -2068,7 +2068,7 @@ Start [Studio](/docs/sessions.md) and choose **Try the live demo**. In a second 
 
 Use `websocket()` for two-way messages and `sse()` for a read-only feed. Declare them in a `.zidren` page and handle connections in `api.rs`. Zidren generates the browser code and manages each connection.
 
-[Install Zidren](/docs/installation.md) to run the [native realtime example](https://github.com/zidren-lab/zidren/tree/main/examples/realtime). The page uses Zidren bindings for both connections.
+[Install Zidren](/docs/installation.md) to run the [native realtime example](https://github.com/ge0rg3e/zidren/tree/main/examples/realtime). The page uses Zidren bindings for both connections.
 
 ## WebSockets and server-sent events
 
@@ -2611,7 +2611,7 @@ Use `ctx.cache()` to store application values. A cache hit here still runs the h
 
 ## Try the demo
 
-Run the [cache playground](https://github.com/zidren-lab/zidren/tree/main/examples/state) from the framework checkout.
+Run the [cache playground](https://github.com/ge0rg3e/zidren/tree/main/examples/state) from the framework checkout.
 
 ```sh
 cd examples/state
@@ -2786,7 +2786,7 @@ Use strings for formatted prices and dates. The renderer accepts signed integers
 
 ## Try the demo
 
-From the framework checkout, run the [mail example](https://github.com/zidren-lab/zidren/tree/main/examples/mail).
+From the framework checkout, run the [mail example](https://github.com/ge0rg3e/zidren/tree/main/examples/mail).
 
 ```sh
 cd examples/mail
@@ -2846,7 +2846,7 @@ For recurring tasks, [define a schedule](/docs/scheduler.md) using intervals or 
 
 ## Try the demo
 
-From the framework checkout, run the [text analyzer](https://github.com/zidren-lab/zidren/tree/main/examples/jobs).
+From the framework checkout, run the [text analyzer](https://github.com/ge0rg3e/zidren/tree/main/examples/jobs).
 
 ```sh
 cd examples/jobs
@@ -3032,7 +3032,7 @@ Use `app/schedule.rs` to queue recurring [background jobs](/docs/jobs.md) in Rus
 
 ## Try the demo
 
-Run the [scheduler example](https://github.com/zidren-lab/zidren/tree/main/examples/scheduler) from the framework checkout.
+Run the [scheduler example](https://github.com/ge0rg3e/zidren/tree/main/examples/scheduler) from the framework checkout.
 
 ```sh
 cd examples/scheduler
@@ -4123,7 +4123,7 @@ In Studio, request **Verify email** or **Forgot password?**. Run `zidren mail ex
 
 Loopback previews in `.zidren/mail/` contain plaintext codes. Keep them private and out of Git. The CLI shows 15 minutes of messages. Delivery clears expired previews.
 
-The [account handler](https://github.com/zidren-lab/zidren/tree/main/examples/studio/app/routes/account/server.rs) uses `ctx.request_verification()` and `ctx.verify_email(code)` for a signed-in account. Call `ctx.email_verified()?` in any handler that requires verification. Studio allows unverified users to manage their own tasks.
+The [account handler](https://github.com/ge0rg3e/zidren/tree/main/examples/studio/app/routes/account/server.rs) uses `ctx.request_verification()` and `ctx.verify_email(code)` for a signed-in account. Call `ctx.email_verified()?` in any handler that requires verification. Studio allows unverified users to manage their own tasks.
 
 Use `ctx.request_password_reset(email)` and `ctx.reset_password(code, password)` for recovery. Studio returns the same confirmation for registered and unknown addresses. Codes expire in 15 minutes. Issuing another code for the same purpose replaces the first. Resetting the password revokes all sessions, [passkeys](/docs/authentication/passkeys.md) and outstanding email codes for the account. Two-factor authentication stays enabled. Use `ctx.success(message)` to show `{form.success}` after a successful action.
 
@@ -5248,7 +5248,7 @@ Choose one driver per server process. The upload form and Rust API stay the same
 
 ## Try the demo
 
-From the framework checkout, run the [file library](https://github.com/zidren-lab/zidren/tree/main/examples/storage).
+From the framework checkout, run the [file library](https://github.com/ge0rg3e/zidren/tree/main/examples/storage).
 
 ```sh
 cd examples/storage
@@ -5861,7 +5861,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: zidren-lab/deploy-action@c98ae45bef8248e205a2ea9cc5bf71574788cd0b
+      - uses: ge0rg3e/zidren/actions/deploy@809d4f61ddd952bae99d8a2df9488d2586f1b08d
         with:
           platform: vercel
           zidren-version: '0.5.3'
@@ -5957,7 +5957,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: zidren-lab/deploy-action@c98ae45bef8248e205a2ea9cc5bf71574788cd0b
+      - uses: ge0rg3e/zidren/actions/deploy@809d4f61ddd952bae99d8a2df9488d2586f1b08d
         with:
           platform: cloudflare
           zidren-version: '0.5.3'

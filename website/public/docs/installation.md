@@ -4,7 +4,7 @@ Install the prebuilt CLI for Linux, macOS or Windows. Install stable Rust, Cargo
 
 ## Install the CLI
 
-For [releases with prebuilt binaries](https://github.com/zidren-lab/zidren/releases), the installer checks SHA-256 and replaces the Zidren executable in Cargo's bin directory. On Linux and macOS (x64 or ARM64), run
+For [releases with prebuilt binaries](https://github.com/ge0rg3e/zidren/releases), the installer checks SHA-256 and replaces the Zidren executable in Cargo's bin directory. On Linux and macOS (x64 or ARM64), run
 
 ```sh
 curl -fsSL https://zidren.org/install.sh | sh
@@ -20,7 +20,7 @@ To pin a release, set `ZIDREN_VERSION` without the leading `v` before running th
 
 ## Update the CLI
 
-Check the [latest release](https://github.com/zidren-lab/zidren/releases/latest), then install an available update.
+Check the [latest release](https://github.com/ge0rg3e/zidren/releases/latest), then install an available update.
 
 ```sh
 zidren upgrade --cli --check

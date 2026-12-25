@@ -156,7 +156,7 @@ The checkbox list appends new selections in click order. Native forms submit che
 
 ## Selects, text areas and reset
 
-Try the [digest builder](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/preferences/page.zidren) at `/preferences` in the Playground. The preview runs locally and sends no email.
+Try the [digest builder](https://github.com/ge0rg3e/zidren/tree/main/examples/playground/app/routes/preferences/page.zidren) at `/preferences` in the Playground. The preview runs locally and sends no email.
 
 ```zidren
 <script>
@@ -209,7 +209,7 @@ Use a unique string or safe integer as the key. Choose the item itself or a dire
 {/each}
 ```
 
-Assign a new array to replace the list. In the [release checklist](https://github.com/zidren-lab/zidren/tree/main/examples/playground/app/routes/list/page.zidren), reversing the list keeps each checkbox with its task.
+Assign a new array to replace the list. In the [release checklist](https://github.com/ge0rg3e/zidren/tree/main/examples/playground/app/routes/list/page.zidren), reversing the list keeps each checkbox with its task.
 
 ## Row numbers and empty lists
 

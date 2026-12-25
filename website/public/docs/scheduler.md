@@ -4,7 +4,7 @@ Use `app/schedule.rs` to queue recurring [background jobs](/docs/jobs.md) in Rus
 
 ## Try the demo
 
-Run the [scheduler example](https://github.com/zidren-lab/zidren/tree/main/examples/scheduler) from the framework checkout.
+Run the [scheduler example](https://github.com/ge0rg3e/zidren/tree/main/examples/scheduler) from the framework checkout.
 
 ```sh
 cd examples/scheduler

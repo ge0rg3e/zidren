@@ -91,7 +91,7 @@ In Studio, request **Verify email** or **Forgot password?**. Run `zidren mail ex
 
 Loopback previews in `.zidren/mail/` contain plaintext codes. Keep them private and out of Git. The CLI shows 15 minutes of messages. Delivery clears expired previews.
 
-The [account handler](https://github.com/zidren-lab/zidren/tree/main/examples/studio/app/routes/account/server.rs) uses `ctx.request_verification()` and `ctx.verify_email(code)` for a signed-in account. Call `ctx.email_verified()?` in any handler that requires verification. Studio allows unverified users to manage their own tasks.
+The [account handler](https://github.com/ge0rg3e/zidren/tree/main/examples/studio/app/routes/account/server.rs) uses `ctx.request_verification()` and `ctx.verify_email(code)` for a signed-in account. Call `ctx.email_verified()?` in any handler that requires verification. Studio allows unverified users to manage their own tasks.
 
 Use `ctx.request_password_reset(email)` and `ctx.reset_password(code, password)` for recovery. Studio returns the same confirmation for registered and unknown addresses. Codes expire in 15 minutes. Issuing another code for the same purpose replaces the first. Resetting the password revokes all sessions, [passkeys](/docs/authentication/passkeys.md) and outstanding email codes for the account. Two-factor authentication stays enabled. Use `ctx.success(message)` to show `{form.success}` after a successful action.
 

@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: zidren-lab/deploy-action@main
+      - uses: ge0rg3e/zidren/actions/deploy@809d4f61ddd952bae99d8a2df9488d2586f1b08d
         with:
           platform: vercel
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
@@ -46,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: zidren-lab/deploy-action@main
+      - uses: ge0rg3e/zidren/actions/deploy@809d4f61ddd952bae99d8a2df9488d2586f1b08d
         with:
           platform: cloudflare
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}

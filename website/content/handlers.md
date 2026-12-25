@@ -15,7 +15,7 @@ CREATE TABLE notes (
 );
 ```
 
-This small example is a shared notebook. Anyone who can reach the app can read and add notes. For private records, use the [Studio handlers](https://github.com/zidren-lab/zidren/tree/main/examples/studio/app/routes/server.rs), which check ownership on every task operation.
+This small example is a shared notebook. Anyone who can reach the app can read and add notes. For private records, use the [Studio handlers](https://github.com/ge0rg3e/zidren/tree/main/examples/studio/app/routes/server.rs), which check ownership on every task operation.
 
 ## Load and save notes
 

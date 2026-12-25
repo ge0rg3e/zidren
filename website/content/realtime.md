@@ -2,7 +2,7 @@
 
 Use `websocket()` for two-way messages and `sse()` for a read-only feed. Declare them in a `.zidren` page and handle connections in `api.rs`. Zidren generates the browser code and manages each connection.
 
-[Install Zidren](/docs/installation.md) to run the [native realtime example](https://github.com/zidren-lab/zidren/tree/main/examples/realtime). The page uses Zidren bindings for both connections.
+[Install Zidren](/docs/installation.md) to run the [native realtime example](https://github.com/ge0rg3e/zidren/tree/main/examples/realtime). The page uses Zidren bindings for both connections.
 
 ## WebSockets and server-sent events
 

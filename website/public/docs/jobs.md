@@ -6,7 +6,7 @@ For recurring tasks, [define a schedule](/docs/scheduler.md) using intervals or 
 
 ## Try the demo
 
-From the framework checkout, run the [text analyzer](https://github.com/zidren-lab/zidren/tree/main/examples/jobs).
+From the framework checkout, run the [text analyzer](https://github.com/ge0rg3e/zidren/tree/main/examples/jobs).
 
 ```sh
 cd examples/jobs

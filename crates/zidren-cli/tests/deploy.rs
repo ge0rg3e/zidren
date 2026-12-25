@@ -26,8 +26,9 @@ fn prebuilt_refreshes_assets_and_preserves_only_the_project_link() {
     let generated = fs::read_to_string(&workflow).unwrap();
     assert!(generated.contains("workflow_dispatch:"));
     assert!(
-        generated
-            .contains("uses: zidren-lab/deploy-action@79f6af00cd71028258df73c756638d37d93d66d3")
+        generated.contains(
+            "uses: ge0rg3e/zidren/actions/deploy@809d4f61ddd952bae99d8a2df9488d2586f1b08d"
+        )
     );
     assert!(generated.contains(concat!("zidren-version: '", env!("CARGO_PKG_VERSION"), "'")));
     for secret in ["VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"] {

@@ -7,7 +7,7 @@ install_zidren() (
         Linux/aarch64|Linux/arm64) target=aarch64-unknown-linux-musl ;;
         Darwin/x86_64) target=x86_64-apple-darwin ;;
         Darwin/arm64) target=aarch64-apple-darwin ;;
-        *) echo "No Zidren binary for this platform. See https://github.com/zidren-lab/zidren/releases" >&2; exit 1 ;;
+        *) echo "No Zidren binary for this platform. See https://github.com/ge0rg3e/zidren/releases" >&2; exit 1 ;;
     esac
     release=latest/download
     if [ -n "${ZIDREN_VERSION:-}" ]; then
@@ -19,7 +19,7 @@ install_zidren() (
     tmp=$(mktemp -d "$bin/.zidren.XXXXXXXX")
     trap 'rm -rf "$tmp"' EXIT
     asset="zidren-$target"
-    url="https://github.com/zidren-lab/zidren/releases/$release/$asset"
+    url="https://github.com/ge0rg3e/zidren/releases/$release/$asset"
     curl -fsSL --retry 3 "$url.sha256" -o "$tmp/checksum"
     curl -fsSL --retry 3 "$url" -o "$tmp/zidren"
     if command -v sha256sum >/dev/null; then

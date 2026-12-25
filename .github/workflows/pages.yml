@@ -3,6 +3,7 @@ name: Publish GitHub Pages
 on:
   push:
     branches: [main]
+    paths: ["website/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +15,9 @@ concurrency:
 
 jobs:
   build:
+    defaults:
+      run:
+        working-directory: website
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -54,7 +58,7 @@ jobs:
           fi
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: dist/static
+          path: website/dist/static
 
   deploy:
     if: github.event.repository.has_pages
