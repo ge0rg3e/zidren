@@ -1,0 +1,70 @@
+# Google
+
+Use a Google web application to sign people in with their verified account email.
+
+## 1. Create your Google application
+
+Open [Google Cloud](https://console.cloud.google.com/auth/clients) and sign in with the account that will manage the application.
+
+1. Choose a project. In **Google Auth Platform**, complete the branding and audience settings. If the application is in testing, add the accounts that will try it.
+2. Open **Clients** and create a client of type **Web application**.
+3. Under **Authorized redirect URIs**, register the exact callback below. Save the client ID and client secret in your server environment.
+
+**Callback URL**
+
+```text
+http://127.0.0.1:3000/_zidren/auth/google/callback
+```
+
+> Match the callback origin to `ZIDREN_AUTH_URL`, including the port. Use HTTPS in production.
+
+## 2. Configure Zidren
+
+Load credentials from server secrets, then restart.
+
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000"
+ZIDREN_AUTH_PROVIDERS="google"
+ZIDREN_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID"
+ZIDREN_GOOGLE_CLIENT_SECRET="$GOOGLE_CLIENT_SECRET"
+```
+
+To keep other providers enabled, add `google` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `openid profile email`.
+
+## Sign in with Google
+
+Open Studio and choose **Continue with Google**.
+
+Show the button only when the provider appears in `auth.providers`.
+
+**GET** `/_zidren/auth/google`
+
+**Client**
+
+```zidren
+{#each auth.providers as provider}
+  {#if provider.id == "google"}
+    <a href={provider.url} data-reload>Continue with {provider.name}</a>
+  {/if}
+{/each}
+```
+
+**Server**
+
+```rust
+use zidren_actions::{Context, Data, Result, json};
+
+pub fn load(ctx: &Context) -> Result<Data> {
+    let provider = ctx.auth().providers().iter()
+        .find(|item| item.id == "google");
+    Ok(json!({"provider": provider}))
+}
+```
+
+Zidren reads the Google subject, email and email verification status from UserInfo. The browser only needs to start the redirect. After sign-in, [read the session](/docs/authentication.md#read-the-session) at `/`.
+
+## Redirect URI mismatch
+
+Compare the redirect URI in Google Cloud with the public origin and the exact callback path. An authorized JavaScript origin is a separate setting. For a test account that cannot open the consent screen, check the selected audience and the test user list.
+
+If the email already belongs to another account, sign in with the original method. See [Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server) for the provider settings.

@@ -1,0 +1,70 @@
+# Discord
+
+Use Discord OAuth2 to identify a user and read the verification status of their email.
+
+## 1. Create your Discord application
+
+Open [Discord Developer Portal](https://discord.com/developers/applications) and sign in with the account that will manage the application.
+
+1. Create an application or select the application you want people to see on the consent screen.
+2. Open **OAuth2**, add the callback under **Redirects** and save the change.
+3. Copy the client ID and client secret from the OAuth2 settings. Keep the bot token separate.
+
+**Callback URL**
+
+```text
+http://127.0.0.1:3000/_zidren/auth/discord/callback
+```
+
+> Match the callback origin to `ZIDREN_AUTH_URL`, including the port. Use HTTPS in production.
+
+## 2. Configure Zidren
+
+Load credentials from server secrets, then restart.
+
+```sh
+ZIDREN_AUTH_URL="http://127.0.0.1:3000"
+ZIDREN_AUTH_PROVIDERS="discord"
+ZIDREN_DISCORD_CLIENT_ID="$DISCORD_CLIENT_ID"
+ZIDREN_DISCORD_CLIENT_SECRET="$DISCORD_CLIENT_SECRET"
+```
+
+To keep other providers enabled, add `discord` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `identify email`.
+
+## Sign in with Discord
+
+Open Studio and choose **Continue with Discord**.
+
+Show the button only when the provider appears in `auth.providers`.
+
+**GET** `/_zidren/auth/discord`
+
+**Client**
+
+```zidren
+{#each auth.providers as provider}
+  {#if provider.id == "discord"}
+    <a href={provider.url} data-reload>Continue with {provider.name}</a>
+  {/if}
+{/each}
+```
+
+**Server**
+
+```rust
+use zidren_actions::{Context, Data, Result, json};
+
+pub fn load(ctx: &Context) -> Result<Data> {
+    let provider = ctx.auth().providers().iter()
+        .find(|item| item.id == "discord");
+    Ok(json!({"provider": provider}))
+}
+```
+
+The `identify` scope supplies the Discord user ID. The `email` scope supplies the email address and its verification flag. A bot invitation is unnecessary. After sign-in, [read the session](/docs/authentication.md#read-the-session) at `/`.
+
+## Email is unavailable
+
+Confirm the user verified the email on their Discord account. If the wrong screen opens, start from the Zidren sign-in link and check the OAuth2 redirect list.
+
+If the email already belongs to another account, sign in with the original method. See [Discord OAuth2 guide](https://docs.discord.com/developers/topics/oauth2) for the provider settings.

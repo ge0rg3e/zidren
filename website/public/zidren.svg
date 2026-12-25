@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="583" height="128" viewBox="0 0 583 128" role="img" aria-labelledby="title">
+  <title id="title">Zidren</title>
+  <g transform="scale(4)">
+    <g fill="#FF5714">
+      <path d="M0 6 6 0H27C29.76 0 32 2.24 32 5V16L26 22H14L26 10V6Z"/>
+      <path transform="rotate(180 16 16)" d="M0 6 6 0H27C29.76 0 32 2.24 32 5V16L26 22H14L26 10V6Z"/>
+    </g>
+  </g>
+  <g fill="#111111" fill-rule="evenodd">
+    <path transform="translate(160)" d="M0 34L18 16H82V32L29 94H82L64 112H0V96L53 34Z"/>
+    <path transform="translate(253)" d="M0 40H20V112H0Z M0 18L6 12H20V26L14 32H0Z"/>
+    <path transform="translate(283)" d="M79 12V112H59V103C54 110 46 114 35 114C15 114 0 98 0 76C0 54 15 38 35 38C46 38 54 42 59 49V12Z M40 56C28 56 20 64.5 20 76C20 87.5 28 96 40 96C51.5 96 59.5 87.5 59.5 76C59.5 64.5 51.5 56 40 56Z"/>
+    <path transform="translate(375)" d="M0 40H20V53C24 43 32 39 44 39H48V59H41C27 59 20 66 20 80V112H0Z"/>
+    <path transform="translate(425)" d="M75 82H20C22 92 28.5 98 39 98C46.5 98 52.5 95 55 90H75C70 105 57 114 38.5 114C16 114 0 98 0 76C0 54 16 38 38 38C61 38 76 54 76 76C76 78 75.5 81 75 82Z M20 69H56C54 59.5 48 54 38 54C28 54 22 59.5 20 69Z"/>
+    <path transform="translate(511)" d="M0 40H20V49C25 42 33 38 44 38C61 38 72 49.5 72 69V112H52V73C52 62 47 56 37 56C26 56 20 63.5 20 75V112H0Z"/>
+  </g>
+</svg>

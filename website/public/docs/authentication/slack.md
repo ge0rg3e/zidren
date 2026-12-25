@@ -1,0 +1,71 @@
+# Slack
+
+Add Sign in with Slack using the OpenID Connect flow for workspace members.
+
+## 1. Create your Slack application
+
+Open [Slack app dashboard](https://api.slack.com/apps) and sign in with the account that will manage the application.
+
+1. Select or create a Slack app in a workspace you can use for testing.
+2. In **OAuth & Permissions**, add the HTTPS callback to **Redirect URLs** and save the list.
+3. Open **Basic Information** and copy the client ID and client secret from **App Credentials**.
+
+**Callback URL**
+
+```text
+https://app.example.com/_zidren/auth/slack/callback
+```
+
+> **Use HTTPS** Replace `app.example.com` with the public HTTPS host of your deployment or development proxy. Forward the public Host header to Zidren.
+
+## 2. Configure Zidren
+
+Load credentials from server secrets, then restart.
+
+```sh
+ZIDREN_HTTPS="1"
+ZIDREN_AUTH_URL="https://app.example.com"
+ZIDREN_AUTH_PROVIDERS="slack"
+ZIDREN_SLACK_CLIENT_ID="$SLACK_CLIENT_ID"
+ZIDREN_SLACK_CLIENT_SECRET="$SLACK_CLIENT_SECRET"
+```
+
+To keep other providers enabled, add `slack` to the [comma-separated list](/docs/authentication.md#social-sign-in). Zidren requests `openid profile email`.
+
+## Sign in with Slack
+
+Open Studio and choose **Continue with Slack**.
+
+Show the button only when the provider appears in `auth.providers`.
+
+**GET** `/_zidren/auth/slack`
+
+**Client**
+
+```zidren
+{#each auth.providers as provider}
+  {#if provider.id == "slack"}
+    <a href={provider.url} data-reload>Continue with {provider.name}</a>
+  {/if}
+{/each}
+```
+
+**Server**
+
+```rust
+use zidren_actions::{Context, Data, Result, json};
+
+pub fn load(ctx: &Context) -> Result<Data> {
+    let provider = ctx.auth().providers().iter()
+        .find(|item| item.id == "slack");
+    Ok(json!({"provider": provider}))
+}
+```
+
+Zidren uses the Slack OpenID authorization and token endpoints. The server calls `openid.connect.userInfo` to read the verified account email. After a successful callback, Zidren signs the browser in and redirects to `/`. [Read the session](/docs/authentication.md#read-the-session) on the destination page.
+
+## Scope or redirect error
+
+Keep Sign in with Slack scopes separate from permissions for bot installation. Check the HTTPS redirect URL, including its path, and confirm the workspace allows the application.
+
+If the email already belongs to another account, sign in with the original method. See [Sign in with Slack setup](https://docs.slack.dev/authentication/sign-in-with-slack/) for the provider settings.

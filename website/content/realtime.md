@@ -1,0 +1,133 @@
+# Realtime and streaming
+
+Use `websocket()` for two-way messages and `sse()` for a read-only feed. Declare them in a `.zidren` page and handle connections in `api.rs`. Zidren generates the browser code and manages each connection.
+
+[Install Zidren](/docs/installation.md) to run the [native realtime example](https://github.com/zidren-lab/zidren/tree/main/examples/realtime). The page uses Zidren bindings for both connections.
+
+## WebSockets and server-sent events
+
+From the framework repository, run the example.
+
+```sh
+cd examples/realtime
+zidren dev
+```
+
+Send a message from one of two tabs. Both receive it twice, once over WebSocket and once over SSE. A chat can use just WebSocket. Notifications can use SSE alone.
+
+## Connect the browser
+
+Use [hybrid or client rendering](/docs/pages.md#rendering-modes). Each binding takes a fixed, root-relative path on the current origin. The form waits for both connections before enabling **Send**.
+
+**app/routes/page.zidren**
+
+```zidren
+<script>
+  let chat = websocket("/socket")
+  let feed = sse("/feed")
+  let mut message = ""
+  fn send() {
+    chat.send(message)
+    message = ""
+  }
+</script>
+
+<main>
+  <h1>Live announcements</h1>
+  <p>Open two tabs and send a message. Everyone on this server can read the feed.</p>
+  <form onsubmit|preventDefault={send}>
+    <input required maxlength="200" aria-label="Message" bind:value={message} />
+    <button disabled={!chat.connected || !feed.connected}>Send</button>
+  </form>
+  <p role="status">{chat.error} {feed.error}</p>
+  <p>WebSocket <output>{chat.data}</output></p>
+  <p>Server events <output>{feed.data}</output></p>
+</main>
+```
+
+## Connection state
+
+| Binding | Meaning |
+| --- | --- |
+| `.connected` | True while the connection is open |
+| `.loading` | True while connecting or reconnecting |
+| `.data` | Latest text message, initially an empty string |
+| `.error` | Current error message, initially an empty string |
+| `.send(value)` | Send a text message over a WebSocket |
+
+Sending while disconnected sets an error. Zidren does not queue messages for replay. A closed socket retries after 500 ms, doubling the delay up to 30 seconds. SSE uses the browser's EventSource retry behavior. Leaving the page closes both connections.
+
+Use `zidren build` for deployment. Pages with realtime bindings require a running server and cannot be exported with `zidren build --static`.
+
+## Share a channel
+
+Declare a channel in `app/lib.rs` so both endpoints can use it. A Rust action in the same process can call `crate::app::NEWS.publish("Report ready")` to notify current subscribers.
+
+**app/lib.rs**
+
+```rust
+use zidren_actions::Channel;
+
+pub static NEWS: Channel = Channel::new();
+```
+
+The channel holds up to 64 messages for active subscribers. Slow readers can miss messages. New subscribers receive future updates only. Each server process has its own channel.
+
+## WebSocket handler
+
+The file path defines `/socket`. Zidren checks the browser origin and limits incoming messages to 64 KiB. The example trims each text message and rejects empty messages and messages longer than 200 characters. Return `Some(text)` to broadcast to every subscriber, including the sender, or `None` to discard the message.
+
+**app/routes/socket/api.rs**
+
+```rust
+use crate::app::NEWS;
+use zidren_actions::{HttpContext, Result, Socket};
+
+pub fn websocket(_ctx: &HttpContext) -> Result<Socket> {
+    Ok(NEWS.socket(|text| {
+        let message = text.trim();
+        if message.is_empty() || message.chars().count() > 200 {
+            return None;
+        }
+        Some(message.to_owned())
+    }))
+}
+```
+
+## SSE handler
+
+The `/feed` endpoint subscribes to the same channel. Each accepted message updates `feed.data`. A page that only reads announcements can omit the socket and the form.
+
+**app/routes/feed/api.rs**
+
+```rust
+use crate::app::NEWS;
+use zidren_actions::{HttpContext, Result, Stream};
+
+pub fn sse(_ctx: &HttpContext) -> Result<Stream> {
+    Ok(NEWS.events())
+}
+```
+
+## Middleware and access checks
+
+Zidren resolves route parameters and runs [middleware](/docs/middleware.md) when a client connects. This example allows 30 connection attempts per peer over 60 seconds, shared across both endpoints. Opening one tab uses two attempts.
+
+**app/middleware.rs**
+
+```rust
+use zidren_actions::{HttpContext, Request, Result};
+
+pub fn handle(_ctx: &HttpContext, request: &Request) -> Result<()> {
+    if matches!(request.route, "/socket" | "/feed") {
+        request.limit("connections", 30, 60)?;
+    }
+    Ok(())
+}
+```
+
+Use `&HttpContext` for lightweight handlers or `&Context` for sessions and database access. For a private feed, authorize each subscriber before returning a socket or stream. Middleware runs at connection time. Validate each incoming message in the socket closure and keep blocking work out of it. The example uses a single public channel, so every subscriber sees every accepted message.
+
+## Streaming HTML
+
+For a single progressive HTTP response, use a separate `stream` handler in `api.rs`. Return `zidren_actions::stream_html` and use a `data-reload` link to open the document. Escape user text with `zidren_actions::escape_html` before inserting it into HTML.

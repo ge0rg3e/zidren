@@ -1,0 +1,126 @@
+# CLI reference
+
+## Start a project
+
+```sh
+zidren --version
+zidren doctor
+zidren new my-app
+cd my-app
+zidren dev --port 3100
+```
+
+`zidren doctor` checks the Rust toolchain. The default `minimal` template includes a counter, reusable components and a dynamic route. For accounts, SQLite tasks and JSON routes, use `zidren new dashboard --template studio`. Both commands expect a fresh directory.
+
+## Upgrade the CLI or project
+
+| Command | Scope |
+| --- | --- |
+| `zidren upgrade --cli --check` | Compare the installed executable with the latest GitHub Release |
+| `zidren upgrade --cli` | Download and verify the [platform binary](/docs/installation.md#update-the-cli) when a newer release is available |
+| `zidren upgrade --cli --dry-run` | Show the proposed CLI update without installing it |
+| `zidren upgrade --check` | Validate the project and report pending configuration changes |
+| `zidren upgrade --dry-run` | Preview the project changes |
+| `zidren upgrade` | Update `zidren.toml` and save a configuration backup |
+| `zidren upgrade --rollback` | Restore the previous configuration if the file has no newer edits |
+
+A CLI update leaves your project's deployment workflows, Cargo dependencies and deployed binaries unchanged.
+
+## Interactive setup
+
+Run `zidren new` or `zidren new notes --interactive` to choose a template, port and prefetch settings. Studio includes accounts and SQLite. Use `zidren new notes` for scripts.
+
+## Run and inspect
+
+| Command | Behavior |
+| --- | --- |
+| `zidren dev` | Start local development with [live updates](/docs/development.md) |
+| `zidren dev --host 127.0.0.1 -p 3100` | Override the configured host and port for this session |
+| `zidren check` | Validate routes, compile native handlers and list registered pages and APIs |
+| `zidren test` | Run Rust application tests from `tests/*.rs` |
+| `zidren test --browser` | Run [Playwright tests](/docs/development.md#browser-tests-with-playwright) in Chromium. Pass a filename filter, `--list` or `--watch` |
+| `zidren deploy` | [Build a native executable and keep the previous release](/docs/deployment/native.md) |
+| `zidren deploy --docker` | [Export a Docker build context](/docs/deployment/docker.md) |
+| `zidren build --static` | [Pre-render a static site](/docs/deployment/static.md) in `dist/static/` |
+| `zidren preview` | [Serve a static export locally](/docs/cli.md#preview-and-analyze-a-build) |
+| `zidren analyze` | Inspect output sizes |
+| `zidren plugin docs` | Run a [configured command](/docs/cli.md#command-plugins) |
+| `zidren build` | Generate an optimized executable in dist/ |
+| `zidren schedule list` | Validate and print [recurring job definitions](/docs/scheduler.md) |
+| `zidren schedule run` | Register schedules and enqueue due jobs once |
+| `zidren worker` | Run the [background worker](/docs/jobs.md#run-workers) without serving HTTP |
+| `zidren worker --once` | Process at most one due job and exit |
+| `zidren lsp` | Run the [language server](/docs/editors.md) over standard input and output |
+| `zidren help` | List commands. Use `zidren make --help` for generator options |
+
+With [memory state](/docs/cache.md#choose-a-driver), the web server runs the worker and schedules in the same process. Use `zidren schedule list` to inspect definitions. Separate worker commands and `schedule run` require Redis or SQL.
+
+## Serverless deployment
+
+For [Cloudflare Workers](/docs/serverless/cloudflare.md), run `zidren deploy --target cloudflare` to build `dist/cloudflare/`. Use `zidren deploy --target cloudflare --init` to create a root `wrangler.toml` for Wrangler builds.
+
+### Vercel
+
+From the directory containing `zidren.toml`, run
+
+```sh
+zidren deploy --target vercel --init --prebuilt
+```
+
+This creates `.github/workflows/zidren-vercel.yml` and `vercel.json`. Commit both files to the default branch. Follow the [Vercel guide](/docs/serverless/vercel.md#deploy-directly-from-github-actions) to configure credentials and run **Deploy to Cloud** in GitHub Actions. Check [serverless limitations](/docs/serverless.md#native-server-features) before deploying.
+
+## Preview and analyze a build
+
+```sh
+zidren new notes
+cd notes
+zidren build --static
+zidren analyze
+zidren preview --port 4173
+```
+
+[Preview](http://127.0.0.1:4173/) serves `dist/static` on loopback. Rebuild after edits. Analyze reports uncompressed sizes and estimates inline CSS and scripts. Run `zidren analyze dist` to include the binary.
+
+## Command plugins
+
+Add trusted programs to `zidren.toml`. This example assumes a Rust documentation generator and two Python scripts in the project. Each array starts with the executable followed by individual arguments. Run a named plugin with `zidren plugin docs`. Additional command-line arguments are forwarded. The process receives its name in `ZIDREN_PLUGIN` and runs in the project directory.
+
+```toml
+[plugins]
+docs = ["cargo", "run", "--manifest-path", "tools/sitegen/Cargo.toml", "--", "generate"]
+before_build = ["python", "scripts/prepare.py"]
+after_build = ["python", "scripts/verify.py"]
+```
+
+The two build hooks run automatically around `zidren build` and `zidren build --static`. A failed hook stops the command. Review the project configuration and scripts before building an unfamiliar checkout.
+
+## Generate files
+
+```sh
+zidren make page projects
+zidren make server projects
+zidren make layout projects
+zidren make api api/projects
+zidren make api "api/projects/[id]"
+zidren make component ProjectRow
+zidren make mail welcome
+zidren make jobs
+zidren make schedule
+zidren make migration create_projects
+zidren make migration create_books --orm
+zidren check
+zidren build
+```
+
+Run individual commands as needed. Use `/` as the route for the project root. `make server` requires an existing page. `make api` takes the entire URL path and creates an independent `api.rs`. Use a PascalCase component name. The generators preserve existing files.
+
+Edit SQL files before starting development. Plain migrations target `database/migrations/`. The `--orm` flag writes to `database/orm/`.
+
+## Data and mail
+
+- `zidren db check` tests the selected ORM connection without migrating.
+- `zidren db seed` applies migrations and loads [test data](/docs/orm.md#seed-test-data) from `database/seed.sql`. Use `--remote` only after checking the configured database URL.
+- `zidren db migrate` applies identity and application migrations using the [configured storage](/docs/orm.md#unified-storage). Database commands require [database support](/docs/cache.md#automatic-selection). Skip them for HTTP-only memory and Redis apps.
+- `zidren make mail welcome` creates [an email template](/docs/mail.md#create-a-template) in `app/emails/welcome.zidren`.
+- `zidren mail` reads local previews from the nearest enclosing project. From the framework root use `zidren mail examples/studio`.
+- In a deployed native app, run the executable with `db-check` or `migrate`. See [deployment](/docs/deployment.md).

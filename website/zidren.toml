@@ -1,0 +1,13 @@
+name = "Zidren"
+port = 3000
+render = "server"
+navigation = false
+
+static.paths = ["/guide/start", "/guide/components", "/guide/routing", "/guide/cli"]
+static.relative_links = true
+
+[seo]
+site_url = "https://zidren.org"
+image = "/og-image.png"
+sitemap = true
+robots = true
