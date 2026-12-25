@@ -16,7 +16,7 @@ EOF
 cat > "$tmp/bin/curl" <<'EOF'
 #!/bin/sh
 asset=zidren-x86_64-unknown-linux-musl
-url="https://github.com/zidren-lab/zidren/releases/download/v0.4.6/$asset"
+url="https://github.com/ge0rg3e/zidren/releases/download/v0.4.6/$asset"
 case "$4" in
     "$url.sha256") printf '%s  %s\n' "$(printf binary | sha256sum | cut -c1-64)" "$asset" > "$6" ;;
     "$url") printf '%s' "${PAYLOAD:-binary}" > "$6" ;;

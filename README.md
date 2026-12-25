@@ -1,8 +1,8 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zidren-lab/zidren/main/brand/zidren-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/zidren-lab/zidren/main/brand/zidren.svg">
-    <img src="https://raw.githubusercontent.com/zidren-lab/zidren/main/brand/zidren.svg" alt="Zidren" width="290">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ge0rg3e/zidren/main/brand/zidren-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/ge0rg3e/zidren/main/brand/zidren.svg">
+    <img src="https://raw.githubusercontent.com/ge0rg3e/zidren/main/brand/zidren.svg" alt="Zidren" width="290">
   </picture>
 
   <p><strong>The batteries-included Rust web framework.</strong></p>
@@ -11,15 +11,15 @@
     <a href="https://zidren.org/docs/installation/">Get started</a> ·
     <a href="https://zidren.org/docs/">Documentation</a> ·
     <a href="examples">Examples</a> ·
-    <a href="https://github.com/zidren-lab/zidren/discussions">Discussions</a>
+    <a href="https://github.com/ge0rg3e/zidren/discussions">Discussions</a>
   </p>
 
 <!-- prettier-ignore-start -->
 
-[![Version](https://img.shields.io/badge/version-0.5.3-ff5714?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/Cargo.toml)
-[![CI](https://github.com/zidren-lab/zidren/actions/workflows/ci.yml/badge.svg)](https://github.com/zidren-lab/zidren/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-0.5.3-ff5714?style=flat-square)](https://github.com/ge0rg3e/zidren/blob/main/Cargo.toml)
+[![CI](https://github.com/ge0rg3e/zidren/actions/workflows/ci.yml/badge.svg)](https://github.com/ge0rg3e/zidren/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/Rust-2024-343434?style=flat-square&logo=rust)](https://rustup.rs/)
-[![License](https://img.shields.io/badge/license-MIT-25835b?style=flat-square)](https://github.com/zidren-lab/zidren/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-25835b?style=flat-square)](https://github.com/ge0rg3e/zidren/blob/main/LICENSE)
 
 <!-- prettier-ignore-end -->
 
@@ -27,7 +27,7 @@
 
 ## Try a working app
 
-Install [Rust and Cargo](https://rustup.rs/) to build applications. For [releases with CLI binaries](https://github.com/zidren-lab/zidren/releases), install the prebuilt CLI into Cargo's bin directory on Linux or macOS with
+Install [Rust and Cargo](https://rustup.rs/) to build applications. For [releases with CLI binaries](https://github.com/ge0rg3e/zidren/releases), install the prebuilt CLI into Cargo's bin directory on Linux or macOS with
 
 ```sh
 curl -fsSL https://zidren.org/install.sh | sh
@@ -107,6 +107,6 @@ Read the [deployment guide](docs/deployment.md) for database migrations and Dock
 
 ## Community
 
-Ask questions in [Discussions](https://github.com/zidren-lab/zidren/discussions), [report a bug](https://github.com/zidren-lab/zidren/issues/new/choose) or read the [contribution guide](CONTRIBUTING.md). For more examples, see the [developer documentation](docs/README.md), [editor setup](docs/editors.md) and [browser DevTools](extensions/zidren-devtools/README.md).
+Ask questions in [Discussions](https://github.com/ge0rg3e/zidren/discussions), [report a bug](https://github.com/ge0rg3e/zidren/issues/new/choose) or read the [contribution guide](CONTRIBUTING.md). For more examples, see the [developer documentation](docs/README.md), [editor setup](docs/editors.md) and [browser DevTools](extensions/zidren-devtools/README.md).
 
 Zidren is available under the [MIT License](LICENSE).

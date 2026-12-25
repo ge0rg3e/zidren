@@ -4,7 +4,7 @@ if (-not $env:Path) { $env:Path = $env:PATH }
 $env:CARGO_HOME = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 $env:ZIDREN_VERSION = '0.4.6'
 $asset = 'zidren-x86_64-pc-windows-msvc.exe'
-$url = "https://github.com/zidren-lab/zidren/releases/download/v0.4.6/$asset"
+$url = "https://github.com/ge0rg3e/zidren/releases/download/v0.4.6/$asset"
 $payload = 'binary'
 function Invoke-WebRequest {
     param([switch]$UseBasicParsing, $Uri, $OutFile)

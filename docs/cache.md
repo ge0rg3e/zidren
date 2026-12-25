@@ -6,7 +6,7 @@ Use `ctx.cache()` to store application values. A cache hit here still runs the h
 
 ## Try the demo
 
-Run the [cache playground](https://github.com/zidren-lab/zidren/tree/main/examples/state) from the framework checkout.
+Run the [cache playground](https://github.com/ge0rg3e/zidren/tree/main/examples/state) from the framework checkout.
 
 ```sh
 cd examples/state

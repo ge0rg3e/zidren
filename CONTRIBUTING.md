@@ -4,9 +4,9 @@ Start with a small change you can reproduce locally. Corrections to the [guides]
 
 ## Find the right place
 
-- Ask usage questions in [Q&A](https://github.com/zidren-lab/zidren/discussions/categories/q-a).
-- Discuss larger changes in [Ideas](https://github.com/zidren-lab/zidren/discussions/categories/ideas) before investing in an implementation.
-- Search [existing issues](https://github.com/zidren-lab/zidren/issues) and use the [issue forms](https://github.com/zidren-lab/zidren/issues/new/choose) for reproducible bugs or specific proposals.
+- Ask usage questions in [Q&A](https://github.com/ge0rg3e/zidren/discussions/categories/q-a).
+- Discuss larger changes in [Ideas](https://github.com/ge0rg3e/zidren/discussions/categories/ideas) before investing in an implementation.
+- Search [existing issues](https://github.com/ge0rg3e/zidren/issues) and use the [issue forms](https://github.com/ge0rg3e/zidren/issues/new/choose) for reproducible bugs or specific proposals.
 
 Keep credentials, cookies, personal data and vulnerability details out of public reports.
 

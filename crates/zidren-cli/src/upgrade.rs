@@ -95,7 +95,7 @@ fn download(url: &str) -> Result<Vec<u8>> {
 }
 
 fn release_version() -> Result<Version> {
-    let data = download("https://api.github.com/repos/zidren-lab/zidren/releases/latest")?;
+    let data = download("https://api.github.com/repos/ge0rg3e/zidren/releases/latest")?;
     let release: serde_json::Value = serde_json::from_slice(&data)?;
     let tag = release["tag_name"]
         .as_str()
@@ -127,7 +127,7 @@ fn install_release(
         _ => anyhow::bail!("No Zidren release binary for this platform"),
     };
     let asset = format!("zidren-{target}");
-    let url = format!("https://github.com/zidren-lab/zidren/releases/download/v{version}/{asset}");
+    let url = format!("https://github.com/ge0rg3e/zidren/releases/download/v{version}/{asset}");
     let checksum = String::from_utf8(fetch(&format!("{url}.sha256"))?)?;
     let binary = fetch(&url)?;
     ensure!(
@@ -365,7 +365,7 @@ mod tests {
         let install = |payload: &[u8]| {
             install_release(&version, root.path(), |url| {
                 assert!(url.starts_with(
-                    "https://github.com/zidren-lab/zidren/releases/download/v1.2.3/zidren-"
+                    "https://github.com/ge0rg3e/zidren/releases/download/v1.2.3/zidren-"
                 ));
                 if let Some(path) = url.strip_suffix(".sha256") {
                     let name = path.rsplit('/').next().unwrap();

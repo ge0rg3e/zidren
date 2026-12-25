@@ -4,7 +4,7 @@ Use `ctx.storage()` in Rust to save files for the signed-in user. Start with a l
 
 ## Try the demo
 
-From the framework checkout, run the [file library](https://github.com/zidren-lab/zidren/tree/main/examples/storage).
+From the framework checkout, run the [file library](https://github.com/ge0rg3e/zidren/tree/main/examples/storage).
 
 ```sh
 cd examples/storage

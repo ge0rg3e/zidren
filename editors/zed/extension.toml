@@ -4,7 +4,7 @@ version = "0.1.0"
 schema_version = 1
 authors = ["Zidren Lab"]
 description = "Zidren syntax and compiler-backed language support"
-repository = "https://github.com/zidren-lab/zidren"
+repository = "https://github.com/ge0rg3e/zidren"
 languages = ["languages/zidren"]
 
 [grammars.svelte]

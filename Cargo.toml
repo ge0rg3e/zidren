@@ -5,7 +5,7 @@ resolver = "3"
 [workspace.package]
 version = "0.5.3"
 edition = "2024"
-repository = "https://github.com/zidren-lab/zidren"
+repository = "https://github.com/ge0rg3e/zidren"
 license = "MIT"
 
 [workspace.dependencies]

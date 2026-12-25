@@ -63,7 +63,7 @@ pub(super) fn init_vercel(root: &Path) -> Result<()> {
             "installCommand": format!(concat!(
                 "set -eu; tmp=$(mktemp -d); cd \"$tmp\"; ",
                 "asset=zidren-x86_64-unknown-linux-musl; ",
-                "url=https://github.com/zidren-lab/zidren/releases/download/v{}/$asset; ",
+                "url=https://github.com/ge0rg3e/zidren/releases/download/v{}/$asset; ",
                 "curl -fsSL --retry 3 \"$url.sha256\" -o checksum; ",
                 "curl -fsSL --retry 3 \"$url\" -o \"$asset\"; ",
                 "sha256sum -c checksum; install -Dm755 \"$asset\" \"$HOME/.cargo/bin/zidren\""
