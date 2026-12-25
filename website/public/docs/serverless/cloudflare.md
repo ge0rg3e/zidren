@@ -1,8 +1,10 @@
 # Cloudflare Workers
 
-GitHub Actions builds your app and deploys it to Cloudflare Workers. You can leave Cloudflare’s Git integration disconnected.
+The [Zidren deploy action](https://github.com/ge0rg3e/zidren/tree/main/actions/deploy) builds your app and deploys it to Cloudflare Workers. You can leave Cloudflare’s Git integration disconnected.
 
 ## Deploy directly from GitHub Actions
+
+If you already deploy with Zidren, replace the deploy step’s `uses` line with the one below. Keep your existing inputs and secrets.
 
 Create `.github/workflows/deploy.yml` in the repository containing `zidren.toml`.
 

@@ -1,8 +1,10 @@
 # Vercel
 
-GitHub Actions builds your app and sends the prebuilt output to Vercel. You can leave Vercel’s Git integration disconnected.
+The [Zidren deploy action](https://github.com/ge0rg3e/zidren/tree/main/actions/deploy) builds your app and sends the prebuilt output to Vercel. You can leave Vercel’s Git integration disconnected.
 
 ## Deploy directly from GitHub Actions
+
+If you already deploy with Zidren, replace the deploy step’s `uses` line with the one below. Keep your existing inputs and secrets.
 
 Create a Vercel project. In the repository containing `zidren.toml`, create `.github/workflows/deploy.yml`.
 
