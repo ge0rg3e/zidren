@@ -2,7 +2,7 @@
 set -euo pipefail
 
 asset=zidren-x86_64-unknown-linux-musl
-url="https://github.com/zidren-lab/zidren/releases/download/v$CLI_VERSION/$asset"
+url="https://github.com/ge0rg3e/zidren/releases/download/v$CLI_VERSION/$asset"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
